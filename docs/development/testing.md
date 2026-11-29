@@ -1,0 +1,58 @@
+# Testing
+
+The tests run on Bun 1.4.5 with `bun:test`. Run the unit and conformance tests with:
+
+```sh
+npm test
+```
+
+`npm run check` runs every suite, the host and pack tests included. The tests need no network, no X account and no
+sign-in: the provider reads are driven by a synthetic OpenCode runtime, and the conformance fixture is synthetic.
+
+## What proves what
+
+| Test | Proves |
+|---|---|
+| `test/unit/package.test.ts` | the package name, version, exports and files, the committed bundle, and the manifest's 104 callables |
+| `test/unit/accounts.test.ts` | one MCP server per alias, the names, the profile and the per-alias observations |
+| `test/unit/handlers.test.ts` | `events_list`, `probe` and `status` against the synthetic runtime |
+| `test/unit/feed.test.ts` | the mentions, bookmarks and timeline walks, the cursor state and the cost counts |
+| `test/unit/provider.test.ts` | X's endpoint, scopes, tool names, answer parsing and failures |
+| `test/unit/docs.test.ts` | the install tag, the generated sections and the fixed-context budget |
+| `test/unit/repository.test.ts` | the README's sections and links, the docs site, the docs job and no legacy word |
+| `test/unit/skills.test.ts` | the skills and their frontmatter |
+| `test/unit/notice.test.ts` | `NOTICE` against the packages the bundle inlines |
+| `test/unit/release.test.ts` | the Release workflow's files and checksums |
+| `test/host/` | the built bundle and the skills in the real 2.4.1 host |
+| `test/pack/` | the packed tarball, its files and its `./server` entry |
+| `test/conformance/` | the recorded fixture replays through the handlers |
+
+## The gate
+
+`npm run check` is the whole gate: it bundles `dist/index.js`, typechecks, runs the unit, conformance-recording, host
+and pack tests, then runs `npx plugin-kit check` and `npx plugin-kit docs --check`.
+
+`npx plugin-kit check` covers conformance on the real 2.4.1 host, generated docs drift, forbidden patterns and the
+bundled-kit check. [CI](ci.md) runs the same gate, and the docs job builds the site beside it.
+
+A change to the manifest needs `npx plugin-kit docs` in the same commit. A change under `src/` needs `npm run bundle`
+and the resulting `dist/index.js` in the same commit; CI rebuilds it and fails when the committed bundle is stale.
+
+## The docs site
+
+```sh
+python3 -m venv .cache/docs-venv
+.cache/docs-venv/bin/pip install -r docs/requirements.txt
+.cache/docs-venv/bin/mkdocs build --strict
+```
+
+A generated section under `<!-- generated:<section> -->` markers is edited in `package.json`, never in the page: run
+`npx plugin-kit docs` and commit the result.
+
+## One full check at a time
+
+The pack and host tests share the checkout's bundle, so run one full check at a time on a shared machine:
+
+```sh
+flock /tmp/opencode/x-plugin-check.lock -c 'npm run check'
+```

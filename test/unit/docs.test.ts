@@ -40,13 +40,13 @@ describe("install paths", () => {
   })
 
   test("the build notes name npm run bundle and the committed bundle", () => {
-    for (const file of ["README.md", "AGENTS.md", "CONTRIBUTING.md", "docs/architecture.md"]) {
+    for (const file of ["README.md", "AGENTS.md", "CONTRIBUTING.md", "docs/development/architecture.md"]) {
       expect(`${file}: ${/npm run build\b/.test(read(file))}`).toBe(`${file}: false`)
     }
-    for (const file of ["AGENTS.md", "CONTRIBUTING.md", "docs/architecture.md"]) {
+    for (const file of ["AGENTS.md", "CONTRIBUTING.md", "docs/development/architecture.md"]) {
       expect(`${file}: ${/npm run bundle/.test(read(file))}`).toBe(`${file}: true`)
     }
-    expect(read("docs/architecture.md")).toContain("committed")
+    expect(read("docs/development/architecture.md")).toContain("committed")
   })
 
 })

@@ -1,74 +1,111 @@
 # X
 
-X for OpenCode, on [plugin-contract](https://github.com/we-the-rebel-alliance/plugin-contract) v0. The plugin passes
-X's own MCP tools through, one vendor MCP server per account alias, and adds three read methods of its own:
-`events_list` lists mentions, bookmarks or the home timeline as contract events with a cursor, `probe` reads which
-account is signed in, and `status` reports the plugin and every alias.
+[![ci](https://github.com/we-the-rebel-alliance/x-plugin/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/we-the-rebel-alliance/x-plugin/actions/workflows/ci.yml)
+[![docs](https://img.shields.io/badge/docs-mkdocs%20material-blue.svg?logo=materialformkdocs&logoColor=white)](https://we-the-rebel-alliance.github.io/x-plugin/)
+[![release](https://img.shields.io/github/v/release/we-the-rebel-alliance/x-plugin?label=release&logo=github)](https://github.com/we-the-rebel-alliance/x-plugin/releases/latest)
+[![licence: MIT](https://img.shields.io/badge/licence-MIT-yellow.svg)](LICENSE)
+
+X for OpenCode, on [plugin-contract](https://github.com/we-the-rebel-alliance/plugin-contract). X's hosted MCP server
+holds each account's OAuth credential and owns its 101 tools, and this plugin passes those tools through per account
+alias. It adds three reads of its own: `events_list` lists mentions, bookmarks or the home timeline as contract events
+with a cursor, `probe` names the account signed in to an alias, and `status` reports the plugin and every alias. It is
+for a person who reads X through an agent, and for a team that keeps a work account and a personal one apart.
 
 Each alias signs in to X's hosted MCP server with the person's own X developer app, so one alias's token never reads
-another alias's posts. Every X call is billed to that app's developer account; the plugin says what each page cost.
+another alias's posts. Every X call is billed to that app's developer account, and each page says what it cost.
 
-## Install
+## What it does
 
-Install a release:
+- **Reads three feeds.** `events_list` lists mentions, bookmarks or the home timeline, oldest first, with a cursor bound
+  to the feed and the account.
+- **Names the account.** `probe` reads which X account is signed in to an alias with one billed user read, and `status`
+  reports every alias without any X read.
+- **Passes X's tools through.** The 101 tools of X's hosted MCP server keep their own names, schemas, classes and
+  updates, so search, posts, lists, spaces, broadcasts and chats stay X's.
+- **Keeps accounts apart.** Each alias is its own MCP server, `x` or `x-<alias>`, with its own OAuth sign-in and its own
+  permission rules.
+- **Bounds a page's spending.** One call makes at most `maxCalls` X reads, the account lookup included, and the page
+  reports the counts it returned in `cost.units`.
+- **Treats every post as data.** X content is `trust: "untrusted"`, and a post that holds a secret is refused before it
+  reaches a consumer.
+
+## Highlights
+
+- **X's tools, passed through.** The plugin neither wraps nor proxies a vendor tool: OpenCode runs it on the alias's
+  server, and the plugin classifies it for access.
+- **Three feeds, one method.** `events_list` reads `mentions`, `bookmarks` or `timeline`, chosen by `source`, and every
+  page carries the signed-in owner, its cursor and its billed cost.
+- **A cursor that cannot cross.** A cursor is bound to the plugin, the feed and the account; a cursor from another feed
+  or account is `CURSOR_INVALID`.
+- **One alias, one server.** Each account is an MCP server, `x` or `x-<alias>`, so OpenCode keeps each OAuth session and
+  each tool rule apart.
+- **Three access levels.** `all`, `ask-changes` and `read-only`, generated into every agent as OpenCode permission rules.
+  Six private reads ask under `ask-changes` and are off under `read-only`.
+- **No credential in the plugin.** OpenCode holds each server's OAuth, and the plugin stores no token and prints no
+  provider body.
+- **Billed reads, counted.** A page reports the posts, authors and users X returned; the manifest declares the rates,
+  and the plugin leaves `usd` out because X reports no price of its own.
+- **A tested host range.** `>=2.4.1 <2.5.0`, checked before anything registers, with `HOST_UNTESTED` outside it.
+
+## 30-second start
+
+OpenCode `>=2.4.1 <2.5.0`, an X developer app with an OAuth 2.0 client id, and the callback URL
+`http://127.0.0.1:8766/callback` in the app's User authentication settings.
 
 ```sh
+# Name the app's client id in the plugin's accounts option first; installation has the JSON block.
 opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0
+opencode mcp auth x
+opencode
 ```
 
-The package has no runtime dependencies: the contract is bundled into the committed `dist/index.js`, and OpenCode
-provides the host modules. An install outside the tested range (`>=2.4.1 <2.5.0`) is refused with `HOST_UNTESTED`
-unless `allowUntestedHost` is set.
+Run `/connect` and choose X if the CLI sign-in is not used, then ask the agent for `tools.x.status`: it names every
+alias, its state and one next step. [Installation](docs/getting-started/installation.md) has the options block, and
+[Quick start](docs/getting-started/quickstart.md) reads the first page of mentions.
 
-## Sign in
+## Documentation
 
-X has no dynamic client registration, so each alias names an OAuth 2.0 client id from the person's own X app. Put the
-app's callback URL in that app's User authentication settings; the plugin's default is
-`http://127.0.0.1:8766/callback`.
+The site is at **https://we-the-rebel-alliance.github.io/x-plugin/**.
 
-```json
-{
-  "accounts": {
-    "default": { "clientId": "your-x-app-client-id" }
-  }
-}
+| Section | Pages |
+|---|---|
+| Getting started | [Installation](docs/getting-started/installation.md), [Quick start](docs/getting-started/quickstart.md) |
+| Guides | [Accounts](docs/accounts.md), [Automations](docs/automations.md), [Troubleshooting](docs/guides/troubleshooting.md) |
+| Reference | [Capabilities](docs/capabilities.md), [Configuration](docs/configuration.md), [Security](docs/reference/security.md) |
+| Development | [Architecture](docs/development/architecture.md), [Testing](docs/development/testing.md), [CI](docs/development/ci.md), [Release](docs/development/release.md) |
+
+The two skills are [x](skills/x/SKILL.md) and [x-write](skills/x-write/SKILL.md).
+
+## Development
+
+Node 24 and Bun 1.4.5, and Python 3 for the docs site.
+
+```sh
+npm ci --ignore-scripts
+npm run check
+
+python3 -m venv .cache/docs-venv
+.cache/docs-venv/bin/pip install -r docs/requirements.txt
+.cache/docs-venv/bin/mkdocs build --strict
 ```
 
-Then sign in to the `x` server: `/connect` and choose X, or `opencode mcp auth x`. A second account is another alias and
-another MCP server: `personal` is the server `x-personal`, signed in with `/connect` or `opencode mcp auth x-personal`.
-A confidential app names the environment variable that holds its client secret, never the secret itself:
+`npm run check` bundles `dist/index.js`, typechecks, runs the unit, conformance-recording, host and pack tests, then
+runs `npx plugin-kit check` and `npx plugin-kit docs --check`. CI rebuilds `dist/` and fails when the committed bundle
+is stale. [CONTRIBUTING.md](CONTRIBUTING.md) has the layout and the pull request rules, and [AGENTS.md](AGENTS.md) is the
+working guide.
 
-```json
-{ "accounts": { "default": { "clientId": "…", "clientSecretEnv": "X_CLIENT_SECRET" } } }
-```
+## Release
 
-A refused token refresh is the alias's state `needs_sign_in`, with a redacted reason; sign that alias in again.
+A release is a tag, not an npm package. The Release workflow runs on a `v*` tag, checks that the tag names
+`package.json`'s version, runs the gate, then publishes a GitHub Release with the packed tarball, the conformance report
+and `SHA256SUMS`. The owner pushes the tag; an agent never does.
 
-## Access
+A host installs the release tag, `github:we-the-rebel-alliance/x-plugin#v0.0.0` for the first release;
+[Release](docs/development/release.md) has the steps.
 
-`access` is `all` (the default), `ask-changes` or `read-only`:
+## Licence
 
-| Level | `read` | any other class |
-|---|---|---|
-| `all` | runs | runs |
-| `ask-changes` | runs | asks first |
-| `read-only` | runs | off |
-
-Reads run at every level. X's writes are its own MCP tools, classified by what they do; `ask-changes` asks before a
-write, a send, a delete, an export or an admin tool, and `read-only` turns them off. Six private reads (private chat
-conversations and public-key reads) declare `effect: "ask"`, so they ask under `ask-changes` and are off under
-`read-only`. The rules are generated per alias, so a rule for `work` never reaches `personal`'s tools.
-
-## Options
-
-| Option | Default | Meaning |
-|---|---|---|
-| `access` | `all` | How much the plugin's methods may do: `all`, `ask-changes` or `read-only`. |
-| `accounts` | one `default` account | One profile per alias, each naming its X app; see [Configuration](docs/configuration.md). |
-| `maxCalls` | `4` | The most X reads one `events_list` call makes, the account lookup included. |
-| `allowUntestedHost` | `false` | Start outside the tested OpenCode range instead of refusing with `HOST_UNTESTED`. |
-
-The full schema and its defaults are in [Configuration](docs/configuration.md).
+MIT. See [LICENSE](LICENSE).
 
 ## Capabilities
 
@@ -201,8 +238,6 @@ None.
 
 ## Errors
 
-Every failure reads `CODE: What happened. Next step: What to do.` The contract's table:
-
 <!-- generated:errors -->
 | Code | Meaning |
 |---|---|
@@ -228,34 +263,3 @@ Every failure reads `CODE: What happened. Next step: What to do.` The contract's
 | `OPTIONS_INVALID` | the plugin's options do not match their schema |
 | `UNAVAILABLE` | the provider could not be reached |
 <!-- /generated:errors -->
-
-A refused credential is `NEEDS_SIGN_IN` for that alias, not an older transport's code. An unknown source,
-`SOURCE_UNKNOWN`; a cursor from another feed or account, `CURSOR_INVALID`; an X rate limit, `RATE_LIMITED`.
-
-## Troubleshooting
-
-- **One alias says `needs_sign_in`.** Only that alias's OAuth is refused; the others stay signed in. Sign in to its
-  server again: `opencode mcp auth x` for `default`, `opencode mcp auth x-work` for `work`. `probe` reports the handle
-  the alias actually holds.
-- **`OPTIONS_INVALID` names a missing `clientId`.** X has no dynamic client registration: every alias's profile names
-  the OAuth 2.0 client id of the X developer app that alias signs in with.
-- **`CURSOR_INVALID`.** The cursor came from another feed, account or plugin. Start that feed again without a cursor,
-  with `since`; one state per feed and alias.
-- **`RATE_LIMITED`.** X asked the plugin to slow down. Wait, then retry; lower an automation's cadence.
-- **`HOST_UNTESTED`.** OpenCode is outside `>=2.4.1 <2.5.0`. Use a tested release, or set `allowUntestedHost` if you
-  accept that the tested behaviour does not apply.
-- **`UNAVAILABLE` naming `x` or `x-work`.** That MCP server is not connected. Check `status` for the alias, sign it in,
-  and make sure the server is enabled.
-- **A page costs more than expected.** Every page and probe carries `cost.units`, billed at X's published per-post,
-  per-author and per-user rates; lower `maxCalls` or the page's `limit`.
-
-## Docs
-
-- [Capabilities](docs/capabilities.md)
-- [Configuration](docs/configuration.md)
-- [Accounts](docs/accounts.md)
-- [Automations](docs/automations.md)
-- [Architecture](docs/architecture.md)
-- [Security](docs/security.md)
-- [Contributing](CONTRIBUTING.md)
-- [plugin-contract](https://github.com/we-the-rebel-alliance/plugin-contract)

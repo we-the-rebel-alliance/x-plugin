@@ -1,10 +1,13 @@
 name: CI
 
-# One job, named ci: the org ruleset requires a check with that name, and the merge bot merges only on a green ci. It
-# runs the whole gate, so the required check covers lint, typecheck, build, tests, the pack check, conformance, docs
-# drift, the forbidden scan and the workflows themselves.
+# Three jobs. `check` runs the whole gate, so it covers lint, typecheck, the committed bundle's freshness, the tests,
+# the pack test, conformance, docs drift and the forbidden scan. `docs` builds the documentation site with
+# `mkdocs build --strict`. `ci` is the required check: it passes only when `check` and `docs` both passed.
 #
-# It runs locally too: npm ci --ignore-scripts && npm run check
+# It runs locally too: npm ci --ignore-scripts && npm run check, and the docs build in docs/development/testing.md.
+#
+# Public repository: every job asks for the org's public runner, `boxd-public`, by name. A pull request from a fork
+# waits for approval before it runs there, so it never reaches the runner unreviewed.
 
 on:
   pull_request:
@@ -20,8 +23,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  ci:
-    name: ci
+  check:
+    name: check
     runs-on: boxd-public
     timeout-minutes: 40
     steps:
@@ -62,3 +65,38 @@ jobs:
       - run: actionlint
       - run: npm run check
       - run: npx plugin-kit docs --check
+
+  # The docs site builds with the pinned tools, and `--strict` fails on a warning: a page the nav does not name, or a
+  # link that resolves nowhere, fails the required check.
+  docs:
+    name: docs
+    runs-on: boxd-public
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m venv .cache/docs-venv && .cache/docs-venv/bin/pip install -r docs/requirements.txt
+      - run: .cache/docs-venv/bin/mkdocs build --strict
+
+  # The one check the branch rule requires (`ci`): it passes only when every job above passed. It carries
+  # `if: always()` so a failed or skipped job fails this one instead of skipping it green.
+  ci:
+    name: ci
+    if: always()
+    needs: [check, docs]
+    runs-on: boxd-public
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          set -euo pipefail
+          echo "The jobs ended: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != "success" ]; then
+              echo "A job did not pass: $result"
+              exit 1
+            fi
+          done

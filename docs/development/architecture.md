@@ -31,7 +31,7 @@ One `events_list` call makes at most `maxCalls` X reads, the account lookup incl
 1. `get_users_me` names the signed-in owner and the alias's X id (one billed user read).
 2. When the cursor has a post, one small `get_users_<feed>` read checks X still lists a post at or before it; when it
    does not, the page carries `gap` with `reason: "expired"`.
-3. `get_users_mentions`, `get_users_bookmarks` or `get_users_timeline` fill the page, newest first, until the page's
+3. `get_users_mentions`, `get_users_bookmarks` or `get_users_timeline` fill the page, oldest first, until the page's
    limit or the read budget is reached.
 
 Mentions and the timeline are read by `since_id` (or `start_time` on a first listing); bookmarks have no `since_id`, so
