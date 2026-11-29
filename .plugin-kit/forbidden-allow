@@ -1,0 +1,5 @@
+# The contract's forbidden scan, and why each allowance is here. One reason a line: <path>:<pattern> <reason>
+
+# The repository-style test refuses the standard's legacy words, so its deny list has to name them. The names appear
+# in no published file: the test fails if one reaches the README, the docs or the metadata.
+test/unit/repository.test.ts:app-name the deny list names the apps it refuses

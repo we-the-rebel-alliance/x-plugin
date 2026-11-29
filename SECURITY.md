@@ -28,4 +28,4 @@ app secret or another person's data in the report; a redacted value is enough.
 - The plugin has no write path of its own. X's writes are the vendor's MCP tools, run under OpenCode's permission
   rules.
 
-See [docs/security.md](docs/security.md) for the scopes, the access levels and the redaction rules.
+See [docs/reference/security.md](docs/reference/security.md) for the scopes, the access levels and the redaction rules.
