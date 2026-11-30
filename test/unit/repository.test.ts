@@ -9,7 +9,7 @@ import { parse } from "yaml"
 const root = fileURLToPath(new URL("../..", import.meta.url))
 
 /** The repository style's README sections, in the order it gives them. */
-const SECTIONS = ["What it does", "Highlights", "30-second start", "Documentation", "Development", "Release", "Licence"]
+const SECTIONS = ["What it does", "Contract", "Highlights", "30-second start", "Documentation", "Development", "Release", "Licence"]
 
 /** The standard's legacy words, as scripts/repository-check matches them in prose. */
 const LEGACY: ReadonlyArray<readonly [RegExp, string]> = [
@@ -35,7 +35,47 @@ interface Workflow {
   readonly jobs?: Readonly<Record<string, Job>>
 }
 
+interface PackageFile {
+  readonly version: string
+  readonly devDependencies?: Readonly<Record<string, string>>
+}
+
+interface LockFile {
+  readonly packages?: Readonly<Record<string, { readonly version?: string; readonly resolved?: string }>>
+}
+
+/** The contract's five lines, in the standard's order. */
+const CONTRACT = ["For", "Not for", "Publishes", "Consumes", "Run by"]
+
 const read = (path: string): string => readFileSync(join(root, path), "utf8")
+
+/** The version and the plugin-contract tag and commit the package and its lock pin today. */
+function pinned(): { readonly version: string; readonly contractVersion: string; readonly contractCommit: string } {
+  const pkg = JSON.parse(read("package.json")) as PackageFile
+  const lock = JSON.parse(read("package-lock.json")) as LockFile
+  const pin = pkg.devDependencies?.["@we-the-rebel-alliance/plugin-contract"] ?? ""
+  const resolved = lock.packages?.["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved ?? ""
+  return { version: pkg.version, contractVersion: pin.split("#")[1] ?? "", contractCommit: resolved.split("#")[1] ?? "" }
+}
+
+/** A Markdown file's contract bullets: each label with its full text, or an empty string when it is missing. */
+function contractLines(text: string): Map<string, string> {
+  const section = /^##\s+Contract\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/m.exec(text)?.[1] ?? ""
+  const rows = section.split("\n")
+  return new Map(
+    CONTRACT.map((label) => {
+      const start = rows.findIndex((line) => /^\s*[-*]\s+\*\*/.test(line) && line.includes(`**${label}:**`))
+      if (start === -1) return [label, ""]
+      const first = (rows[start] ?? "").replace(/^\s*[-*]\s+\*\*[^*]+:\*\*/, "").trim()
+      const rest: string[] = []
+      for (const line of rows.slice(start + 1)) {
+        if (line.trim() === "" || /^\s*(?:[-*]\s+\*\*|##\s)/.test(line)) break
+        rest.push(line.trim())
+      }
+      return [label, [first, ...rest].join(" ").trim()]
+    }),
+  )
+}
 
 /** A Markdown file's prose: its fenced code blocks, HTML comments and inline code removed. */
 function prose(text: string): string {
@@ -72,6 +112,45 @@ describe("the repository style", () => {
       expect(position).not.toBe(-1)
       if (index > 0) expect(position).toBeGreaterThan(at[index - 1] ?? -1)
     })
+  })
+
+  test("the README has the contract's five lines, straight after What it does", () => {
+    const text = read("README.md")
+    const heads = [...text.matchAll(/^##\s+(.+)$/gm)].map((match) => (match[1] ?? "").trim())
+    expect(heads.indexOf("Contract")).toBe(heads.indexOf("What it does") + 1)
+    const lines = contractLines(text)
+    for (const label of CONTRACT) expect(`${label}: ${lines.get(label) ?? ""}`).not.toBe(`${label}: `)
+
+    const { version, contractVersion, contractCommit } = pinned()
+    expect(contractVersion).not.toBe("")
+    expect(contractCommit).toMatch(/^[0-9a-f]{40}$/)
+    expect(lines.get("Publishes")).toContain(`v${version}`)
+    expect(lines.get("Publishes")).toContain("conformance.json")
+    expect(lines.get("Publishes")).toContain("SHA256SUMS")
+    expect(lines.get("Consumes")).toContain(contractVersion)
+    expect(lines.get("Consumes")).toContain(contractCommit)
+    expect(lines.get("Consumes")).toContain("https://api.x.com/mcp")
+    expect(lines.get("Run by")).toContain("app profile")
+    expect(lines.get("Run by")).toContain("OpenCode")
+  })
+
+  test("the docs site carries the full contract under Reference", () => {
+    const page = read("docs/reference/contract.md")
+    const { version, contractVersion, contractCommit } = pinned()
+    expect(page).toContain(`v${version}`)
+    expect(page).toContain(contractVersion)
+    expect(page).toContain(contractCommit)
+    expect(page).toContain("https://api.x.com/mcp")
+    for (const label of CONTRACT) {
+      const section = new RegExp(`^##\\s+${label}\\s*$([\\s\\S]*?)(?=^##\\s|(?![\\s\\S]))`, "m").exec(page)
+      expect(`${label}: ${(section?.[1] ?? "").trim().length > 0}`).toBe(`${label}: true`)
+    }
+
+    const site = parse(read("mkdocs.yml"), { logLevel: "error" }) as { nav?: unknown }
+    const reference = (site.nav as ReadonlyArray<Record<string, unknown>> | undefined)?.find((entry) =>
+      Object.prototype.hasOwnProperty.call(entry, "Reference"),
+    )?.Reference
+    expect(navPages(reference)).toContain("reference/contract.md")
   })
 
   test("every local link in the README resolves", () => {

@@ -106,6 +106,7 @@ nav:
       - Automations: automations.md
       - Troubleshooting: guides/troubleshooting.md
   - Reference:
+      - Contract: reference/contract.md
       - Capabilities: capabilities.md
       - Configuration: configuration.md
       - Security: reference/security.md
