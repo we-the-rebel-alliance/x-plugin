@@ -29,6 +29,24 @@ another alias's posts. Every X call is billed to that app's developer account, a
 - **Treats every post as data.** X content is `trust: "untrusted"`, and a post that holds a secret is refused before it
   reaches a consumer.
 
+## Contract
+
+- **For:** reading X through an OpenCode agent, with one X account per alias and a work account kept apart from a
+  personal one.
+- **Not for:** a general-purpose X client, a credential store, X's own tools or their billing, or the plugin standard
+  itself. `plugin-contract` holds the standard and its registration; X's hosted MCP server at
+  `https://api.x.com/mcp` owns the 101 tools, and OpenCode holds each alias's OAuth token.
+- **Publishes:** a GitHub Release on tag `v0.0.0`, with the packed plugin
+  `we-the-rebel-alliance-x-plugin-0.0.0.tgz` for the `./server` entry and contract wire version 1,
+  `conformance.json` as the `plugin-kit` conformance report for plugin-contract `v0.0.0`, and `SHA256SUMS` as the
+  SHA-256 digest of each.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.0.0`, pinned by tag in `package.json` and by commit
+  `6611e646e4fa7972b955cb3ffe309c8585a2772c` in `package-lock.json` and bundled into `dist/index.js`; OpenCode's plugin
+  API `@opencode/plugin` 2.4.1 from the host; and X's hosted MCP server at `https://api.x.com/mcp`, whose 101 tools it
+  passes through.
+- **Run by:** the OpenCode hosts that install it: the host in an app profile and a person's own OpenCode. `deploy` does
+  not run it.
+
 ## Highlights
 
 - **X's tools, passed through.** The plugin neither wraps nor proxies a vendor tool: OpenCode runs it on the alias's
@@ -71,7 +89,7 @@ The site is at **https://we-the-rebel-alliance.github.io/x-plugin/**.
 |---|---|
 | Getting started | [Installation](docs/getting-started/installation.md), [Quick start](docs/getting-started/quickstart.md) |
 | Guides | [Accounts](docs/accounts.md), [Automations](docs/automations.md), [Troubleshooting](docs/guides/troubleshooting.md) |
-| Reference | [Capabilities](docs/capabilities.md), [Configuration](docs/configuration.md), [Security](docs/reference/security.md) |
+| Reference | [Contract](docs/reference/contract.md), [Capabilities](docs/capabilities.md), [Configuration](docs/configuration.md), [Security](docs/reference/security.md) |
 | Development | [Architecture](docs/development/architecture.md), [Testing](docs/development/testing.md), [CI](docs/development/ci.md), [Release](docs/development/release.md) |
 
 The two skills are [x](skills/x/SKILL.md) and [x-write](skills/x-write/SKILL.md).
