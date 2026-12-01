@@ -1,7 +1,9 @@
 // The repository style: the README's sections and links, the docs site and its jobs, and no legacy word in prose.
 // scripts/repository-check in principles checks the same rules from outside; this test fails first in the repository.
 import { describe, expect, test } from "bun:test"
-import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { parse } from "yaml"
@@ -101,6 +103,24 @@ function navPages(entries: unknown, into: string[] = []): string[] {
 
 const workflow = (path: string): Workflow => parse(read(path), { logLevel: "error" }) as Workflow
 
+/** The `run` scripts of a workflow's steps, in order across its jobs. */
+function stepScripts(path: string): string[] {
+  return Object.values(workflow(path).jobs ?? {}).flatMap((job) =>
+    (job.steps ?? []).map((step) => (typeof step.run === "string" ? step.run : "")),
+  )
+}
+
+/** The first step script and trimmed line that match the pattern, with the script's place in the workflow. */
+function findLine(path: string, pattern: RegExp): { readonly at: number; readonly line: string } | undefined {
+  const scripts = stepScripts(path)
+  for (const [at, script] of scripts.entries()) {
+    for (const line of script.split("\n")) {
+      if (pattern.test(line.trim())) return { at, line: line.trim() }
+    }
+  }
+  return undefined
+}
+
 describe("the repository style", () => {
   test("the README has the style's sections, in its order", () => {
     const text = prose(read("README.md"))
@@ -199,6 +219,41 @@ describe("the repository style", () => {
     )
     expect(deploying.length).toBe(1)
     expect(deploying[0]?.[1].if).toBe("github.event_name == 'push' && github.ref == 'refs/heads/master'")
+  })
+
+  test("the Release's SHA256SUMS names bare files, so sha256sum -c passes on a download", () => {
+    const path = ".github/workflows/release.yml"
+    const write = findLine(path, /sha256sum\b.*> .*SHA256SUMS\)?$/)
+    const check = findLine(path, /sha256sum -c SHA256SUMS\)?$/)
+    expect(`write: ${write?.line}`).toBe("write: (cd release && sha256sum ./*.tgz ./conformance.json > SHA256SUMS)")
+    expect(`check: ${check?.line}`).toBe("check: (cd release && sha256sum -c SHA256SUMS)")
+    expect(`order: ${(check?.at ?? -1) > (write?.at ?? -1)}`).toBe("order: true")
+
+    const directory = mkdtempSync(join(tmpdir(), "release-sums-"))
+    const download = mkdtempSync(join(tmpdir(), "release-download-"))
+    const tarball = "we-the-rebel-alliance-x-plugin-0.0.0.tgz"
+    try {
+      mkdirSync(join(directory, "release"))
+      writeFileSync(join(directory, "release", tarball), "the tarball")
+      writeFileSync(join(directory, "release", "conformance.json"), "{}\n")
+      execFileSync("bash", ["-c", `set -euo pipefail\n${write?.line}\n${check?.line}`], {
+        cwd: directory,
+        stdio: "pipe",
+      })
+      const sums = readFileSync(join(directory, "release", "SHA256SUMS"), "utf8").trim().split("\n")
+      expect(sums.length).toBe(2)
+      for (const line of sums) {
+        const name = line.split(/\s+/).slice(1).join(" ")
+        expect(name).toMatch(/^\.\/[^/]+$/)
+      }
+      for (const file of [tarball, "conformance.json", "SHA256SUMS"]) {
+        copyFileSync(join(directory, "release", file), join(download, file))
+      }
+      execFileSync("sha256sum", ["-c", "SHA256SUMS"], { cwd: download, stdio: "pipe" })
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+      rmSync(download, { recursive: true, force: true })
+    }
   })
 
   test("no metadata file or docs page uses a legacy word", () => {
