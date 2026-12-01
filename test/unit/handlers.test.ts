@@ -1,9 +1,34 @@
 // The plugin's own handlers against the synthetic X: the three feeds, the cursor's account binding, the probe, and
 // status with a refused credential and with an agent list that cannot be read.
 import { describe, expect, test } from "bun:test"
+import { existsSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+import { VERSION } from "../../src/manifest.js"
 import { harness } from "../support/handlers.js"
 
 const SINCE = "2026-11-01T00:00:00.000Z"
+
+interface AccountEvent {
+  readonly type: string
+  readonly source: string
+  readonly data: Readonly<Record<string, { readonly value: unknown }>>
+}
+
+/** The account events the plugin appended to its log after byte `from`. */
+function accountEvents(from: number): AccountEvent[] {
+  const path = join(process.env["XDG_DATA_HOME"]!, "opencode", "plugin-data", "x", "events.jsonl")
+  if (!existsSync(path)) return []
+  return readFileSync(path, "utf8")
+    .slice(from)
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .map((line) => JSON.parse(line) as AccountEvent)
+}
+
+function logLength(): number {
+  const path = join(process.env["XDG_DATA_HOME"]!, "opencode", "plugin-data", "x", "events.jsonl")
+  return existsSync(path) ? readFileSync(path, "utf8").length : 0
+}
 
 describe("events_list", () => {
   test("lists mentions oldest first with both billed units", async () => {
@@ -179,5 +204,33 @@ describe("status", () => {
     expect(answer.state).toBe("error")
     expect(answer.unguardedAgents).toEqual([])
     expect(answer.nextStep).toBe("the agent list could not be read")
+  })
+
+  test("writes one account event per state change, and none when a state repeats", async () => {
+    const from = logLength()
+    const { handlers, fake, call } = harness()
+    await handlers.status!.run({}, call())
+    expect(accountEvents(from).map((event) => [event.type, event.data["account"]?.value])).toEqual([
+      ["account.signed_in.v1", "work"],
+      ["account.signed_in.v1", "personal"],
+    ])
+
+    const unchanged = logLength()
+    await handlers.status!.run({}, call())
+    expect(logLength()).toBe(unchanged)
+
+    fake.setServers([
+      { name: "x", status: "connected" },
+      { name: "x-work", status: "needs_auth", error: "the credential was refused" },
+      { name: "x-personal", status: "connected" },
+    ])
+    await handlers.status!.run({}, call())
+    const written = accountEvents(from)
+    expect(written.map((event) => [event.type, event.data["account"]?.value])).toEqual([
+      ["account.signed_in.v1", "work"],
+      ["account.signed_in.v1", "personal"],
+      ["account.signed_out.v1", "work"],
+    ])
+    expect(written.every((event) => event.source === `plugin://x/${VERSION}/local`)).toBe(true)
   })
 })

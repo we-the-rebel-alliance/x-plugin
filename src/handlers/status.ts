@@ -2,8 +2,9 @@
 //
 // No X read happens here, so status costs nothing. Each alias's state comes from OpenCode's own MCP server state and,
 // after a call, from what the last provider read reported: a refused credential is `needs_sign_in`, with a redacted
-// reason. The answer is the contract's `statusAnswer`, so no shape is copied and no state is written after register.
-import { accountStatuses, redactReason, STATUS_SCHEMA, statusAnswer, type AccountProfile, type AccountSignal } from "@we-the-rebel-alliance/plugin-contract/accounts"
+// reason. The answer is the contract's `statusAnswer`, so no shape is copied. The one write is the account event the
+// contract records when an alias changes state.
+import { accountStatuses, createAccountTelemetry, redactReason, STATUS_SCHEMA, statusAnswer, type AccountProfile, type AccountSignal } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { serverFor, serverSignal, signalOf, type Observations } from "../accounts.js"
 import type { Provider } from "../provider/index.js"
@@ -27,6 +28,7 @@ export interface StatusDeps {
 
 /** The `status` handler. */
 export function statusHandler(deps: StatusDeps) {
+  const accountEvents = createAccountTelemetry(deps.manifest, { version: deps.version })
   return {
     description: STATUS_DESCRIPTION,
     input: EMPTY,
@@ -44,11 +46,13 @@ export function statusHandler(deps: StatusDeps) {
       for (const profile of deps.profiles) {
         signals[profile.alias] = signalOf(serverSignal(byName.get(serverFor(profile.alias))), deps.observations.failureOf(profile.alias), deps.observations.ownerOf(profile.alias))
       }
+      const accounts = accountStatuses(deps.profiles, signals)
+      accountEvents.record(accounts)
       return statusAnswer({
         manifest: deps.manifest,
         version: deps.version,
         hostVersion: deps.hostVersion,
-        accounts: accountStatuses(deps.profiles, signals),
+        accounts,
         problems,
         unguardedAgents: await call.unguardedAgents(),
       })
