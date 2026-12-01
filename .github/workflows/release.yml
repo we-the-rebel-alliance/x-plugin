@@ -6,6 +6,9 @@ name: Release
 #
 # Least privilege: `build` runs the repository's code and holds no write token; `publish` runs no repository code,
 # checks the files against SHA256SUMS, and creates the Release with contents: write.
+#
+# SHA256SUMS names each file by its bare name, so a person who downloads the Release can run
+# `sha256sum -c SHA256SUMS` in the download folder.
 
 on:
   push:
@@ -58,7 +61,7 @@ jobs:
           mkdir -p release
           npx plugin-kit check --json > release/conformance.json
           npm pack --pack-destination release
-          sha256sum release/*.tgz release/conformance.json > release/SHA256SUMS
+          (cd release && sha256sum ./*.tgz ./conformance.json > SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
@@ -78,7 +81,7 @@ jobs:
           name: release
           path: release
       - name: Check the files against SHA256SUMS
-        run: sha256sum -c release/SHA256SUMS
+        run: (cd release && sha256sum -c SHA256SUMS)
       - name: Create the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
