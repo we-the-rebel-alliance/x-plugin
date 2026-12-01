@@ -110,6 +110,20 @@ function stepScripts(path: string): string[] {
   )
 }
 
+/** Every trimmed curl line of every workflow, with the file it is in. */
+function curlLines(): Array<{ readonly path: string; readonly line: string }> {
+  return readdirSync(join(root, ".github/workflows"))
+    .filter((name) => name.endsWith(".yml") || name.endsWith(".yaml"))
+    .flatMap((name) => {
+      const path = `.github/workflows/${name}`
+      return stepScripts(path)
+        .flatMap((script) => script.split("\n"))
+        .map((line) => line.trim())
+        .filter((line) => /\bcurl\b/.test(line))
+        .map((line) => ({ path, line }))
+    })
+}
+
 /** The first step script and trimmed line that match the pattern, with the script's place in the workflow. */
 function findLine(path: string, pattern: RegExp): { readonly at: number; readonly line: string } | undefined {
   const scripts = stepScripts(path)
@@ -211,6 +225,16 @@ describe("the repository style", () => {
     ).toBe(true)
     const needs = jobs.ci?.needs
     expect(Array.isArray(needs) && needs.includes("docs")).toBe(true)
+  })
+
+  test("every actionlint download retries, so one failed request does not fail the check", () => {
+    const flags = ["--retry 5", "--retry-delay 5", "--retry-all-errors", "--connect-timeout 20"]
+    const downloads = curlLines().filter(({ line }) => /actionlint/.test(line))
+    expect(downloads.length).toBeGreaterThan(0)
+    const missing = downloads
+      .filter(({ line }) => !flags.every((flag) => line.includes(flag)))
+      .map(({ path, line }) => `${path}: ${line}`)
+    expect(missing).toEqual([])
   })
 
   test("the docs workflow deploys to Pages only from a push to master", () => {
