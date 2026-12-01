@@ -14,6 +14,7 @@ sign-in: the provider reads are driven by a synthetic OpenCode runtime, and the 
 | Test | Proves |
 |---|---|
 | `test/unit/package.test.ts` | the package name, version, exports and files, the committed bundle, and the manifest's 104 callables |
+| `test/unit/supply-chain.test.ts` | the lockfile resolves no `cross-spawn` below 7.1.0, past GHSA-ghv9-86vm-4v8m, and the override that holds it |
 | `test/unit/accounts.test.ts` | one MCP server per alias, the names, the profile and the per-alias observations |
 | `test/unit/handlers.test.ts` | `events_list`, `probe` and `status` against the synthetic runtime |
 | `test/unit/feed.test.ts` | the mentions, bookmarks and timeline walks, the cursor state and the cost counts |
