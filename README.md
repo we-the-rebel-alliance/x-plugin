@@ -36,8 +36,8 @@ another alias's posts. Every X call is billed to that app's developer account, a
 - **Not for:** a general-purpose X client, a credential store, X's own tools or their billing, or the plugin standard
   itself. `plugin-contract` holds the standard and its registration; X's hosted MCP server at
   `https://api.x.com/mcp` owns the 101 tools, and OpenCode holds each alias's OAuth token.
-- **Publishes:** a GitHub Release on tag `v0.0.1`, with the packed plugin
-  `we-the-rebel-alliance-x-plugin-0.0.1.tgz` for the `./server` entry and contract wire version 1,
+- **Publishes:** a GitHub Release on tag `v0.0.2`, with the packed plugin
+  `we-the-rebel-alliance-x-plugin-0.0.2.tgz` for the `./server` entry and contract wire version 1,
   `conformance.json` as the `plugin-kit` conformance report for plugin-contract `v0.1.1`, and `SHA256SUMS` as the
   SHA-256 digest of each.
 - **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.1.1`, pinned by tag in `package.json` and by commit
@@ -72,7 +72,7 @@ OpenCode `>=2.4.1 <2.5.0`, an X developer app with an OAuth 2.0 client id, and t
 
 ```sh
 # Name the app's client id in the plugin's accounts option first; installation has the JSON block.
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.1
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.2
 opencode mcp auth x
 opencode
 ```
@@ -118,7 +118,7 @@ A release is a tag, not an npm package. The Release workflow runs on a `v*` tag,
 `package.json`'s version, runs the gate, then publishes a GitHub Release with the packed tarball, the conformance report
 and `SHA256SUMS`. The owner pushes the tag; an agent never does.
 
-A host installs the release tag, `github:we-the-rebel-alliance/x-plugin#v0.0.1`;
+A host installs the release tag, `github:we-the-rebel-alliance/x-plugin#v0.0.2`;
 [Release](docs/development/release.md) has the steps.
 
 ## Licence
