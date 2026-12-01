@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.2 (2026-12-01)
+
+- **Account events.** An alias that signs in, signs out or newly needs a sign-in writes one event in
+  plugin-contract v0.1.1's envelope; a repeated state writes nothing.
+- **Bare checksum names.** Every release's `SHA256SUMS` names its files by bare name, so `sha256sum -c SHA256SUMS`
+  passes in the folder a person downloads into.
+- **The cross-spawn fix.** The lockfile resolves `cross-spawn` 7.1.2, past GHSA-ghv9-86vm-4v8m, through the manifest's
+  `overrides`, because OpenCode's 2.4.1 packages pin 7.0.6 exactly.
+
 ## 0.0.1 (2026-12-01)
 
 Documentation and CI only: no method, option or behaviour changes.

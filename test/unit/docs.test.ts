@@ -10,8 +10,14 @@ const root = fileURLToPath(new URL("../..", import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version: string }
 const read = (path: string) => readFileSync(join(root, path), "utf8")
 
+/** A `## <version> (<date>)` heading as one number, so the sections can be compared. */
+function releaseNumber(heading: string): number {
+  const [major = 0, minor = 0, patch = 0] = (heading.slice(3).split(" ")[0] ?? "").split(".").map(Number)
+  return major * 1_000_000 + minor * 1_000 + patch
+}
+
 const DOC_FILES = ["README.md", "docs/capabilities.md", "docs/configuration.md", "docs/accounts.md", "docs/automations.md"]
-const INSTALL_FILES = ["README.md", "CONTRIBUTING.md", "docs/configuration.md", "docs/accounts.md", "AGENTS.md"]
+const INSTALL_FILES = ["README.md", "CONTRIBUTING.md", "docs/configuration.md", "docs/accounts.md", "docs/getting-started/installation.md", "AGENTS.md"]
 
 /** Every markdown file in the repository's docs and skills, and the root files that carry install lines. */
 function markdown(directory: string, found: string[] = []): string[] {
@@ -70,7 +76,13 @@ describe("generated sections", () => {
 
   test("the changelog carries one section per release, newest first", () => {
     const changelog = read("CHANGELOG.md")
-    expect(changelog.match(/^## .+$/gm)).toEqual([`## ${pkg.version} (2026-12-01)`, "## 0.0.0 (2026-11-25)"])
+    const sections = changelog.match(/^## .+$/gm) ?? []
+    // The newest section is the version the package publishes; every earlier release keeps its own section below it.
+    expect(sections[0]).toBe(`## ${pkg.version} (2026-12-01)`)
+    expect(sections.at(-1)).toBe("## 0.0.0 (2026-11-25)")
+    for (let index = 1; index < sections.length; index += 1) {
+      expect(releaseNumber(sections[index - 1]!)).toBeGreaterThan(releaseNumber(sections[index]!))
+    }
     expect(changelog).not.toContain("### Removed since")
     expect(changelog).not.toContain("v0.0.8")
   })
