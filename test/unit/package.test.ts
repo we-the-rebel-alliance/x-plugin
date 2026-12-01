@@ -33,7 +33,7 @@ describe("the package", () => {
     expect(pkg.files).toEqual(["dist", "skills", "assets", "README.md", "LICENSE", "NOTICE"])
     expect(pkg.dependencies).toBeUndefined()
     expect(pkg.peerDependencies).toBeUndefined()
-    expect(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"]).toBe("github:we-the-rebel-alliance/plugin-contract#v0.0.0")
+    expect(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"]).toBe("github:we-the-rebel-alliance/plugin-contract#v0.1.1")
     expect(pkg.devDependencies["@opencode/plugin"]).toBe("2.4.1")
     expect(pkg.devDependencies["@opencode/sdk"]).toBe("2.4.1")
     expect(pkg.scripts.check).toContain("npx plugin-kit check")
