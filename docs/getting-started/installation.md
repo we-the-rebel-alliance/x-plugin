@@ -14,10 +14,10 @@ In your X developer app's User authentication settings, add the callback URL. Th
 ## Install a release
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.1
 ```
 
-The first release is `v0.0.0`; a later release pins its own tag. A Git install does not update by itself: remove the
+This release is `v0.0.1`; each later release pins its own tag. A Git install does not update by itself: remove the
 exact tag you installed and add the next one. Start a new OpenCode session after the install.
 
 Name the app's client id in the plugin's options:
@@ -26,7 +26,7 @@ Name the app's client id in the plugin's options:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/x-plugin#v0.0.0",
+      "package": "github:we-the-rebel-alliance/x-plugin#v0.0.1",
       "options": {
         "accounts": {
           "default": { "clientId": "your-x-app-client-id" }

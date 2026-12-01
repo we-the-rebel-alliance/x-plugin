@@ -9,7 +9,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { accountsOf, resolveAccount } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { decodeBoundCursor, type CursorBinding } from "@we-the-rebel-alliance/plugin-contract/cursor"
-import { manifest } from "../../src/manifest.js"
+import { manifest, VERSION } from "../../src/manifest.js"
 import { FEEDS } from "../../src/provider/index.js"
 import { harness } from "../support/handlers.js"
 
@@ -93,7 +93,7 @@ describe("the conformance recording", () => {
 
   test("the fixture names the installed version and both aliases", () => {
     const fixture = recorded() as { events: { status: { version: string; accounts: { alias: string }[] } } }
-    expect(fixture.events.status.version).toBe("0.0.0")
+    expect(fixture.events.status.version).toBe(VERSION)
     expect(fixture.events.status.accounts.map((account) => account.alias)).toEqual(["work", "personal"])
   })
 })

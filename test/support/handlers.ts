@@ -3,7 +3,7 @@ import { accountsOf, type AccountProfile } from "@we-the-rebel-alliance/plugin-c
 import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
 import { createObservations } from "../../src/accounts.js"
 import { createHandlers } from "../../src/handlers/index.js"
-import { manifest } from "../../src/manifest.js"
+import { manifest, VERSION } from "../../src/manifest.js"
 import { createFakeX, type FakeX } from "./fake-x.js"
 
 /** Every page this suite records is read at this fixed moment. */
@@ -26,7 +26,7 @@ export function harness(options: { readonly accounts?: Record<string, Record<str
   const fake = createFakeX()
   const handlers = createHandlers({
     manifest,
-    version: "0.0.0",
+    version: VERSION,
     hostVersion: "2.4.1",
     profiles: plan.value.accounts,
     provider: fake,

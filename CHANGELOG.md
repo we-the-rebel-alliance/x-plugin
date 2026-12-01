@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.1 (2026-12-01)
+
+Documentation and CI only: no method, option or behaviour changes.
+
 ## 0.0.0 (2026-11-25)
 
 The first release of `@we-the-rebel-alliance/x-plugin`, on plugin-contract v0:
