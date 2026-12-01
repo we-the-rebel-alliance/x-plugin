@@ -68,9 +68,9 @@ describe("generated sections", () => {
     }
   })
 
-  test("the changelog has exactly the one greenfield release section", () => {
+  test("the changelog carries one section per release, newest first", () => {
     const changelog = read("CHANGELOG.md")
-    expect(changelog.match(/^## .+$/gm)).toEqual(["## 0.0.0 (2026-11-25)"])
+    expect(changelog.match(/^## .+$/gm)).toEqual([`## ${pkg.version} (2026-12-01)`, "## 0.0.0 (2026-11-25)"])
     expect(changelog).not.toContain("### Removed since")
     expect(changelog).not.toContain("v0.0.8")
   })
