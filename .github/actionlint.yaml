@@ -1,6 +1,10 @@
-# Labels this repository's workflows name that GitHub does not host. `ci.yml` and `release.yml` ask for the org's
-# public scale set, `boxd-public` (decision 0025), and actionlint refuses a label it does not know unless it is named
-# here.
+# Labels this repository's workflows name that GitHub does not host. `ci.yml`, `docs.yml` and `release.yml` ask for the
+# org's public scale set, `boxd-public` (decision 0025), and actionlint refuses a label it does not know unless it is
+# named here. The reusable workflows name the whole fleet, so the list names every label whether this repository uses it
+# today or not.
 self-hosted-runner:
   labels:
+    - boxd
     - boxd-public
+    - boxd-windows
+    - boxd-deploy
