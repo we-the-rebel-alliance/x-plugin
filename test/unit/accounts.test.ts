@@ -1,5 +1,5 @@
 // The profile, the MCP server it builds, and the options an installation can get wrong.
-import { afterEach, describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, test } from "vitest"
 import { maxCallsOf, serverConfig } from "../../src/accounts.js"
 import { manifest } from "../../src/manifest.js"
 import { X_ENDPOINT, X_REDIRECT_URI, X_SCOPES } from "../../src/provider/index.js"

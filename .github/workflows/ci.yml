@@ -1,102 +1,57 @@
 name: CI
 
-# Three jobs. `check` runs the whole gate, so it covers lint, typecheck, the committed bundle's freshness, the tests,
-# the pack test, conformance, docs drift and the forbidden scan. `docs` builds the documentation site with
-# `mkdocs build --strict`. `ci` is the required check: it passes only when `check` and `docs` both passed.
+# One job calls the organisation's reusable plugin CI, and `ci` is the one check the branch rule requires.
+#
+# The calling job is named `plugin`, not `ci`, because a called workflow reports its checks as `<caller> / <callee>`
+# (`plugin / check`, `plugin / docs`, `plugin / actionlint`, `plugin / install`, `plugin / ci`). A ruleset that required
+# `plugin / ci` would be a different check, so the top-level `ci` job below is the required one.
+#
+# The reusable `check` runs the code gate: `npm ci --ignore-scripts`, lint, typecheck, the committed `dist/` that the
+# sources produce, `npm test` (vitest on Node 24), `plugin-kit check` and `plugin-kit docs --check`. `docs` builds the
+# site with `mkdocs build --strict`, `actionlint` lints every workflow with the organisation's runner labels, and
+# `install` proves the pushed commit installs in OpenCode 2.4.1.
+#
+# Pin: 494b0603415be54b4028b4c33e4f64b1a3d98266, the commit of we-the-rebel-alliance/.github that was reviewed.
 #
 # It runs locally too: npm ci --ignore-scripts && npm run check, and the docs build in docs/development/testing.md.
 #
-# Public repository: every job asks for the org's public runner, `boxd-public`, by name. A pull request from a fork
-# waits for approval before it runs there, so it never reaches the runner unreviewed.
+# Public repository: the jobs run on the org's public runner, `boxd-public`, by name. A pull request from a fork waits
+# for approval before it runs there, so it never reaches the runner unreviewed.
 
 on:
   pull_request:
   push:
     branches:
       - master
+  merge_group:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
-  check:
-    name: check
-    runs-on: boxd-public
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-      # The tests run on Bun (bun:test); Node alone cannot execute them.
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.5
-          no-cache: true
-      - name: Fetch the contract over HTTPS
-        # The contract is a public repository, and npm records its GitHub dependency over ssh. A runner has no key.
-        run: git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-      # The workflows are tools too: a YAML file GitHub refuses fails the whole run. actionlint parses them as
-      # workflows, not as YAML.
-      - name: Install actionlint
-        run: |
-          set -euo pipefail
-          version=1.7.12
-          base="https://github.com/rhysd/actionlint/releases/download/v${version}"
-          curl -sSfLO --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 20 "${base}/actionlint_${version}_linux_amd64.tar.gz"
-          curl -sSfLO --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 20 "${base}/actionlint_${version}_checksums.txt"
-          grep " actionlint_${version}_linux_amd64.tar.gz$" "actionlint_${version}_checksums.txt" | sha256sum -c -
-          tar xzf "actionlint_${version}_linux_amd64.tar.gz" actionlint
-          mkdir -p "$RUNNER_TEMP/bin"
-          mv actionlint "$RUNNER_TEMP/bin/actionlint"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/bin/actionlint" --version
-      - run: npm ci --ignore-scripts
-      # A tag install ships the committed dist/, so a stale bundle is the code that would run.
-      - name: The committed bundle is current
-        run: npm run bundle && git diff --exit-code dist/
-      - run: actionlint
-      - run: npm run check
-      - run: npx plugin-kit docs --check
+  plugin:
+    name: plugin
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-ci.yml@494b0603415be54b4028b4c33e4f64b1a3d98266
+    with:
+      runner: boxd-public
+      install: true
 
-  # The docs site builds with the pinned tools, and `--strict` fails on a warning: a page the nav does not name, or a
-  # link that resolves nowhere, fails the required check.
-  docs:
-    name: docs
-    runs-on: boxd-public
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: python3 -m venv .cache/docs-venv && .cache/docs-venv/bin/pip install -r docs/requirements.txt
-      - run: .cache/docs-venv/bin/mkdocs build --strict
-
-  # The one check the branch rule requires (`ci`): it passes only when every job above passed. It carries
-  # `if: always()` so a failed or skipped job fails this one instead of skipping it green.
+  # The one check the branch rule requires (`ci`): it passes only when the calling job passed.
   ci:
     name: ci
     if: always()
-    needs: [check, docs]
+    needs: [plugin]
     runs-on: boxd-public
     timeout-minutes: 5
     steps:
       - name: Every job passed
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          RESULT: ${{ needs.plugin.result }}
         run: |
           set -euo pipefail
-          echo "The jobs ended: $RESULTS"
-          for result in $RESULTS; do
-            if [ "$result" != "success" ]; then
-              echo "A job did not pass: $result"
-              exit 1
-            fi
-          done
+          echo "plugin ended: $RESULT"
+          test "$RESULT" = "success"

@@ -1,6 +1,6 @@
 // Pack, install and start: the tarball holds exactly the package's files, and the installed package loads in the real
 // embedded OpenCode 2.4.1 host with its three methods, its namespace and its one RPC id.
-import { afterAll, describe, expect, test } from "bun:test"
+import { afterAll, describe, expect, test } from "vitest"
 import { spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { join, relative, sep } from "node:path"
@@ -10,7 +10,7 @@ import { createHost } from "@we-the-rebel-alliance/plugin-contract/kit"
 const root = fileURLToPath(new URL("../..", import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { name: string; version: string; files: string[] }
 const work = realpathSync(mkdtempSync(join(realpathSync("/tmp"), "x-pack-")))
-afterAll(() => rmSync(work, { recursive: true, force: true }), { timeout: 120_000 })
+afterAll(() => rmSync(work, { recursive: true, force: true }), 120_000)
 
 type Packed = { filename: string; size: number; entryCount: number; files: { path: string }[] }
 

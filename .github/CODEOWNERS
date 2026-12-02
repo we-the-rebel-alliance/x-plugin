@@ -1,6 +1,6 @@
 # Who reviews what. The last matching line wins.
 #
-# The plugin maintainers own the repository. The contract maintainers review package.json, AGENTS.md and docs/,
+# The plugin maintainers review the repository. The contract maintainers review the manifest, AGENTS.md and docs,
 # because those carry the manifest and the standard (plugin standard §1).
 
 *                         @we-the-rebel-alliance/plugin-maintainers

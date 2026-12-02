@@ -1,7 +1,8 @@
 # Contributing
 
-The plugin follows the [plugin standard](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/plugin-standard.md)
-and the [contract](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/contract.md). Read
+The plugin follows the
+[plugin standard](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/plugin-standard.md)
+and the [contract](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/contract.md). Read
 `AGENTS.md` first; it is the short version for this repository.
 
 ## Before a pull request
@@ -11,9 +12,9 @@ npm ci --ignore-scripts
 npm run check
 ```
 
-`npm run check` bundles `dist/index.js`, typechecks, runs the unit, conformance-recording, host and pack tests, then
-runs `npx plugin-kit check` (conformance on the real 2.4.1 host, generated docs, forbidden patterns and the bundled-kit
-check). A change to the manifest needs `npx plugin-kit docs` in the same commit.
+`npm run check` lints, bundles `dist/index.js`, typechecks, runs the unit, conformance-recording, host and pack tests,
+then runs `npx plugin-kit check` (conformance on the real 2.4.1 host, generated docs, forbidden patterns and the
+bundled-kit check). A change to the manifest needs `npx plugin-kit docs` in the same commit.
 
 `dist/` is committed. A change under `src/` needs `npm run bundle` and the resulting `dist/index.js` in the same
 commit; `npm run check` and CI fail when the committed bundle is stale.
@@ -25,7 +26,7 @@ Never skip a test to get a green run: fix it, or delete it with the reason in th
 1. Change `capabilities` in `package.json` first: the method's class, operations, accounts, cost and `effect`.
 2. Add or update its handler in `src/handlers/`, and the provider call in `src/provider/`.
 3. Unit-test the handler and the provider mapping, then record the fixture:
-   `RECORD=1 bun test ./test/conformance && npx plugin-kit record --account work`.
+   `RECORD=1 npx vitest run test/conformance && npx plugin-kit record --account work`.
 4. Run `npx plugin-kit docs` and `npm run check`.
 5. Describe the observable change in the skill only when agents need it.
 

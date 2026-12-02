@@ -1,9 +1,9 @@
 // The skills the plugin ships are in the real 2.4.1 host's skill list, not only on disk.
-import { afterAll, describe, expect, test } from "bun:test"
+import { afterAll, describe, expect, test } from "vitest"
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
-import { Plugin } from "@opencode/plugin"
+import type { Plugin } from "@opencode/plugin"
 import { OpenCode } from "@opencode/sdk"
 import { parse } from "yaml"
 

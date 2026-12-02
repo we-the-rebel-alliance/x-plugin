@@ -1,6 +1,6 @@
 // The feed walk: a window the call cap cannot finish is narrowed instead of skipped, and a first listing starts 24
 // hours back when no `since` is named. Every page here is the synthetic X's.
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { resultProblems } from "@we-the-rebel-alliance/plugin-contract/events"
 import { savePost } from "../support/fake-x.js"
 import { harness } from "../support/handlers.js"

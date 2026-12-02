@@ -1,33 +1,37 @@
 # CI
 
-The repository's workflows run on the organisation's runners. Every job asks for `boxd-public` by name, and a pull
-request from a fork waits for approval before it runs there. This page covers the two that gate a change and publish the
-documentation site; [Release](release.md) covers the third.
+The repository's checks run on the organisation's runners. `ci.yml` calls the organisation's reusable plugin CI, and
+`docs.yml` calls its reusable docs publish, each pinned to the reviewed commit `494b0603` of
+`we-the-rebel-alliance/.github`. Every job asks for `boxd-public` by name, and a pull request from a fork waits for
+approval before it runs there. [Release](release.md) covers the third workflow.
 
-## `ci.yml`, on every pull request and every push to `master`
+## `ci.yml`, on every pull request, every push to `master` and every merge queue run
 
 | Job | Runs | Proves |
 |---|---|---|
-| `docs` | `mkdocs build --strict` with the pinned tools | every page the `nav` names exists, and every link resolves |
-| `check` | `npm ci --ignore-scripts`, then the gate | the committed bundle, typecheck, the tests, the pack test, `plugin-kit check` and `plugin-kit docs --check` |
-| `ci` | compares the two | the required check: it passes only when `docs` and `check` both passed |
+| `plugin` | the reusable plugin CI: `check`, `docs`, `actionlint` and `install` | lint, typecheck, the committed bundle, the tests, `plugin-kit check`, `plugin-kit docs --check`, the docs site, the workflows and an OpenCode 2.4.1 install |
+| `ci` | compares the result of `plugin` | the required check: it passes only when `plugin` passed |
 
-`ci` carries `if: always()` and compares the result of each job it needs, so a failed or skipped job fails the required
-check instead of skipping it green.
+The calling job is `plugin`, not `ci`: a called workflow reports its checks as `plugin / check`, `plugin / docs`,
+`plugin / actionlint`, `plugin / install` and `plugin / ci`, and the branch rule requires a check named exactly `ci`. So
+the top-level `ci` job carries `if: always()` and needs `plugin`, and a failed or skipped job fails the required check.
 
-The `check` job rebuilds `dist/` and fails when `git diff --exit-code dist/` finds the committed bundle stale. A Git
-install builds nothing, so the committed bundle is what a host runs.
+The reusable `check` runs `npm ci --ignore-scripts`, `npm run lint`, `npm run typecheck`,
+`npm run bundle && git diff --exit-code dist/`, `npm test`, `npx --no-install plugin-kit check` and
+`npx --no-install plugin-kit docs --check`. A Git install builds nothing, so the committed bundle is what a host runs.
+
+The tests run on Node 24 with vitest, so the workflow sets up no Bun. The contract installs over HTTPS from the
+lockfile, with no SSH key and no URL rewrite.
 
 ## `docs.yml`, on a push to `master` and on a manual run
 
 | Job | Runs |
 |---|---|
-| `build` | `mkdocs build --strict`, then the Pages artefact |
-| `deploy` | `actions/deploy-pages`, only from a push to `master` |
+| `pages` | the reusable docs publish: the site build with the pinned tools, then the Pages artefact and deployment |
 
-The deploy job carries the condition, so a manual run from another branch builds the site and stops. GitHub Pages is on
-for this repository with the build type set to workflow. The site is at
-**https://we-the-rebel-alliance.github.io/x-plugin/**.
+The calling job grants `pages: write` and `id-token: write`. The deploy inside the reusable workflow runs only from a
+push to `master`, so a manual run from another branch builds the site and stops. GitHub Pages is on for this repository
+with the build type set to workflow. The site is at **https://we-the-rebel-alliance.github.io/x-plugin/**.
 
 ## Locally
 
@@ -40,11 +44,4 @@ npm run check
 python3 -m venv .cache/docs-venv
 .cache/docs-venv/bin/pip install -r docs/requirements.txt
 .cache/docs-venv/bin/mkdocs build --strict
-```
-
-The `check` job rewrites the contract's Git URL to HTTPS before `npm ci`, because a runner has no SSH key. A local
-checkout that records the URL over `git+ssh` needs the same rewrite:
-
-```sh
-git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
 ```

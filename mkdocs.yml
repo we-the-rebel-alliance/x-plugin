@@ -1,5 +1,5 @@
 site_name: x-plugin
-site_description: "X for OpenCode: X's own MCP tools passed through per account, and one events read each for mentions, bookmarks and the home timeline"
+site_description: "X for OpenCode: X's MCP tools per account, and one events read each for mentions, bookmarks and the timeline"
 site_url: https://we-the-rebel-alliance.github.io/x-plugin/
 repo_url: https://github.com/we-the-rebel-alliance/x-plugin
 repo_name: x-plugin

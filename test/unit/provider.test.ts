@@ -1,5 +1,5 @@
 // The provider: X's answer parsing, per-alias executor selection, and the contract code each host failure becomes.
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { createProvider, serverStates, type ProviderHost, type ToolExecutor } from "../../src/provider/index.js"
 import { postsPage, userOf, type XResult } from "../../src/provider/parse.js"
 

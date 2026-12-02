@@ -1,5 +1,5 @@
 // The shipped skills parse as YAML frontmatter and register their real text.
-import { afterAll, describe, expect, test } from "bun:test"
+import { afterAll, describe, expect, test } from "vitest"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { readSkills } from "../../src/skills.js"
