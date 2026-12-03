@@ -22,13 +22,14 @@ nothing. The owner pushes the tag; an agent never pushes one.
 
 ## What the workflow does
 
-`release.yml` runs on a `v*` tag:
+`release.yml` calls the organisation's reusable plugin release on a `v*` tag. The reusable workflow:
 
-1. It checks that the tag names `package.json`'s version.
-2. It runs `npm run check`.
-3. It packs the tarball, writes the conformance report and `SHA256SUMS`, with each sum naming its file by bare name.
-4. It checks the files against `SHA256SUMS`, which passes in the folder a person downloads, then creates the GitHub
-   Release with generated notes and those files.
+1. Checks that the tag is on `master` and names `package.json`'s version.
+2. Runs `npx --no-install plugin-kit check --json` from the committed `dist/`; it never rebuilds the bundle, and fails
+   when the check changes the tree.
+3. Packs the tarball, writes the conformance report and `SHA256SUMS`, with each sum naming its file by bare name.
+4. Checks the files against `SHA256SUMS`, which passes in the folder a person downloads, then creates a non-draft
+   GitHub Release with generated notes and those files. A tag with a `-` makes a prerelease.
 
 `NOTICE` carries the licence of every package the bundle inlines, and a test checks it against the bundle's metafile. The
 tarball carries the runtime, the skills and the icons, and nothing else.

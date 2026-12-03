@@ -199,7 +199,7 @@ async function window(walk: FeedWalk): Promise<FeedRead> {
   if (!complete) {
     // Out of reads before the window ended: the next call reads below the oldest post this one saw, and nothing is listed
     // yet. The `d` flag says the posts above that point were read and discarded, so a later call returns for them.
-    return answer(posts.length === 0 ? state : { ...state, u: posts[0]!.id, d: 1 }, [], true)
+    return answer(posts.length === 0 ? state : { ...state, u: posts[0].id, d: 1 }, [], true)
   }
   if (posts.length === 0) {
     if (state.u === undefined) return answer(state, [], false)
@@ -213,7 +213,9 @@ async function window(walk: FeedWalk): Promise<FeedRead> {
   const lastListed = posts[count - 1]
   if (lastListed === undefined) return answer(state, [], true)
   if (count < posts.length) {
-    const cap = state.u ?? (BigInt(posts.at(-1)!.id) + 1n).toString()
+    const end = posts.at(-1)
+    if (end === undefined) return answer(state, [], true)
+    const cap = state.u ?? (BigInt(end.id) + 1n).toString()
     return answer({ ...state, p: lastListed.id, u: cap, w: lastListed.created }, listed, true)
   }
   if (state.u !== undefined) {

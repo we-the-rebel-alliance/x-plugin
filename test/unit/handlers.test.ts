@@ -1,6 +1,6 @@
 // The plugin's own handlers against the synthetic X: the three feeds, the cursor's account binding, the probe, and
 // status with a refused credential and with an agent list that cannot be read.
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { VERSION } from "../../src/manifest.js"

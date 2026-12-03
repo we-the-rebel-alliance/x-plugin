@@ -1,6 +1,6 @@
 // Docs and install paths: every install example names the package's own release tag, every generated section has its
 // markers, and the fixed-context budget holds.
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { readFileSync, readdirSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -99,7 +99,7 @@ describe("fixed context", () => {
     expect(skills.length).toBeGreaterThan(0)
     for (const file of skills) {
       const text = readFileSync(file, "utf8")
-      const front = /^---\n([^]*?)\n---/.exec(text)?.[1] ?? ""
+      const front = /^---\n([\s\S]*?)\n---/.exec(text)?.[1] ?? ""
       const name = /^name:\s*(.+)$/m.exec(front)?.[1]?.trim()
       const description = /^description:\s*"?([^"\n]+)"?\s*$/m.exec(front)?.[1]?.trim() ?? ""
       expect(`${file}: ${name === "x" || name?.startsWith("x-")}`).toBe(`${file}: true`)

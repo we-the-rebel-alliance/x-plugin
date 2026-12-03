@@ -11,6 +11,7 @@ export const EMPTY = { type: "object", properties: {}, additionalProperties: fal
 
 /** One line of at most `max` characters, ending in `…`, never splitting a surrogate pair. */
 function oneLine(text: string, max: number): string {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: a provider's text is untrusted, and its control characters are what this flattens
   const clean = text.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim()
   if (clean.length <= max) return clean
   let end = max - 1

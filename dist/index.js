@@ -20679,7 +20679,9 @@ async function window(walk) {
   const lastListed = posts[count - 1];
   if (lastListed === void 0) return answer(state, [], true);
   if (count < posts.length) {
-    const cap = state.u ?? (BigInt(posts.at(-1).id) + 1n).toString();
+    const end = posts.at(-1);
+    if (end === void 0) return answer(state, [], true);
+    const cap = state.u ?? (BigInt(end.id) + 1n).toString();
     return answer({ ...state, p: lastListed.id, u: cap, w: lastListed.created }, listed, true);
   }
   if (state.u !== void 0) {

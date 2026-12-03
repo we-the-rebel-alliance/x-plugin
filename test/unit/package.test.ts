@@ -1,5 +1,5 @@
 // The package and its manifest: the shape the standard names, and the methods inventory's classes.
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { spawnSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -10,6 +10,8 @@ import { FEEDS } from "../../src/provider/index.js"
 interface PackageFile {
   readonly name: string
   readonly version: string
+  readonly private?: boolean
+  readonly description: string
   readonly exports: Record<string, string>
   readonly files: string[]
   readonly devDependencies: Record<string, string>
@@ -33,10 +35,28 @@ describe("the package", () => {
     expect(pkg.files).toEqual(["dist", "skills", "assets", "README.md", "LICENSE", "NOTICE"])
     expect(pkg.dependencies).toBeUndefined()
     expect(pkg.peerDependencies).toBeUndefined()
-    expect(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"]).toBe("github:we-the-rebel-alliance/plugin-contract#v0.1.1")
+    expect(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"]).toBe(
+      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.1.1",
+    )
     expect(pkg.devDependencies["@opencode/plugin"]).toBe("2.4.1")
     expect(pkg.devDependencies["@opencode/sdk"]).toBe("2.4.1")
     expect(pkg.scripts.check).toContain("npx plugin-kit check")
+  })
+
+  test("is private, and its description is one line of at most 120 characters with no full stop", () => {
+    expect(pkg.private).toBe(true)
+    expect(pkg.description.length).toBeLessThanOrEqual(120)
+    expect(pkg.description).not.toMatch(/\.$/)
+    expect(pkg.description).not.toMatch(/[\r\n]/)
+  })
+
+  test("runs the same lint, typecheck and tests the reusable workflow runs", () => {
+    expect(pkg.scripts.lint).toBe("biome check .")
+    expect(pkg.devDependencies["@biomejs/biome"]).toBe("2.6.9")
+    expect(pkg.devDependencies["vitest"]).toBe("5.1.1")
+    expect(pkg.devDependencies["@types/bun"]).toBeUndefined()
+    expect(pkg.scripts.test).toBe("vitest run")
+    expect(pkg.scripts.check).toContain("npm run lint")
   })
 
 })

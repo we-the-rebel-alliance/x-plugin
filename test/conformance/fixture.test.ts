@@ -1,9 +1,9 @@
 // The conformance recording: what the plugin's own handlers answer for two synthetic X accounts.
 //
 // The kit replays `fixtures/conformance.json`; this test is what produces it, so the recording and the code cannot
-// drift. Run `RECORD=1 bun test ./test/conformance` to rewrite it, then `npx plugin-kit record --account work` to
+// drift. Run `RECORD=1 npx vitest run test/conformance` to rewrite it, then `npx plugin-kit record --account work` to
 // redact it. Every handle, post and id is invented, and no request leaves the machine.
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"

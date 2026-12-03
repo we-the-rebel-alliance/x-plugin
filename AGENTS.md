@@ -1,9 +1,9 @@
 # AGENTS.md: X plugin (`x`)
 
 For agents working in this repository. Read it fully before changing anything. The plugin follows
-[the plugin standard](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/plugin-standard.md) and
-[the contract](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/contract.md); where this file is
-silent, they decide.
+[the plugin standard](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/plugin-standard.md)
+and [the contract](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/contract.md); where
+this file is silent, they decide.
 
 ## What this plugin is
 
@@ -30,16 +30,17 @@ for any other.
 | `npm ci` | installs dev tooling only; there are no runtime dependencies |
 | `npm run bundle` | builds the committed `dist/index.js` with esbuild |
 | `npm run typecheck` | `tsc --noEmit` |
-| `npm test` | unit and conformance-recording tests |
+| `npm run lint` | `biome check .`: the lint gate |
+| `npm test` | every suite on vitest: unit, conformance-recording, host and pack |
 | `npm run test:host` | the built bundle in the real 2.4.1 host |
 | `npm run test:pack` | bundles, packs, installs and starts the tarball |
-| `npm run check` | bundle, typecheck, every test, then `npx plugin-kit check` |
+| `npm run check` | lint, typecheck, bundle, every test, then `npx plugin-kit check` |
 | `npx plugin-kit check` | conformance (T0 and T1), docs drift, forbidden patterns, no bundled kit |
 | `npx plugin-kit docs` | regenerates the generated doc sections from the manifest |
 | `npx plugin-kit record --account <alias>` | redacts `fixtures/conformance.json` after a recording run |
 | `npx plugin-kit release <version>` | cuts a release locally; CI publishes it. Never run it without the owner's go |
 
-The conformance recording is written by `RECORD=1 bun test ./test/conformance` from the synthetic X in
+The conformance recording is written by `RECORD=1 npx vitest run test/conformance` from the synthetic X in
 `test/support/fake-x.ts`, then redacted with `plugin-kit record`.
 
 `dist/` is committed so a tag install has its `./server` entry without running a build. After a change under `src/`,
