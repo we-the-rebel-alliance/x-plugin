@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/x-plugin",
-  "version": "0.0.2",
+  "version": "0.0.0",
   "private": true,
   "description": "X for OpenCode: X's MCP tools per account, and one events read each for mentions, bookmarks and the timeline",
   "license": "MIT",
@@ -1003,14 +1003,15 @@
     "test": "vitest run",
     "test:host": "vitest run test/host",
     "test:pack": "vitest run test/pack",
-    "check": "npm run lint && npm run typecheck && npm run bundle && npm run test && npx plugin-kit check && npx plugin-kit docs --check"
+    "check": "npm run lint && npm run typecheck && npm run bundle && npm run test && npx plugin-kit check && npx plugin-kit docs --check",
+    "check:brand": "node scripts/check-brand.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
     "@opencode/plugin": "2.4.1",
     "@opencode/sdk": "2.4.1",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.1.1",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.3.0",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "vitest": "5.1.1",

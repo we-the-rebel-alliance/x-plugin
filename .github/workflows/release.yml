@@ -6,9 +6,11 @@ name: Release
 # `github:we-the-rebel-alliance/x-plugin#v<version>`.
 #
 # The reusable workflow checks that the tag is on the default branch and that it names `package.json`'s version. It
-# never rebuilds `dist/`, we run no `--clobber`, and a `-` in the tag makes a prerelease.
+# never rebuilds `dist/`, and a published asset is never replaced; a `-` in the tag makes a prerelease.
 #
 # The calling job must grant `contents: write`, or the called job's token cannot create the Release.
+#
+# After the Release exists, the `verify` job downloads its files and runs `sha256sum -c SHA256SUMS` against them.
 #
 # Pin: 494b0603415be54b4028b4c33e4f64b1a3d98266, the commit of we-the-rebel-alliance/.github that was reviewed.
 #
@@ -30,3 +32,22 @@ jobs:
     uses: we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-release.yml@494b0603415be54b4028b4c33e4f64b1a3d98266
     with:
       runner: boxd-public
+
+  verify:
+    name: verify
+    needs: [release]
+    runs-on: boxd-public
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Download the Release's files and check them against SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          gh release download "$TAG" --repo "$REPO" --dir release
+          (cd release && sha256sum -c SHA256SUMS)

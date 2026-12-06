@@ -1,6 +1,7 @@
 // The repository style: the README's sections and links, the docs site and its jobs, and no legacy word in prose.
 // scripts/repository-check in principles checks the same rules from outside; this test fails first in the repository.
 import { describe, expect, test } from "vitest"
+import { createHash } from "node:crypto"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -16,11 +17,8 @@ const LEGACY: ReadonlyArray<readonly [RegExp, string]> = [
   [/(?<!@)joe-broadhead\//, "an old repository path"],
   [/\bopencode-mem(?:ory)?\b/, "opencode-mem"],
   [/@joe-broadhead\//, "a package name outside code"],
-  [/\bhey[- ]?jelly\b/i, "HeyJelly"],
-  [/\bJelly\b/, "Jelly, capitalised"],
   [/\bParley\b/, "Parley"],
   [/\bMneme\b/, "Mneme"],
-  [/\btoqan artifacts\b/i, "toqan artifacts"],
   [/\b(?:split from|formerly|moved from|renamed from)\b/i, "history"],
 ]
 
@@ -31,7 +29,7 @@ interface Job {
   readonly uses?: unknown
   readonly with?: Readonly<Record<string, unknown>>
   readonly permissions?: Readonly<Record<string, unknown>>
-  readonly steps?: ReadonlyArray<{ readonly run?: unknown; readonly uses?: unknown }>
+  readonly steps?: ReadonlyArray<{ readonly run?: string; readonly uses?: string }>
 }
 
 interface Workflow {
@@ -214,12 +212,20 @@ describe("the repository style", () => {
       `we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-ci.yml@${REUSABLE}`,
     )
     expect(jobs.plugin?.with).toEqual({ runner: "boxd-public", install: true })
-    expect(jobs.docs).toBeUndefined()
+
+    const docs = jobs.docs
+    expect(docs?.["runs-on"]).toBe("boxd-public")
+    expect(docs?.steps?.some((step) => step.run?.includes("mkdocs build --strict"))).toBe(true)
+    expect(docs?.steps?.some((step) => step.run?.includes("fonts/openmono"))).toBe(true)
+
+    const brand = jobs.brand
+    expect(brand?.["runs-on"]).toBe("boxd-public")
+    expect(brand?.steps?.some((step) => step.run?.includes("check-brand"))).toBe(true)
 
     const ci = jobs.ci
     expect(ci?.if).toBe("always()")
     expect(ci?.["runs-on"]).toBe("boxd-public")
-    expect(ci?.needs).toEqual(["plugin"])
+    expect(ci?.needs).toEqual(["plugin", "docs", "brand"])
   })
 
   test("every call of an organisation reusable workflow pins the reviewed commit", () => {
@@ -231,24 +237,29 @@ describe("the repository style", () => {
         expect(`${path}: ${job.uses.endsWith(`@${REUSABLE}`)}`).toBe(`${path}: true`)
       }
     }
-    expect(used.length).toBe(3)
+    expect(used.length).toBe(2)
   })
 
-  test("the docs workflow publishes with the reusable workflow on a push to master", () => {
+  test("the docs workflow builds and publishes to GitHub Pages on a push to master", () => {
     const file = workflow(".github/workflows/docs.yml")
     const on = file.on as { push?: { branches?: string[] }; workflow_dispatch?: unknown }
     expect(on.push?.branches).toEqual(["master"])
     expect(Object.hasOwn(on, "workflow_dispatch")).toBe(true)
     expect(file.permissions).toEqual({ contents: "read" })
-    const pages = file.jobs?.pages
-    expect(pages?.uses).toBe(
-      `we-the-rebel-alliance/.github/.github/workflows/reusable-docs-publish.yml@${REUSABLE}`,
-    )
-    expect(pages?.with).toEqual({ runner: "boxd-public" })
-    expect(pages?.permissions).toEqual({ pages: "write", "id-token": "write" })
+
+    const build = file.jobs?.build
+    expect(build?.["runs-on"]).toBe("boxd-public")
+    expect(build?.steps?.some((step) => step.uses?.startsWith("actions/upload-pages-artifact@"))).toBe(true)
+    expect(build?.steps?.some((step) => step.run?.includes("fonts/openmono"))).toBe(true)
+
+    const deploy = file.jobs?.deploy
+    expect(deploy?.if).toBe("github.event_name == 'push' && github.ref == 'refs/heads/master'")
+    expect(deploy?.["runs-on"]).toBe("boxd-public")
+    expect(deploy?.permissions).toEqual({ pages: "write", "id-token": "write" })
+    expect(deploy?.steps?.some((step) => step.uses?.startsWith("actions/deploy-pages@"))).toBe(true)
   })
 
-  test("the Release workflow calls the reusable plugin release and grants it contents: write", () => {
+  test("the Release workflow calls the reusable plugin release and verifies the published sums", () => {
     const file = workflow(".github/workflows/release.yml")
     const on = file.on as { push?: { tags?: string[] } }
     expect(on.push?.tags).toEqual(["v*"])
@@ -260,6 +271,11 @@ describe("the repository style", () => {
     expect(release?.with).toEqual({ runner: "boxd-public" })
     expect(release?.permissions).toEqual({ contents: "write" })
     expect(release?.steps).toBeUndefined()
+
+    const verify = file.jobs?.verify
+    expect(verify?.needs).toEqual(["release"])
+    expect(verify?.permissions).toEqual({ contents: "read" })
+    expect(verify?.steps?.some((step) => step.run?.includes("sha256sum -c SHA256SUMS"))).toBe(true)
   })
 
   test("the org defaults live once, in we-the-rebel-alliance/.github", () => {
@@ -270,6 +286,46 @@ describe("the repository style", () => {
       "SECURITY.md",
     ]
     for (const path of removed) expect(`${path}: ${existsSync(join(root, path))}`).toBe(`${path}: false`)
+  })
+
+  test("the docs site sets code in OpenMono and text in Inter, both self-hosted and pinned", () => {
+    const site = parse(read("mkdocs.yml"), { logLevel: "error" }) as { theme?: { font?: unknown } }
+    expect(site.theme?.font).toBe(false)
+    const css = read("docs/stylesheets/extra.css")
+    expect(css).toContain('--md-code-font: "OpenMono"')
+    expect(css).toContain('--md-text-font: "Inter"')
+    expect(css).toContain('font-feature-settings: "kern", "calt"')
+
+    const faces: ReadonlyArray<readonly [string, string, string]> = [
+      ["openmono", "OpenMono-Regular.woff2", "anomalyco/openmono"],
+      ["openmono", "OpenMono-Italic.woff2", "anomalyco/openmono"],
+      ["openmono", "OpenMono-SemiBold.woff2", "anomalyco/openmono"],
+      ["openmono", "OpenMono-Bold.woff2", "anomalyco/openmono"],
+      ["inter", "InterVariable.woff2", "rsms/inter"],
+      ["inter", "InterVariable-Italic.woff2", "rsms/inter"],
+    ]
+    for (const [directory, face, source] of faces) {
+      const base = `docs/fonts/${directory}`
+      expect(existsSync(join(root, base, face))).toBe(true)
+      expect(existsSync(join(root, base, "OFL.txt"))).toBe(true)
+      const attribution = read(`${base}/ATTRIBUTION.md`)
+      expect(attribution).toContain(source)
+      const digest = createHash("sha256").update(readFileSync(join(root, base, face))).digest("hex")
+      const sums = read(`${base}/SHA256SUMS`)
+      expect(sums).toContain(`${digest}  ${face}`)
+      expect(attribution).toContain(digest)
+      expect(css).toContain(`url("../fonts/${directory}/${face}")`)
+    }
+  })
+
+  test("the kit's forbidden allow file holds no exception for an app name", () => {
+    const path = ".plugin-kit/forbidden-allow"
+    if (!existsSync(join(root, path))) return
+    const allowances = read(path)
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line !== "" && !line.startsWith("#"))
+    expect(allowances).toEqual([])
   })
 
   test("no metadata file or docs page uses a legacy word", () => {

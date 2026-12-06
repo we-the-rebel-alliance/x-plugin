@@ -20,7 +20,7 @@ sign-in: the provider reads are driven by a synthetic OpenCode runtime, and the 
 | `test/unit/feed.test.ts` | the mentions, bookmarks and timeline walks, the cursor state and the cost counts |
 | `test/unit/provider.test.ts` | X's endpoint, scopes, tool names, answer parsing and failures |
 | `test/unit/docs.test.ts` | the install tag, the generated sections and the fixed-context budget |
-| `test/unit/repository.test.ts` | the README's sections and links, the docs site, the workflows and no legacy word |
+| `test/unit/repository.test.ts` | the README's sections and links, the docs site, its self-hosted and pinned faces, the workflows, the brand guard's allow file and no legacy word |
 | `test/unit/skills.test.ts` | the skills and their frontmatter |
 | `test/unit/notice.test.ts` | `NOTICE` against the packages the bundle inlines |
 | `test/unit/release.test.ts` | the Release workflow's files and checksums |
@@ -36,6 +36,9 @@ and pack tests, then runs `npx plugin-kit check` and `npx plugin-kit docs --chec
 `npx plugin-kit check` covers conformance on the real 2.4.1 host, generated docs drift, forbidden patterns and the
 bundled-kit check. [CI](ci.md) runs the same gate through the reusable plugin CI, and the same workflow builds the
 docs site.
+
+`npm run check:brand` reads every shipped text file and fails when one names a product brand. CI runs it in its own
+`brand` job, and the `ci` check needs that job.
 
 A change to the manifest needs `npx plugin-kit docs` in the same commit. A change under `src/` needs `npm run bundle`
 and the resulting `dist/index.js` in the same commit; CI rebuilds it and fails when the committed bundle is stale.

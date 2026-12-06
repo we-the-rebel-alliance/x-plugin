@@ -1,25 +1,14 @@
 # Changelog
 
-## 0.0.2 (2026-12-01)
+## 0.0.0 (2026-12-06)
 
-- **Account events.** An alias that signs in, signs out or newly needs a sign-in writes one event in
-  plugin-contract v0.1.1's envelope; a repeated state writes nothing.
-- **Bare checksum names.** Every release's `SHA256SUMS` names its files by bare name, so `sha256sum -c SHA256SUMS`
-  passes in the folder a person downloads into.
-- **The cross-spawn fix.** The lockfile resolves `cross-spawn` 7.1.2, past GHSA-ghv9-86vm-4v8m, through the manifest's
-  `overrides`, because OpenCode's 2.4.1 packages pin 7.0.6 exactly.
-
-## 0.0.1 (2026-12-01)
-
-Documentation and CI only: no method, option or behaviour changes.
-
-## 0.0.0 (2026-11-25)
-
-The first release of `@we-the-rebel-alliance/x-plugin`, on plugin-contract v0:
+The first release of `@we-the-rebel-alliance/x-plugin`, on plugin-contract v0.3.0:
 
 - **One manifest.** `capabilities` declares the plugin identity, the `mcp` accounts, the options, all 104 callables
   (three of the plugin's own and 101 pass-through X tools, classified by the inventory), the three events sources, no
-  action and no bus event. `version` is `0.0.0`.
+  action and no bus event. `version` is `0.0.0`. X's writes stay X's own tools: a tools-only plugin over a vendor's MCP
+  server declares no actions, because the vendor's server owns the tools and the plugin has no preview or commit
+  handler to name.
 - **Accounts.** One vendor MCP server per alias, `x` for `default` and `x-work` for `work`; the profile names the X
   app's OAuth client id and, for a confidential app, the environment variable that holds its secret. A refused token
   refresh is the alias's `needs_sign_in`, with a redacted reason.
@@ -30,11 +19,15 @@ The first release of `@we-the-rebel-alliance/x-plugin`, on plugin-contract v0:
   declared `mcp:<tool>` and owned by the vendor's server; the plugin registers no pass-through handler.
 - **Skills.** `skills/x/SKILL.md` and `skills/x-write/SKILL.md` are read, validated and registered through `ctx.skill`,
   so the host lists both. A broken file fails setup with `SCHEMA_VIOLATION`.
-- **Fixed context.** The namespace line is 294 characters and each skill description is within 300. Nothing is pinned
-  and there are no per-request hooks.
-- **Kit.** `plugin-kit` runs conformance, generated docs and the forbidden scan; the plugin's own commands add
-  typecheck, bundle, unit, host and pack. CI is one `ci` job and releases are cut from a tag.
-- **Tests.** Unit tests for the handlers, the feed walk, the provider and the docs; a same-timestamp page-boundary test
-  that proves both posts are listed exactly once; a two-bookmark page proving the oldest-first order; a host test that
-  reads the skill list from the real 2.4.1 host; a conformance recording for two synthetic aliases; the kit's real-host
-  T1 on OpenCode 2.4.1; and a pack test that builds, installs and starts the tarball.
+- **Fixed context.** The namespace line is within the standard's budget and each skill description is within 300.
+  Nothing is pinned and there are no per-request hooks.
+- **Release.** The release workflow calls the organisation's reusable plugin release, pinned by commit, on
+  `boxd-public` with `contents: write`. It publishes a non-draft GitHub Release from the committed `dist/`, with the
+  packed plugin, `conformance.json` and bare-filename `SHA256SUMS`, and verifies the sums after it publishes. Nothing is
+  published to npm: the package is private and the Release is the publication.
+- **Docs.** The site sets code in self-hosted OpenMono 1.001 and normal text in self-hosted Inter 4.1, each with its
+  licence, attribution and SHA-256 sums. `font: false` stops the theme asking a font host.
+- **Tests.** Unit tests for the handlers, the feed walk, the provider, the docs and the fonts; a same-timestamp
+  page-boundary test that proves both posts are listed exactly once; a two-bookmark page proving the oldest-first order;
+  a host test that reads the skill list from the real 2.4.1 host; a conformance recording for two synthetic aliases; the
+  kit's real-host T1 on OpenCode 2.4.1; and a pack test that builds, installs and starts the tarball.
