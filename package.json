@@ -1003,7 +1003,7 @@
     "test": "vitest run",
     "test:host": "vitest run test/host",
     "test:pack": "vitest run test/pack",
-    "check": "npm run lint && npm run typecheck && npm run bundle && npm run test && npx plugin-kit check && npx plugin-kit docs --check",
+    "check": "npm run lint && npm run typecheck && npm run check:brand && npm run bundle && npm run test && npx plugin-kit check && npx plugin-kit docs --check",
     "check:brand": "node scripts/check-brand.mjs"
   },
   "devDependencies": {

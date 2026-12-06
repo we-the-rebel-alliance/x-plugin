@@ -30,15 +30,17 @@ sign-in: the provider reads are driven by a synthetic OpenCode runtime, and the 
 
 ## The gate
 
-`npm run check` is the whole gate: it bundles `dist/index.js`, typechecks, runs the unit, conformance-recording, host
-and pack tests, then runs `npx plugin-kit check` and `npx plugin-kit docs --check`.
+`npm run check` is the whole gate: it lints, typechecks, runs the brand guard, bundles `dist/index.js`, runs the unit,
+conformance-recording, host and pack tests, then runs `npx plugin-kit check` and `npx plugin-kit docs --check`.
 
 `npx plugin-kit check` covers conformance on the real 2.4.1 host, generated docs drift, forbidden patterns and the
 bundled-kit check. [CI](ci.md) runs the same gate through the reusable plugin CI, and the same workflow builds the
 docs site.
 
-`npm run check:brand` reads every shipped text file and fails when one names a product brand. CI runs it in its own
-`brand` job, and the `ci` check needs that job.
+`npm run check:brand` reads every shipped text file and path and fails when one names a product brand. Its
+`--self-test` plants a name, a bad path, a clean file, an ordinary word and a snake-case name, and proves the guard
+answers each one correctly. CI runs the self-test and then the tree in its own `brand` job, and the `ci` check needs
+that job.
 
 A change to the manifest needs `npx plugin-kit docs` in the same commit. A change under `src/` needs `npm run bundle`
 and the resulting `dist/index.js` in the same commit; CI rebuilds it and fails when the committed bundle is stale.

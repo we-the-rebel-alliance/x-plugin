@@ -53,7 +53,7 @@ the window or access: say which you ruled out, then widen the query or the windo
 
 ## Answering
 
-- Cite each post as `@handle` — its own date — `https://x.com/<handle>/status/<id>`; a set-level range is not a per-post
+- Cite each post as `@handle`, its own date, `https://x.com/<handle>/status/<id>`; a set-level range is not a per-post
   date, so request `created_at`. The handle is the one in that post's own `url` or `author_id`, never a parent post's.
   Count your rows against `meta.result_count`; a page is a sample, and `meta.next_token` means X has more.
 - Trends take a numeric WOEID: worldwide is `1`; otherwise say the id cannot be looked up here.

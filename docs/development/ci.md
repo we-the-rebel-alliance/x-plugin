@@ -12,7 +12,7 @@ commit. Every job asks for `boxd-public` by name, and a pull request from a fork
 |---|---|---|
 | `plugin` | the reusable plugin CI: `check`, `docs`, `actionlint` and `install` | lint, typecheck, the committed bundle, the tests, `plugin-kit check`, `plugin-kit docs --check`, the docs site, the workflows and an OpenCode 2.4.1 install |
 | `docs` | `mkdocs build --strict`, then the face gate | the site builds, carries OpenMono and Inter from `docs/fonts/`, and no built file names a font host |
-| `brand` | `node scripts/check-brand.mjs` | no repository text names a product brand (principle 4.5) |
+| `brand` | `node scripts/check-brand.mjs --self-test`, then `node scripts/check-brand.mjs` | the guard fails on a planted name and a bad path, and the tree is clean (principle 4.5) |
 | `ci` | compares the result of every job | the required check: it passes only when `plugin`, `docs` and `brand` passed |
 
 The calling job is `plugin`, not `ci`: a called workflow reports its checks as `plugin / check`, `plugin / docs`,

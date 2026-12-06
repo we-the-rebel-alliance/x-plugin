@@ -57,6 +57,7 @@ describe("the package", () => {
     expect(pkg.devDependencies["@types/bun"]).toBeUndefined()
     expect(pkg.scripts.test).toBe("vitest run")
     expect(pkg.scripts.check).toContain("npm run lint")
+    expect(pkg.scripts.check).toContain("npm run check:brand")
   })
 
 })

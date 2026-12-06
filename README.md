@@ -111,9 +111,9 @@ python3 -m venv .cache/docs-venv
 .cache/docs-venv/bin/mkdocs build --strict
 ```
 
-`npm run check` bundles `dist/index.js`, typechecks, runs the unit, conformance-recording, host and pack tests, then
-runs `npx plugin-kit check` and `npx plugin-kit docs --check`. CI rebuilds `dist/` and fails when the committed bundle
-is stale. [CONTRIBUTING.md](CONTRIBUTING.md) has the layout and the pull request rules, and [AGENTS.md](AGENTS.md) is the
+`npm run check` lints, typechecks, runs the brand guard, bundles `dist/index.js`, runs the unit, conformance-recording,
+host and pack tests, then runs `npx plugin-kit check` and `npx plugin-kit docs --check`. CI rebuilds `dist/` and fails
+when the committed bundle is stale. [CONTRIBUTING.md](CONTRIBUTING.md) has the layout and the pull request rules, and [AGENTS.md](AGENTS.md) is the
 working guide.
 
 ## Release

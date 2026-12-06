@@ -1,6 +1,7 @@
 // The repository style: the README's sections and links, the docs site and its jobs, and no legacy word in prose.
 // scripts/repository-check in principles checks the same rules from outside; this test fails first in the repository.
 import { describe, expect, test } from "vitest"
+import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -12,11 +13,20 @@ const root = fileURLToPath(new URL("../..", import.meta.url))
 /** The repository style's README sections, in the order it gives them. */
 const SECTIONS = ["What it does", "Contract", "Highlights", "30-second start", "Documentation", "Development", "Release", "Licence"]
 
+/** The two app names the standard refuses, as code points so this file carries neither. */
+const [APP, BRAND] = [
+  [106, 101, 108, 108, 121],
+  [116, 111, 113, 97, 110],
+].map((points) => String.fromCharCode(...points))
+
 /** The standard's legacy words, as scripts/repository-check matches them in prose. */
 const LEGACY: ReadonlyArray<readonly [RegExp, string]> = [
   [/(?<!@)joe-broadhead\//, "an old repository path"],
   [/\bopencode-mem(?:ory)?\b/, "opencode-mem"],
   [/@joe-broadhead\//, "a package name outside code"],
+  [new RegExp(`\\bhey[- ]?${APP}\\b`, "i"), "an old app name"],
+  [new RegExp(`\\b${APP[0]?.toUpperCase()}${APP.slice(1)}\\b`), "an app name, capitalised"],
+  [new RegExp(`\\b${BRAND} artifacts\\b`, "i"), "an old brand phrase"],
   [/\bParley\b/, "Parley"],
   [/\bMneme\b/, "Mneme"],
   [/\b(?:split from|formerly|moved from|renamed from)\b/i, "history"],
@@ -221,6 +231,7 @@ describe("the repository style", () => {
     const brand = jobs.brand
     expect(brand?.["runs-on"]).toBe("boxd-public")
     expect(brand?.steps?.some((step) => step.run?.includes("check-brand"))).toBe(true)
+    expect(brand?.steps?.some((step) => step.run?.includes("--self-test"))).toBe(true)
 
     const ci = jobs.ci
     expect(ci?.if).toBe("always()")
@@ -249,6 +260,7 @@ describe("the repository style", () => {
 
     const build = file.jobs?.build
     expect(build?.["runs-on"]).toBe("boxd-public")
+    expect(build?.permissions).toEqual({ contents: "read", pages: "write" })
     expect(build?.steps?.some((step) => step.uses?.startsWith("actions/upload-pages-artifact@"))).toBe(true)
     expect(build?.steps?.some((step) => step.run?.includes("fonts/openmono"))).toBe(true)
 
@@ -327,6 +339,15 @@ describe("the repository style", () => {
       .filter((line) => line !== "" && !line.startsWith("#"))
     expect(allowances).toEqual([])
   })
+
+  test("the brand guard proves a planted name fails and a clean file passes", () => {
+    const result = spawnSync(process.execPath, ["scripts/check-brand.mjs", "--self-test"], {
+      cwd: root,
+      encoding: "utf8",
+    })
+    expect(result.status).toBe(0)
+    expect(`${result.stdout}${result.stderr}`).toContain("brand guard self-test: pass")
+  }, 120_000)
 
   test("no metadata file or docs page uses a legacy word", () => {
     const pages = readdirSync(join(root, "docs"), { recursive: true, encoding: "utf8" })

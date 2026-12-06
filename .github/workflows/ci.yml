@@ -12,7 +12,7 @@ name: CI
 # `install` proves the pushed commit installs in OpenCode 2.4.1.
 #
 # The local `docs` job builds the same site and proves it carries its own faces and asks no font host (decision 0040).
-# The `ci` job needs both.
+# The `ci` job needs every local job: `plugin`, `docs` and `brand`.
 #
 # Pin: 494b0603415be54b4028b4c33e4f64b1a3d98266, the commit of we-the-rebel-alliance/.github that was reviewed.
 #
@@ -68,6 +68,7 @@ jobs:
           done
           test -f "${site}/fonts/openmono/OFL.txt"
           test -f "${site}/fonts/inter/InterVariable.woff2"
+          test -f "${site}/fonts/inter/InterVariable-Italic.woff2"
           test -f "${site}/fonts/inter/OFL.txt"
           grep -q -- '--md-code-font: "OpenMono"' "${site}/stylesheets/extra.css"
           if grep -rIlE 'fonts\.googleapis\.com|fonts\.gstatic\.com' "$site"; then
@@ -84,7 +85,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Brand guard
-        run: node scripts/check-brand.mjs
+        run: |
+          set -euo pipefail
+          node scripts/check-brand.mjs --self-test
+          node scripts/check-brand.mjs
 
   # The one check the branch rule requires (`ci`): it passes only when every job it needs passed.
   ci:

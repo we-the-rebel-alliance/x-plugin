@@ -34,8 +34,8 @@ for any other.
 | `npm test` | every suite on vitest: unit, conformance-recording, host and pack |
 | `npm run test:host` | the built bundle in the real 2.4.1 host |
 | `npm run test:pack` | bundles, packs, installs and starts the tarball |
-| `npm run check` | lint, typecheck, bundle, every test, then `npx plugin-kit check` |
-| `npm run check:brand` | the brand guard: no shipped repository text names a product brand |
+| `npm run check` | lint, typecheck, the brand guard, bundle, every test, then `npx plugin-kit check` |
+| `npm run check:brand` | the brand guard: no shipped path or text names a product brand; `--self-test` proves it fails on a planted one |
 | `npx plugin-kit check` | conformance (T0 and T1), docs drift, forbidden patterns, no bundled kit |
 | `npx plugin-kit docs` | regenerates the generated doc sections from the manifest |
 | `npx plugin-kit record --account <alias>` | redacts `fixtures/conformance.json` after a recording run |
