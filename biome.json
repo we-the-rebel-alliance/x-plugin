@@ -10,6 +10,7 @@
       "!!**/dist",
       "!!**/release",
       "!!**/site",
+      "!!**/.cache",
       "!!**/.venv",
       "!!**/package-lock.json",
       "!!**/*.tgz"

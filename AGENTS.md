@@ -34,7 +34,8 @@ for any other.
 | `npm test` | every suite on vitest: unit, conformance-recording, host and pack |
 | `npm run test:host` | the built bundle in the real 2.4.1 host |
 | `npm run test:pack` | bundles, packs, installs and starts the tarball |
-| `npm run check` | lint, typecheck, bundle, every test, then `npx plugin-kit check` |
+| `npm run check` | lint, typecheck, the brand guard, bundle, every test, then `npx plugin-kit check` |
+| `npm run check:brand` | the brand guard: no shipped path or text names a product brand; `--self-test` proves it fails on a planted one |
 | `npx plugin-kit check` | conformance (T0 and T1), docs drift, forbidden patterns, no bundled kit |
 | `npx plugin-kit docs` | regenerates the generated doc sections from the manifest |
 | `npx plugin-kit record --account <alias>` | redacts `fixtures/conformance.json` after a recording run |
@@ -73,7 +74,8 @@ test/pack/              build, pack, install and start the tarball
 test/support/           the synthetic X and the handler harness
 fixtures/conformance.json  what the plugin answers, replayed by the kit
 skills/x/ and skills/x-write/
-docs/
+docs/                   the site, with OpenMono and Inter self-hosted in docs/fonts/
+scripts/check-brand.mjs the brand guard CI runs
 ```
 
 ## Rules
@@ -95,6 +97,10 @@ docs/
    than deprecate.
 9. **One provider endpoint**, `https://api.x.com/mcp`, named once in `src/provider/`.
 10. **Public OpenCode API only** (`@opencode/plugin` 2.4.1); the kit's forbidden list is final.
+11. **No product brand anywhere**, in code, docs, skills, tests, scripts or the changelog. `npm run check:brand` holds
+    it; `.plugin-kit/forbidden-allow` carries no app-name exception.
+12. **The docs site is self-hosted type:** OpenMono for code and Inter for text, from `docs/fonts/`, with
+    `font: false` in `mkdocs.yml`. No page names a font host.
 
 ## Contract wiring
 

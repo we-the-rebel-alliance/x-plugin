@@ -35,7 +35,7 @@ Never skip a test to get a green run: fix it, or delete it with the reason in th
 Published installs use a release tag only:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.2
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0
 ```
 
 During development, point a local OpenCode configuration at the checkout instead:
@@ -56,4 +56,4 @@ request.
 
 The owner cuts a release, not a contributor and not an agent. `npx plugin-kit release <version>` only prepares and
 checks a local tag; a GitHub tag and Release are cut after review, with the tarball and its `SHA256SUMS` attached. The
-first release in this organization is `v0.0.0`.
+first release in this organisation is `v0.0.0`.

@@ -29,7 +29,11 @@ nothing. The owner pushes the tag; an agent never pushes one.
    when the check changes the tree.
 3. Packs the tarball, writes the conformance report and `SHA256SUMS`, with each sum naming its file by bare name.
 4. Checks the files against `SHA256SUMS`, which passes in the folder a person downloads, then creates a non-draft
-   GitHub Release with generated notes and those files. A tag with a `-` makes a prerelease.
+   GitHub Release with generated notes and those files. A published asset is never replaced. A tag with a `-` makes a
+   prerelease.
+
+After the Release exists, the local `verify` job downloads its files and runs `sha256sum -c SHA256SUMS` over them, so
+the Release is proved from what a person receives and not only from the build folder.
 
 `NOTICE` carries the licence of every package the bundle inlines, and a test checks it against the bundle's metafile. The
 tarball carries the runtime, the skills and the icons, and nothing else.
