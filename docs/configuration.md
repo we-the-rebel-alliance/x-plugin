@@ -6,7 +6,7 @@ The options and their defaults, generated from `capabilities.options`.
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | How much the plugin's methods may do. |
-| `accounts` | object | — | One profile per account alias; each alias signs in to its own X MCP server. |
+| `accounts` | object | none | One profile per account alias; each alias signs in to its own X MCP server. |
 | `maxCalls` | integer | `4` | The most X reads one events_list call makes, the account lookup included. |
 | `allowUntestedHost` | boolean | `false` | Start outside the tested OpenCode range. |
 <!-- /generated:configuration -->

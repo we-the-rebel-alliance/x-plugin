@@ -38,10 +38,10 @@ another alias's posts. Every X call is billed to that app's developer account, a
   `https://api.x.com/mcp` owns the 101 tools, and OpenCode holds each alias's OAuth token.
 - **Publishes:** a GitHub Release on tag `v0.0.0`, with the packed plugin
   `we-the-rebel-alliance-x-plugin-0.0.0.tgz` for the `./server` entry and contract wire version 1,
-  `conformance.json` as the `plugin-kit` conformance report for plugin-contract `v0.4.0`, and `SHA256SUMS` as the
+  `conformance.json` as the `plugin-kit` conformance report for plugin-contract `v0.4.1`, and `SHA256SUMS` as the
   SHA-256 digest of each.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.4.0`, pinned by tag in `package.json` and by commit
-  `842ab9885458dc39c6264066802e19542062bbd2` in `package-lock.json` and bundled into `dist/index.js`; OpenCode's plugin
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.4.1`, pinned by tag in `package.json` and by commit
+  `ae5b758c92cc6652d8738ce130b766026cfbbabd` in `package-lock.json` and bundled into `dist/index.js`; OpenCode's plugin
   API `@opencode/plugin` 2.4.1 from the host; and X's hosted MCP server at `https://api.x.com/mcp`, whose 101 tools it
   passes through.
 - **Run by:** the OpenCode hosts that install it: the host in an app profile and a person's own OpenCode. `deploy` does
@@ -137,7 +137,7 @@ MIT. See [LICENSE](LICENSE).
 
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
-| `status` | read | none | — |
+| `status` | read | none | none |
 | `probe` | read | optional | `get_users_me` |
 | `events_list` | read | optional | `get_users_me`, `get_users_by_username`, `get_users_mentions`, `get_users_timeline`, `get_users_bookmarks` |
 | `mcp:get_broadcast` | read | optional | `get_broadcast` |

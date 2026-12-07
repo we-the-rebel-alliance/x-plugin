@@ -6,9 +6,9 @@ automation, not a schedule the plugin sets, and an automation is the person's ch
 <!-- generated:automations -->
 | Source | Method | Provider floor | Suggested | Signals |
 |---|---|---|---|---|
-| `x.mentions` | `tools.x.events_list` | 1 min | 5 min | — |
-| `x.bookmarks` | `tools.x.events_list` | 1 min | 10 min | — |
-| `x.timeline` | `tools.x.events_list` | 1 min | 5 min | — |
+| `x.mentions` | `tools.x.events_list` | 1 min | 5 min | none |
+| `x.bookmarks` | `tools.x.events_list` | 1 min | 10 min | none |
+| `x.timeline` | `tools.x.events_list` | 1 min | 5 min | none |
 <!-- /generated:automations -->
 
 ## A timer for one feed

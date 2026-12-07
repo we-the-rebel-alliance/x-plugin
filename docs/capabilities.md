@@ -8,7 +8,7 @@ this page adds the notes a person needs to read it.
 
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
-| `status` | read | none | — |
+| `status` | read | none | none |
 | `probe` | read | optional | `get_users_me` |
 | `events_list` | read | optional | `get_users_me`, `get_users_by_username`, `get_users_mentions`, `get_users_timeline`, `get_users_bookmarks` |
 | `mcp:get_broadcast` | read | optional | `get_broadcast` |
