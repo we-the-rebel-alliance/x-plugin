@@ -21,6 +21,13 @@ commit; `npm run check` and CI fail when the committed bundle is stale.
 
 Never skip a test to get a green run: fix it, or delete it with the reason in the pull request.
 
+## The contract pin
+
+`package.json` pins the contract to a release tag,
+`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.0`, and moves the pin with the contract's
+release. `package-lock.json` resolves it to commit `842ab9885458dc39c6264066802e19542062bbd2` over `git+https://`, so
+a runner needs no SSH key. Never copy a contract module into this repository.
+
 ## A change to a method or source
 
 1. Change `capabilities` in `package.json` first: the method's class, operations, accounts, cost and `effect`.
