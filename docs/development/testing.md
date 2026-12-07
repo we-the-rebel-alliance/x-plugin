@@ -24,7 +24,7 @@ sign-in: the provider reads are driven by a synthetic OpenCode runtime, and the 
 | `test/unit/skills.test.ts` | the skills and their frontmatter |
 | `test/unit/notice.test.ts` | `NOTICE` against the packages the bundle inlines |
 | `test/unit/release.test.ts` | the Release workflow's files and checksums |
-| `test/host/` | the built bundle and the skills in the real 2.4.1 host |
+| `test/host/` | the built bundle, the events page over RPC and the skills in the real 2.4.1 host |
 | `test/pack/` | the packed tarball, its files and its `./server` entry |
 | `test/conformance/` | the recorded fixture replays through the handlers |
 

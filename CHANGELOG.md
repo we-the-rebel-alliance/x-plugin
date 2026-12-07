@@ -2,7 +2,7 @@
 
 ## 0.0.0 (2026-12-06)
 
-The first release of `@we-the-rebel-alliance/x-plugin`, on plugin-contract v0.4.0:
+The first release of `@we-the-rebel-alliance/x-plugin`, on plugin-contract v0.4.1:
 
 - **One manifest.** `capabilities` declares the plugin identity, the `mcp` accounts, the options, all 104 callables
   (three of the plugin's own and 101 pass-through X tools, classified by the inventory), the three events sources, no
@@ -27,9 +27,11 @@ The first release of `@we-the-rebel-alliance/x-plugin`, on plugin-contract v0.4.
   published to npm: the package is private and the Release is the publication.
 - **Docs.** The site sets code in self-hosted OpenMono 1.001 and normal text in self-hosted Inter 4.1, each with its
   licence, attribution and SHA-256 sums. `font: false` stops the theme asking a font host.
-- **The contract pin.** plugin-contract `v0.4.0`, commit `842ab9885458dc39c6264066802e19542062bbd2`, named by tag in
-  `package.json` and by commit in `package-lock.json` and bundled into `dist/index.js`. The release carries its action
-  metadata, event schemas and kit rules; this plugin declares no action, so its manifest is unchanged.
+- **The contract pin.** plugin-contract `v0.4.1`, commit `ae5b758c92cc6652d8738ce130b766026cfbbabd`, named by tag in
+  `package.json` and by commit in `package-lock.json` and bundled into `dist/index.js`. The release marks an RPC method's
+  output schema as trusted, so `events_list` and its page schema answer on OpenCode 2.4.1 instead of
+  `rpc.invalid_output`; it also removes the contract's default sign-in brand and writes `none` in an empty generated
+  cell. This plugin declares no action, so its manifest is unchanged.
 - **Tests.** Unit tests for the handlers, the feed walk, the provider, the docs and the fonts; a same-timestamp
   page-boundary test that proves both posts are listed exactly once; a two-bookmark page proving the oldest-first order;
   a host test that reads the skill list from the real 2.4.1 host; a conformance recording for two synthetic aliases; the

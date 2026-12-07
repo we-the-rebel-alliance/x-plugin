@@ -36,7 +36,7 @@ describe("the package", () => {
     expect(pkg.dependencies).toBeUndefined()
     expect(pkg.peerDependencies).toBeUndefined()
     expect(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"]).toBe(
-      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.0",
+      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.1",
     )
     expect(pkg.devDependencies["@opencode/plugin"]).toBe("2.4.1")
     expect(pkg.devDependencies["@opencode/sdk"]).toBe("2.4.1")

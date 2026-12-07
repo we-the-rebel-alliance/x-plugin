@@ -45,6 +45,24 @@ describe("install paths", () => {
     }
   })
 
+  test("the files that name the contract pin carry the tag and the commit the package and lock hold", () => {
+    const packageFile = JSON.parse(read("package.json")) as { devDependencies?: Record<string, string> }
+    const pin = packageFile.devDependencies?.["@we-the-rebel-alliance/plugin-contract"] ?? ""
+    const tag = pin.split("#")[1] ?? ""
+    expect(tag).toMatch(/^v\d+\.\d+\.\d+$/)
+    const lock = JSON.parse(read("package-lock.json")) as {
+      packages?: Record<string, { resolved?: string }>
+    }
+    const resolved = lock.packages?.["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved ?? ""
+    expect(resolved).toMatch(/^git\+https:\/\/github\.com\/we-the-rebel-alliance\/plugin-contract\.git#[0-9a-f]{40}$/)
+    const commit = resolved.split("#")[1] ?? ""
+    for (const file of ["README.md", "docs/reference/contract.md", "CONTRIBUTING.md"]) {
+      const text = read(file)
+      expect(`${file}: ${text.includes(tag)}`).toBe(`${file}: true`)
+      expect(`${file}: ${text.includes(commit)}`).toBe(`${file}: true`)
+    }
+  })
+
   test("the build notes name npm run bundle and the committed bundle", () => {
     for (const file of ["README.md", "AGENTS.md", "CONTRIBUTING.md", "docs/development/architecture.md"]) {
       expect(`${file}: ${/npm run build\b/.test(read(file))}`).toBe(`${file}: false`)
