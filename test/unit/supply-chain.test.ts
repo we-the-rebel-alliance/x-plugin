@@ -57,7 +57,7 @@ describe("the contract dependency", () => {
   test("resolves over https, so a runner with no SSH key installs it", () => {
     const pkg = read("package.json") as PackageFile
     expect(pkg.devDependencies?.["@we-the-rebel-alliance/plugin-contract"]).toBe(
-      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.3.0",
+      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.0",
     )
     const lock = read("package-lock.json") as LockFile & { packages?: Readonly<Record<string, { resolved?: string }>> }
     const resolved = lock.packages?.["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved ?? ""
