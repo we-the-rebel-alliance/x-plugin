@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.0.3 (2026-12-07)
+
+The first release above the `v0.0.0` wave, cut from the merged wave work.
+
+- The package resets to `0.0.3`, so the release tag sits above the `v0.0.2` line while the wave work, which landed on
+  `0.0.0`, publishes for the first time.
+- **One manifest.** `capabilities` declares the plugin identity, the `mcp` accounts, the options, all 104 callables
+  (three of the plugin's own and 101 pass-through X tools, classified by the inventory), the three events sources, no
+  action and no bus event. X's writes stay X's own tools: a tools-only plugin over a vendor's MCP server declares no
+  actions, because the vendor's server owns the tools and the plugin has no preview or commit handler to name.
+- **Accounts.** One vendor MCP server per alias, `x` for `default` and `x-work` for `work`; the profile names the X
+  app's OAuth client id and, for a confidential app, the environment variable that holds its secret. A refused token
+  refresh is the alias's `needs_sign_in`, with a redacted reason.
+- **Three sources.** `x.mentions`, `x.bookmarks` and `x.timeline`, all events reads on one billed X service. Every page
+  carries `cost.units` at X's published per-post, per-author and per-user rates; `probe` carries its one user unit.
+  Cursors are bound to the plugin, feed and account.
+- **Doors.** `register` wires every method as an agent tool, a Code Mode entry and an RPC method. X's tools are
+  declared `mcp:<tool>` and owned by the vendor's server; the plugin registers no pass-through handler.
+- **Skills.** `skills/x/SKILL.md` and `skills/x-write/SKILL.md` are read, validated and registered through `ctx.skill`,
+  so the host lists both. A broken file fails setup with `SCHEMA_VIOLATION`.
+- **Fixed context.** The namespace line is within the standard's budget and each skill description is within 300.
+  Nothing is pinned and there are no per-request hooks.
+- **Release.** The release workflow calls the organisation's reusable plugin release, pinned by commit, on
+  `boxd-public` with `contents: write`. It publishes a non-draft GitHub Release from the committed `dist/`, with the
+  packed plugin, `conformance.json` and bare-filename `SHA256SUMS`, and verifies the sums after it publishes. Nothing is
+  published to npm: the package is private and the Release is the publication.
+- **Docs.** The site sets code in self-hosted OpenMono 1.001 and normal text in self-hosted Inter 4.1, each with its
+  licence, attribution and SHA-256 sums. `font: false` stops the theme asking a font host. The brand guard runs as its
+  own CI job beside the plugin, docs and aggregate `ci` jobs.
+- **The contract pin.** plugin-contract `v0.4.1`, commit `ae5b758c92cc6652d8738ce130b766026cfbbabd`, named by tag in
+  `package.json` and by commit in `package-lock.json` and bundled into `dist/index.js`. The release marks an RPC
+  method's output schema as trusted, so `events_list` and its page schema answer on OpenCode 2.4.1 instead of
+  `rpc.invalid_output`; it also removes the contract's default sign-in brand and writes `none` in an empty generated
+  cell. This plugin declares no action, so its manifest is unchanged.
+- **Tests.** Unit tests for the handlers, the feed walk, the provider, the docs and the fonts; a same-timestamp
+  page-boundary test that proves both posts are listed exactly once; a two-bookmark page proving the oldest-first
+  order; a host test that reads the skill list from the real 2.4.1 host; a conformance recording for two synthetic
+  aliases; the kit's real-host T1 on OpenCode 2.4.1; and a pack test that builds, installs and starts the tarball.
+
 ## 0.0.0 (2026-12-06)
 
 The first release of `@we-the-rebel-alliance/x-plugin`, on plugin-contract v0.4.1:

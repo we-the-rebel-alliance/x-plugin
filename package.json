@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/x-plugin",
-  "version": "0.0.0",
+  "version": "0.0.3",
   "private": true,
   "description": "X for OpenCode: X's MCP tools per account, and one events read each for mentions, bookmarks and the timeline",
   "license": "MIT",
