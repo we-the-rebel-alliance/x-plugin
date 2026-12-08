@@ -43,7 +43,7 @@ caller's context, so the session's permission rules apply and the plugin holds n
 
 ## Requirements
 
-- OpenCode `>=2.4.1 <2.5.0`, tested on `2.4.1`.
+- OpenCode `>=2.4.1 <2.5.0`, tested on `2.4.5`.
 - An X developer app with an OAuth 2.0 client id, and its callback URL in the app's User authentication settings. The
   plugin's default is `http://127.0.0.1:8766/callback`.
 - Node 24 to build and test the plugin. An install needs no build, because `dist/index.js` is committed.

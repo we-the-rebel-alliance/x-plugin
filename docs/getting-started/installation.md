@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- OpenCode `>=2.4.1 <2.5.0`, tested on `2.4.1`.
+- OpenCode `>=2.4.1 <2.5.0`, tested on `2.4.5`.
 - An X developer app with an OAuth 2.0 client id. X has no dynamic client registration, so the plugin cannot create one.
 - Node 24 only for a checkout; a release install needs no build.
 
@@ -14,10 +14,10 @@ In your X developer app's User authentication settings, add the callback URL. Th
 ## Install a release
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.3
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.4
 ```
 
-This release is `v0.0.3`; each later release pins its own tag. A Git install does not update by itself: remove the
+This release is `v0.0.4`; each later release pins its own tag. A Git install does not update by itself: remove the
 exact tag you installed and add the next one. Start a new OpenCode session after the install.
 
 Name the app's client id in the plugin's options:
@@ -26,7 +26,7 @@ Name the app's client id in the plugin's options:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/x-plugin#v0.0.3",
+      "package": "github:we-the-rebel-alliance/x-plugin#v0.0.4",
       "options": {
         "accounts": {
           "default": { "clientId": "your-x-app-client-id" }

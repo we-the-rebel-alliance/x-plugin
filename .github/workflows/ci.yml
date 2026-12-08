@@ -9,12 +9,12 @@ name: CI
 # The reusable `check` runs the code gate: `npm ci --ignore-scripts`, lint, typecheck, the committed `dist/` that the
 # sources produce, `npm test` (vitest on Node 24), `plugin-kit check` and `plugin-kit docs --check`. `docs` builds the
 # site with `mkdocs build --strict`, `actionlint` lints every workflow with the organisation's runner labels, and
-# `install` proves the pushed commit installs in OpenCode 2.4.1.
+# `install` proves the pushed commit installs in OpenCode 2.4.5.
 #
 # The local `docs` job builds the same site and proves it carries its own faces and asks no font host (decision 0040).
 # The `ci` job needs every local job: `plugin`, `docs` and `brand`.
 #
-# Pin: 494b0603415be54b4028b4c33e4f64b1a3d98266, the commit of we-the-rebel-alliance/.github that was reviewed.
+# Pin: 9845d9676dc7424f09171cec82ebefa97e77b88a, the commit of we-the-rebel-alliance/.github that was reviewed.
 #
 # It runs locally too: npm ci --ignore-scripts && npm run check, and the docs build in docs/development/testing.md.
 #
@@ -31,6 +31,12 @@ on:
 permissions:
   contents: read
 
+# The `boxd` and `boxd-public` runners intercept TLS, and Node trusts only its bundled roots, so a Node step or action
+# fails with SELF_SIGNED_CERT_IN_CHAIN. Ubuntu's CA bundle carries the intercepting CA. Only an Ubuntu runner has that
+# file; elsewhere the variable names a path Node cannot read and Node ignores it.
+env:
+  NODE_EXTRA_CA_CERTS: /etc/ssl/certs/ca-certificates.crt
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
@@ -38,7 +44,7 @@ concurrency:
 jobs:
   plugin:
     name: plugin
-    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-ci.yml@494b0603415be54b4028b4c33e4f64b1a3d98266
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-ci.yml@9845d9676dc7424f09171cec82ebefa97e77b88a
     with:
       runner: boxd-public
       install: true

@@ -24,7 +24,7 @@ sign-in: the provider reads are driven by a synthetic OpenCode runtime, and the 
 | `test/unit/skills.test.ts` | the skills and their frontmatter |
 | `test/unit/notice.test.ts` | `NOTICE` against the packages the bundle inlines |
 | `test/unit/release.test.ts` | the Release workflow's files and checksums |
-| `test/host/` | the built bundle, the events page over RPC and the skills in the real 2.4.1 host |
+| `test/host/` | the built bundle, the events page over RPC and the skills in the real 2.4.5 host |
 | `test/pack/` | the packed tarball, its files and its `./server` entry |
 | `test/conformance/` | the recorded fixture replays through the handlers |
 
@@ -33,7 +33,7 @@ sign-in: the provider reads are driven by a synthetic OpenCode runtime, and the 
 `npm run check` is the whole gate: it lints, typechecks, runs the brand guard, bundles `dist/index.js`, runs the unit,
 conformance-recording, host and pack tests, then runs `npx plugin-kit check` and `npx plugin-kit docs --check`.
 
-`npx plugin-kit check` covers conformance on the real 2.4.1 host, generated docs drift, forbidden patterns and the
+`npx plugin-kit check` covers conformance on the real 2.4.5 host, generated docs drift, forbidden patterns and the
 bundled-kit check. [CI](ci.md) runs the same gate through the reusable plugin CI, and the same workflow builds the
 docs site.
 

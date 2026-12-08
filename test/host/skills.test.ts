@@ -1,4 +1,4 @@
-// The skills the plugin ships are in the real 2.4.1 host's skill list, not only on disk.
+// The skills the plugin ships are in the real 2.4.5 host's skill list, not only on disk.
 import { afterAll, describe, expect, test } from "vitest"
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -29,7 +29,7 @@ writeFileSync(join(work, "package.json"), JSON.stringify({ name: "x-host-skills"
 afterAll(() => rmSync(work, { recursive: true, force: true }))
 
 describe("the shipped skills in the real host", () => {
-  test("every skills/*/SKILL.md directory id is in the 2.4.1 skill list", async () => {
+  test("every skills/*/SKILL.md directory id is in the 2.4.5 skill list", async () => {
     const loaded = (await import(pathToFileURL(join(root, "dist", "index.js")).href)) as { default: Plugin.Plugin }
     const definition = loaded.default
     const caught: string[] = []
@@ -56,7 +56,7 @@ describe("the shipped skills in the real host", () => {
     const host = await OpenCode.create({
       plugins: [wrapper],
       config: { directory: work },
-      app: { name: "opencode", version: "2.4.1" },
+      app: { name: "opencode", version: "2.4.5" },
       log: { level: "error", emit: () => undefined },
     })
     const session = await host.sessions.create({ location: { directory: work }, agent: "build", permissions: [] })

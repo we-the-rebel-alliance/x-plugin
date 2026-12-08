@@ -32,7 +32,7 @@ for any other.
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | `biome check .`: the lint gate |
 | `npm test` | every suite on vitest: unit, conformance-recording, host and pack |
-| `npm run test:host` | the built bundle in the real 2.4.1 host |
+| `npm run test:host` | the built bundle in the real 2.4.5 host |
 | `npm run test:pack` | bundles, packs, installs and starts the tarball |
 | `npm run check` | lint, typecheck, the brand guard, bundle, every test, then `npx plugin-kit check` |
 | `npm run check:brand` | the brand guard: no shipped path or text names a product brand; `--self-test` proves it fails on a planted one |
@@ -47,7 +47,7 @@ The conformance recording is written by `RECORD=1 npx vitest run test/conformanc
 `dist/` is committed so a tag install has its `./server` entry without running a build. After a change under `src/`,
 run `npm run bundle` and commit `dist/index.js` in the same commit; `npm run check` and CI fail when it is stale. Never
 add a `prepack`, `prepare`, `preinstall`, `install` or `postinstall` script: npm runs one while preparing a git
-dependency, and that install fails in OpenCode 2.4.1.
+dependency, and that install fails in OpenCode 2.4.5.
 
 ## Layout
 
@@ -69,7 +69,7 @@ src/provider/
   errors.ts             ProviderError in the contract's form, the server states
 test/unit/              package, handlers, feed, provider, accounts, docs, skills
 test/conformance/       the recording of fixtures/conformance.json
-test/host/              the built bundle in the real 2.4.1 host
+test/host/              the built bundle in the real 2.4.5 host
 test/pack/              build, pack, install and start the tarball
 test/support/           the synthetic X and the handler harness
 fixtures/conformance.json  what the plugin answers, replayed by the kit
@@ -96,7 +96,7 @@ scripts/check-brand.mjs the brand guard CI runs
 8. **Greenfield:** no compatibility code, legacy paths, deprecated aliases, dead code or app-specific code. Delete rather
    than deprecate.
 9. **One provider endpoint**, `https://api.x.com/mcp`, named once in `src/provider/`.
-10. **Public OpenCode API only** (`@opencode/plugin` 2.4.1); the kit's forbidden list is final.
+10. **Public OpenCode API only** (`@opencode/plugin` 2.4.5); the kit's forbidden list is final.
 11. **No product brand anywhere**, in code, docs, skills, tests, scripts or the changelog. `npm run check:brand` holds
     it; `.plugin-kit/forbidden-allow` carries no app-name exception.
 12. **The docs site is self-hosted type:** OpenMono for code and Inter for text, from `docs/fonts/`, with
