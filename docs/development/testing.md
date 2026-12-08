@@ -21,7 +21,7 @@ sign-in: the provider reads are driven by a synthetic OpenCode runtime, and the 
 | `test/unit/provider.test.ts` | X's endpoint, scopes, tool names, answer parsing and failures |
 | `test/unit/docs.test.ts` | the install tag, the generated sections and the fixed-context budget |
 | `test/unit/repository.test.ts` | the README's sections and links, the docs site, its self-hosted and pinned faces, the workflows, the brand guard's allow file and no legacy word |
-| `test/unit/dead-code.test.ts` | no `src/` export is unused, and each method declares exactly the X tools its handler can call |
+| `test/unit/dead-code.test.ts` | every `src/` and `test/support/` export is imported by another file, and the handlers' recorded X tools match each method's declared operations |
 | `test/unit/skills.test.ts` | the skills and their frontmatter |
 | `test/unit/notice.test.ts` | `NOTICE` against the packages the bundle inlines |
 | `test/unit/release.test.ts` | the Release workflow's files and checksums |
