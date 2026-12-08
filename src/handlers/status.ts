@@ -11,11 +11,11 @@ import type { Provider } from "../provider/index.js"
 import type { ServerState } from "../provider/errors.js"
 import { EMPTY } from "./shared.js"
 
-export const STATUS_DESCRIPTION =
+const STATUS_DESCRIPTION =
   "Read the plugin's state: its host range, every X account alias with its sign-in state and owner, and the agents the " +
   "access rules do not cover. It makes no X read and costs nothing."
 
-export interface StatusDeps {
+interface StatusDeps {
   readonly manifest: Manifest
   readonly version: string
   readonly hostVersion: string

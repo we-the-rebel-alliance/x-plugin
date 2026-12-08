@@ -79,7 +79,7 @@ export function maxCallsOf(manifest: Manifest, options: Readonly<Record<string, 
 }
 
 /** A failure a read reported for one alias. */
-export interface ObservedFailure {
+interface ObservedFailure {
   readonly state: "needs_sign_in" | "error"
   readonly reason: string
 }

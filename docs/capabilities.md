@@ -10,7 +10,7 @@ this page adds the notes a person needs to read it.
 |---|---|---|---|
 | `status` | read | none | none |
 | `probe` | read | optional | `get_users_me` |
-| `events_list` | read | optional | `get_users_me`, `get_users_by_username`, `get_users_mentions`, `get_users_timeline`, `get_users_bookmarks` |
+| `events_list` | read | optional | `get_users_me`, `get_users_mentions`, `get_users_timeline`, `get_users_bookmarks` |
 | `mcp:get_broadcast` | read | optional | `get_broadcast` |
 | `mcp:get_broadcast_chat` | read | optional | `get_broadcast_chat` |
 | `mcp:get_chat_conversation` | read | optional | `get_chat_conversation` |
@@ -162,8 +162,8 @@ never proxies or reimplements one.
 
 Each source declares its X tools as bare operations: `get_users_me` and its feed's read. `probe` declares
 `get_users_me`. A grant fence derives them per alias, as `x-work_get_users_mentions`, so one alias's grant never names
-the other's tool. `events_list` itself declares no operations: one method reads three feeds, so the source's own
-operations are the right granularity, and the vendor's per-tool rules still decide each inner call.
+the other's tool. `events_list` declares the four reads it can make (`get_users_me` and the three feed reads) and no
+more: the vendor's per-tool rules still decide each inner call.
 
 ## No actions and no bus events
 

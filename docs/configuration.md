@@ -66,5 +66,5 @@ the page's limit; it never asks whether to spend.
 
 ## An untested host
 
-`allowUntestedHost: true` starts the plugin outside `>=2.4.1 <2.5.0`. Leave it off unless a person accepts that the
-tested behaviour does not apply.
+`allowUntestedHost: true` starts the plugin outside the contract's range, `>=2.4.1 <2.5.0`. Leave it off unless a
+person accepts that the tested behaviour does not apply.

@@ -13,7 +13,7 @@ export interface XResult {
 }
 
 /** X's answer to a v2 read: `data`, `includes` and `meta`. */
-export type XPayload = Readonly<Record<string, unknown>>
+type XPayload = Readonly<Record<string, unknown>>
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 export const record = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {})
@@ -31,7 +31,7 @@ function payloadAt(value: unknown, depth = 0): XPayload | undefined {
 }
 
 /** X's answer, from the result's structured output or its text parts. */
-export function payload(result: XResult): XPayload | undefined {
+function payload(result: XResult): XPayload | undefined {
   const fromOutput = payloadAt(result.output)
   if (fromOutput) return fromOutput
   const content = result.content
@@ -48,7 +48,7 @@ export function payload(result: XResult): XPayload | undefined {
 }
 
 /** X's own failure in an answer that holds only `errors`, as a refusal naming the tool and its first line. */
-export function upstreamFailure(tool: string, value: XPayload): ProviderError | undefined {
+function upstreamFailure(tool: string, value: XPayload): ProviderError | undefined {
   const errors = Array.isArray(value["errors"]) ? value["errors"].map(record) : []
   if (value["data"] !== undefined || value["meta"] !== undefined || errors.length === 0) return undefined
   const first = errors[0] ?? {}
@@ -56,7 +56,7 @@ export function upstreamFailure(tool: string, value: XPayload): ProviderError | 
   return new ProviderError("UNAVAILABLE", `X's ${tool} failed: ${detail}`, "Read the account's status, then call the method again.")
 }
 
-/** X's `get_users_me` or `get_users_by_username` answer: one user's id and handle. */
+/** X's `get_users_me` answer: one user's id and handle. */
 export interface XUser {
   readonly id: string
   readonly username: string
@@ -152,7 +152,7 @@ export function postsPage(tool: string, response: XResult): PostsPage {
 }
 
 /** The refusal for an answer in a shape this module does not read. It names the tool, never the answer. */
-export function unreadable(tool: string): ProviderError {
+function unreadable(tool: string): ProviderError {
   return new ProviderError(
     "UNAVAILABLE",
     `X's ${tool} answered in a shape this plugin does not read`,

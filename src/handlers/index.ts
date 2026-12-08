@@ -10,7 +10,7 @@ import { eventsListHandler } from "./events_list.js"
 import { probeHandler } from "./probe.js"
 import { statusHandler } from "./status.js"
 
-export interface HandlerDeps {
+interface HandlerDeps {
   readonly manifest: Manifest
   readonly version: string
   readonly hostVersion: string

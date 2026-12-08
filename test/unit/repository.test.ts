@@ -138,6 +138,21 @@ describe("the repository style", () => {
     })
   })
 
+  test("the README's What it does and Highlights stay inside the style's bullet counts", () => {
+    // Three to six bullets say what a person can do; at most eight set it apart. A ninth is bloat, so a new one merges
+    // with the bullet it belongs beside.
+    const text = read("README.md")
+    const counts = ["What it does", "Highlights"].map((section) => {
+      const body = new RegExp(`^##\\s+${section}\\s*$([\\s\\S]*?)(?=^##\\s|(?![\\s\\S]))`, "m").exec(text)?.[1] ?? ""
+      return [section, [...body.matchAll(/^- \*\*/gm)].length] as const
+    })
+    expect(counts).toEqual([
+      ["What it does", 6],
+      ["Highlights", 8],
+    ])
+    for (const [section, count] of counts) expect(`${section}: ${count <= 8 && count >= 3}`).toBe(`${section}: true`)
+  })
+
   test("the README has the contract's five lines, straight after What it does", () => {
     const text = read("README.md")
     const heads = [...text.matchAll(/^##\s+(.+)$/gm)].map((match) => (match[1] ?? "").trim())

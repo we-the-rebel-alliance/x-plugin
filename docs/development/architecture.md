@@ -56,9 +56,9 @@ There is no cache of posts, no database and no file. A cursor is the consumer's,
 ## OpenCode APIs used
 
 `Plugin.define`, `ctx.app.version` (`assertHost`), `ctx.options`, `ctx.integration`/`ctx.mcp.transform` (through
-`registerAccounts`), `ctx.tool.list()` and an executor's `execute`, `ctx.mcp.list()`, `ctx.agent.transform` and
-`ctx.permission.assert` (through `register`), `ctx.rpc.register` (through `register`), and the tool context's `signal`.
-No private or experimental OpenCode module is imported.
+`registerAccounts`), `ctx.tool.list()` and an executor's `execute`, `ctx.mcp.list()`, `ctx.skill.transform`
+(`registerSkills`), `ctx.agent.transform`, `ctx.permission.assert`, `ctx.tool.transform` and `ctx.rpc.register`
+(through `register`), and the tool context's `signal`. No private or experimental OpenCode module is imported.
 
 ## Adding a method
 

@@ -21378,7 +21378,6 @@ import { readFileSync as readFileSync2 } from "node:fs";
 var pkg = JSON.parse(readFileSync2(new URL("../package.json", import.meta.url), "utf8"));
 var manifest = pkg.capabilities;
 var VERSION = pkg.version;
-var PACKAGE = pkg.name;
 
 // src/skills.ts
 var import_yaml = __toESM(require_dist(), 1);
