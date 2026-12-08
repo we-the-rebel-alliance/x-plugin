@@ -1,5 +1,5 @@
 // Pack, install and start: the tarball holds exactly the package's files, and the installed package loads in the real
-// embedded OpenCode 2.4.1 host with its three methods, its namespace and its one RPC id.
+// embedded OpenCode 2.4.5 host with its three methods, its namespace and its one RPC id.
 import { afterAll, describe, expect, test } from "vitest"
 import { spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs"
@@ -48,14 +48,14 @@ describe("package tarball", () => {
     expect(held.size).toBeLessThan(2 * 1024 * 1024)
   }, 120_000)
 
-  test("installs and starts the tarball in the real 2.4.1 host", async () => {
+  test("installs and starts the tarball in the real 2.4.5 host", async () => {
     const tarball = join(work, pack().filename)
     const project = join(work, "project")
     mkdirSync(project)
     writeFileSync(join(project, "package.json"), JSON.stringify({ name: "x-pack-project", private: true, type: "module" }))
-    run("npm", ["install", tarball, "@opencode/plugin@2.4.1", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline"], project)
+    run("npm", ["install", tarball, "@opencode/plugin@2.4.5", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline"], project)
     const installed = join(project, "node_modules", ...pkg.name.split("/"))
-    const host = await createHost({ directory: installed, version: "2.4.1", pluginId: "x", options: { access: "all" } })
+    const host = await createHost({ directory: installed, version: "2.4.5", pluginId: "x", options: { access: "all" } })
     try {
       expect(host.failure).toBeUndefined()
       expect(host.refusal).toBeUndefined()

@@ -12,7 +12,7 @@ name: Release
 #
 # After the Release exists, the `verify` job downloads its files and runs `sha256sum -c SHA256SUMS` against them.
 #
-# Pin: 494b0603415be54b4028b4c33e4f64b1a3d98266, the commit of we-the-rebel-alliance/.github that was reviewed.
+# Pin: 9845d9676dc7424f09171cec82ebefa97e77b88a, the commit of we-the-rebel-alliance/.github that was reviewed.
 #
 # Only the owner decides a release; an agent never pushes a tag on its own.
 
@@ -24,12 +24,18 @@ on:
 permissions:
   contents: read
 
+# The `boxd` and `boxd-public` runners intercept TLS, and Node trusts only its bundled roots, so a Node step or action
+# fails with SELF_SIGNED_CERT_IN_CHAIN. Ubuntu's CA bundle carries the intercepting CA. Only an Ubuntu runner has that
+# file; elsewhere the variable names a path Node cannot read and Node ignores it.
+env:
+  NODE_EXTRA_CA_CERTS: /etc/ssl/certs/ca-certificates.crt
+
 jobs:
   release:
     name: release
     permissions:
       contents: write
-    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-release.yml@494b0603415be54b4028b4c33e4f64b1a3d98266
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-release.yml@9845d9676dc7424f09171cec82ebefa97e77b88a
     with:
       runner: boxd-public
 

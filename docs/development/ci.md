@@ -1,7 +1,7 @@
 # CI
 
 The repository's checks run on the organisation's runners. `ci.yml` calls the organisation's reusable plugin CI, pinned
-to the reviewed commit `494b0603` of `we-the-rebel-alliance/.github`, and adds two local jobs: the docs build and the
+to the reviewed commit `9845d967` of `we-the-rebel-alliance/.github`, and adds two local jobs: the docs build and the
 brand guard. `docs.yml` builds and publishes the site to GitHub Pages with the Actions Pages steps, each pinned by
 commit. Every job asks for `boxd-public` by name, and a pull request from a fork waits for approval before it runs there.
 [Release](release.md) covers the third workflow.
@@ -10,7 +10,7 @@ commit. Every job asks for `boxd-public` by name, and a pull request from a fork
 
 | Job | Runs | Proves |
 |---|---|---|
-| `plugin` | the reusable plugin CI: `check`, `docs`, `actionlint` and `install` | lint, typecheck, the committed bundle, the tests, `plugin-kit check`, `plugin-kit docs --check`, the docs site, the workflows and an OpenCode 2.4.1 install |
+| `plugin` | the reusable plugin CI: `check`, `docs`, `actionlint` and `install` | lint, typecheck, the committed bundle, the tests, `plugin-kit check`, `plugin-kit docs --check`, the docs site, the workflows and an OpenCode 2.4.5 install |
 | `docs` | `mkdocs build --strict`, then the face gate | the site builds, carries OpenMono and Inter from `docs/fonts/`, and no built file names a font host |
 | `brand` | `node scripts/check-brand.mjs --self-test`, then `node scripts/check-brand.mjs` | the guard fails on a planted name and a bad path, and the tree is clean (principle 4.5) |
 | `ci` | compares the result of every job | the required check: it passes only when `plugin`, `docs` and `brand` passed |
@@ -26,6 +26,9 @@ The reusable `check` runs `npm ci --ignore-scripts`, `npm run lint`, `npm run ty
 
 The tests run on Node 24 with vitest, so the workflow sets up no Bun. The contract installs over HTTPS from the
 lockfile, with no SSH key and no URL rewrite.
+
+The runner's egress signs TLS with a certificate of its own, and Node trusts only its bundled roots, so `ci.yml`,
+`docs.yml` and `release.yml` set `NODE_EXTRA_CA_CERTS` to the runner's CA bundle for their own jobs.
 
 ## `docs.yml`, on a push to `master` and on a manual run
 

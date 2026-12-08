@@ -1,4 +1,4 @@
-// The events page over the real RPC door on OpenCode 2.4.1. The page schema carries `pattern` keywords, and the
+// The events page over the real RPC door on OpenCode 2.4.5. The page schema carries `pattern` keywords, and the
 // contract after v0.4.0 marks an RPC output schema as trusted so the host validates it with the plugin's own Standard
 // Schema validator. On v0.4.0 the same call is refused as `rpc.invalid_output`.
 import { afterAll, describe, expect, test } from "vitest"
@@ -78,7 +78,7 @@ describe("the events page over RPC on the real host", () => {
     const host = await OpenCode.create({
       plugins: [wrapper],
       config: { directory: work },
-      app: { name: "opencode", version: "2.4.1" },
+      app: { name: "opencode", version: "2.4.5" },
       log: { level: "error", emit: () => undefined },
     })
     const session = await host.sessions.create({ location: { directory: work }, agent: "build", permissions: [] })

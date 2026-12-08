@@ -50,7 +50,7 @@ interface Workflow {
 }
 
 /** The commit of we-the-rebel-alliance/.github that was reviewed, which every `uses:` of it pins. */
-const REUSABLE = "494b0603415be54b4028b4c33e4f64b1a3d98266"
+const REUSABLE = "9845d9676dc7424f09171cec82ebefa97e77b88a"
 
 interface PackageFile {
   readonly version: string

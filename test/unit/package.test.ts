@@ -30,16 +30,16 @@ const npm = (...args: string[]) =>
 describe("the package", () => {
   test("is the standard's name, version, exports and files, with devDependencies only", () => {
     expect(pkg.name).toBe("@we-the-rebel-alliance/x-plugin")
-    expect(pkg.version).toBe("0.0.3")
+    expect(pkg.version).toBe("0.0.4")
     expect(pkg.exports).toEqual({ "./server": "./dist/index.js" })
     expect(pkg.files).toEqual(["dist", "skills", "assets", "README.md", "LICENSE", "NOTICE"])
     expect(pkg.dependencies).toBeUndefined()
     expect(pkg.peerDependencies).toBeUndefined()
     expect(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"]).toBe(
-      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.1",
+      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.3",
     )
-    expect(pkg.devDependencies["@opencode/plugin"]).toBe("2.4.1")
-    expect(pkg.devDependencies["@opencode/sdk"]).toBe("2.4.1")
+    expect(pkg.devDependencies["@opencode/plugin"]).toBe("2.4.5")
+    expect(pkg.devDependencies["@opencode/sdk"]).toBe("2.4.5")
     expect(pkg.scripts.check).toContain("npx plugin-kit check")
   })
 
@@ -91,7 +91,7 @@ describe("the manifest", () => {
     expect(manifest.version).toBe(1)
     expect(manifest.plugin.name).toBe("x")
     expect(manifest.plugin.vendor).toEqual({ id: "x", name: "X", domain: "x.com" })
-    expect(manifest.plugin.host).toEqual({ opencode: ">=2.4.1 <2.5.0", tested: ["2.4.1"] })
+    expect(manifest.plugin.host).toEqual({ opencode: ">=2.4.1 <2.5.0", tested: ["2.4.5"] })
     expect(manifest.plugin.icons.length).toBeGreaterThan(0)
     expect(manifest.plugin.summary.length).toBeLessThanOrEqual(400)
     expect(manifest.plugin.summary.split("\n")).toHaveLength(1)

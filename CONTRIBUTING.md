@@ -13,7 +13,7 @@ npm run check
 ```
 
 `npm run check` lints, bundles `dist/index.js`, typechecks, runs the unit, conformance-recording, host and pack tests,
-then runs `npx plugin-kit check` (conformance on the real 2.4.1 host, generated docs, forbidden patterns and the
+then runs `npx plugin-kit check` (conformance on the real 2.4.5 host, generated docs, forbidden patterns and the
 bundled-kit check). A change to the manifest needs `npx plugin-kit docs` in the same commit.
 
 `dist/` is committed. A change under `src/` needs `npm run bundle` and the resulting `dist/index.js` in the same
@@ -24,8 +24,8 @@ Never skip a test to get a green run: fix it, or delete it with the reason in th
 ## The contract pin
 
 `package.json` pins the contract to a release tag,
-`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.1`, and moves the pin with the contract's
-release. `package-lock.json` resolves it to commit `ae5b758c92cc6652d8738ce130b766026cfbbabd` over `git+https://`, so
+`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.3`, and moves the pin with the contract's
+release. `package-lock.json` resolves it to commit `a1c2ddc6f4337d061285081cb70a884ce8891f90` over `git+https://`, so
 a runner needs no SSH key. Never copy a contract module into this repository.
 
 ## A change to a method or source
@@ -42,7 +42,7 @@ a runner needs no SSH key. Never copy a contract module into this repository.
 Published installs use a release tag only:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.3
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.4
 ```
 
 During development, point a local OpenCode configuration at the checkout instead:
