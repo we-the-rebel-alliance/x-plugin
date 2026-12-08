@@ -157,7 +157,6 @@ describe("the manifest", () => {
     }
     expect(manifest.methods["events_list"]?.operations).toEqual([
       "get_users_me",
-      "get_users_by_username",
       "get_users_mentions",
       "get_users_timeline",
       "get_users_bookmarks",

@@ -15,9 +15,9 @@ process.env["XDG_DATA_HOME"] = data
 process.on("exit", () => rmSync(data, { recursive: true, force: true }))
 
 /** Every page this suite records is read at this fixed moment. */
-export const NOW = Date.parse("2026-11-25T12:00:00.000Z")
+const NOW = Date.parse("2026-11-25T12:00:00.000Z")
 
-export interface Harness {
+interface Harness {
   readonly handlers: ReturnType<typeof createHandlers>
   readonly fake: FakeX
   readonly observations: ReturnType<typeof createObservations>

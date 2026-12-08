@@ -37,7 +37,7 @@ const byOldest = (left: SourceEvent, right: SourceEvent): number => {
 export const iso = (time: number) => new Date(time).toISOString()
 
 /** Where a timeline or mentions feed stands: after post `s`, from time `t` before any, below `u` while a window is narrowed, and `w` the newest post it listed. */
-export interface WindowState {
+interface WindowState {
   readonly p?: string
   readonly t?: number
   readonly u?: string
@@ -47,7 +47,7 @@ export interface WindowState {
 }
 
 /** Where bookmarks stand: the newest known `k`, the first start `t`, a resumed walk `r` with its first ids `n`, and `w` when the known ones were confirmed. */
-export interface BookmarkState {
+interface BookmarkState {
   readonly k?: readonly string[]
   readonly t?: number
   readonly r?: string
@@ -58,7 +58,7 @@ export interface BookmarkState {
 export type FeedState = WindowState | BookmarkState
 
 /** What one call's walk answers: the next cursor state, the events it may list, and what X returned for its reads. */
-export interface FeedRead {
+interface FeedRead {
   readonly state: FeedState
   readonly events: readonly SourceEvent[]
   readonly more: boolean
@@ -67,7 +67,7 @@ export interface FeedRead {
 }
 
 /** One feed's walk inputs: who is signed in, where it stands, and what a call may spend. */
-export interface FeedWalk {
+interface FeedWalk {
   readonly provider: Provider
   readonly account: string
   readonly feed: Feed
@@ -99,7 +99,7 @@ function shorten(text: string, max: number): string {
 }
 
 /** One post as a contract event, under one feed's source name. */
-export function postEvent(account: string, feed: Feed, post: Post): SourceEvent {
+function postEvent(account: string, feed: Feed, post: Post): SourceEvent {
   const author = post.author
   const first = post.text.split("\n").find((line) => line.trim() !== "")?.trim() ?? ""
   return makeEvent({
@@ -303,7 +303,7 @@ const ids = (value: unknown): string[] | undefined => (Array.isArray(value) && v
 const record = (value: unknown): Record<string, unknown> => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {})
 
 /** A window state from a cursor, or undefined when the cursor is not one this feed issued. */
-export function windowState(value: unknown): WindowState | undefined {
+function windowState(value: unknown): WindowState | undefined {
   const data = record(value)
   const [p, t, u, w, d] = [optional(data["p"], id), optional(data["t"], time), optional(data["u"], id), optional(data["w"], time), optional(data["d"], checked)]
   if (p === false || t === false || u === false || w === false || d === false || (p === undefined && t === undefined)) return undefined
@@ -317,7 +317,7 @@ export function windowState(value: unknown): WindowState | undefined {
 }
 
 /** A bookmark state from a cursor, or undefined when the cursor is not one this feed issued. */
-export function bookmarkState(value: unknown): BookmarkState | undefined {
+function bookmarkState(value: unknown): BookmarkState | undefined {
   const data = record(value)
   const [k, t, r, n, w] = [optional(data["k"], ids), optional(data["t"], time), optional(data["r"], tokenValue), optional(data["n"], ids), optional(data["w"], time)]
   if (k === false || t === false || r === false || n === false || w === false || (k === undefined && t === undefined)) return undefined

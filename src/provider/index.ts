@@ -42,7 +42,7 @@ export const FEEDS = ["mentions", "bookmarks", "timeline"] as const
 export type Feed = (typeof FEEDS)[number]
 
 /** The X read behind each feed. Named once; every handler and manifest operation uses these names. */
-export const FEED_TOOL: Readonly<Record<Feed, string>> = {
+const FEED_TOOL: Readonly<Record<Feed, string>> = {
   mentions: "get_users_mentions",
   bookmarks: "get_users_bookmarks",
   timeline: "get_users_timeline",
@@ -54,8 +54,6 @@ export interface ReadCounts {
   readonly authors: number
   readonly users: number
 }
-
-export const NO_COST: ReadCounts = { posts: 0, authors: 0, users: 0 }
 
 /** One tool the host lists: the vendor's, keyed by its effective name. */
 export interface ToolExecutor {

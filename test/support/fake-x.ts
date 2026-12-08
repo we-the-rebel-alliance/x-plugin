@@ -36,7 +36,7 @@ const post = (id: string, created: string, text: string, conversation: string, b
 })
 
 /** Invented accounts; `work` has two mentions, one bookmark and two timeline posts, `personal` one of each, and `pair` two bookmarks. */
-export const ACCOUNTS: Readonly<Record<string, Account>> = {
+const ACCOUNTS: Readonly<Record<string, Account>> = {
   work: {
     user: { id: "1001", username: "AnaWork" },
     feeds: {
@@ -93,7 +93,7 @@ export function savePost(account: string, feed: Feed, entry: { readonly id: stri
 }
 
 /** One call the fake answered. */
-export interface FakeCall {
+interface FakeCall {
   readonly account: string
   readonly tool: string
   readonly input: Readonly<Record<string, unknown>>

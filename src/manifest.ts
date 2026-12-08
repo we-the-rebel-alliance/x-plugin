@@ -7,7 +7,6 @@ import { readFileSync } from "node:fs"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 
 interface PackageFile {
-  readonly name: string
   readonly version: string
   readonly capabilities: Manifest
 }
@@ -18,5 +17,3 @@ const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url),
 export const manifest: Manifest = pkg.capabilities
 /** The installed package's version, which status reports and the release tag matches. */
 export const VERSION: string = pkg.version
-/** The package's name, which a page names as its plugin. */
-export const PACKAGE: string = pkg.name

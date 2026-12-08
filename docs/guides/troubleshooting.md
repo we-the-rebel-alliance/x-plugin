@@ -21,8 +21,8 @@ X asked the plugin to slow down. Wait, then retry; lower an automation's cadence
 
 ## `HOST_UNTESTED`
 
-OpenCode is outside `>=2.4.1 <2.5.0`. Use a tested release, or set `allowUntestedHost` if you accept that the tested
-behaviour does not apply.
+OpenCode is outside the contract's range, `>=2.4.1 <2.5.0`. Use a tested release, or set `allowUntestedHost` if you
+accept that the tested behaviour does not apply.
 
 ## `UNAVAILABLE` naming `x` or `x-work`
 

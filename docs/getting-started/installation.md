@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- OpenCode `>=2.4.1 <2.5.0`, tested on `2.4.5`.
+- OpenCode `>=2.4.1 <2.5.0`, the contract's range, tested on `2.4.5`.
 - An X developer app with an OAuth 2.0 client id. X has no dynamic client registration, so the plugin cannot create one.
 - Node 24 only for a checkout; a release install needs no build.
 

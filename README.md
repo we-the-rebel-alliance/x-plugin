@@ -52,9 +52,8 @@ another alias's posts. Every X call is billed to that app's developer account, a
 - **X's tools, passed through.** The plugin neither wraps nor proxies a vendor tool: OpenCode runs it on the alias's
   server, and the plugin classifies it for access.
 - **Three feeds, one method.** `events_list` reads `mentions`, `bookmarks` or `timeline`, chosen by `source`, and every
-  page carries the signed-in owner, its cursor and its billed cost.
-- **A cursor that cannot cross.** A cursor is bound to the plugin, the feed and the account; a cursor from another feed
-  or account is `CURSOR_INVALID`.
+  page carries the signed-in owner, its cursor and its billed cost. A cursor is bound to the plugin, the feed and the
+  account, so one from another feed or account is `CURSOR_INVALID`.
 - **One alias, one server.** Each account is an MCP server, `x` or `x-<alias>`, so OpenCode keeps each OAuth session and
   each tool rule apart.
 - **Three access levels.** `all`, `ask-changes` and `read-only`, generated into every agent as OpenCode permission rules.
@@ -66,12 +65,13 @@ another alias's posts. Every X call is billed to that app's developer account, a
 - **No action of its own.** The plugin declares no actions, because X's write tools are the vendor's and the plugin has
   no preview or commit handler to name. The manifest still classifies every write, send, delete and admin tool, so the
   access rules cover it.
-- **A tested host range.** `>=2.4.1 <2.5.0`, checked before anything registers, with `HOST_UNTESTED` outside it.
+- **A tested host range.** The contract's range, `>=2.4.1 <2.5.0`, checked before anything registers, with
+  `HOST_UNTESTED` outside it. CI proves it on OpenCode 2.4.5.
 
 ## 30-second start
 
-OpenCode `>=2.4.1 <2.5.0`, an X developer app with an OAuth 2.0 client id, and the callback URL
-`http://127.0.0.1:8766/callback` in the app's User authentication settings.
+OpenCode inside the contract's range, `>=2.4.1 <2.5.0` and tested on 2.4.5, an X developer app with an OAuth 2.0
+client id, and the callback URL `http://127.0.0.1:8766/callback` in the app's User authentication settings.
 
 ```sh
 # Name the app's client id in the plugin's accounts option first; installation has the JSON block.
@@ -99,7 +99,7 @@ The two skills are [x](skills/x/SKILL.md) and [x-write](skills/x-write/SKILL.md)
 
 ## Development
 
-Node 24 and Bun 1.4.5, and Python 3 for the docs site.
+Node 24 and Python 3 for the docs site.
 
 ```sh
 npm ci --ignore-scripts
@@ -111,10 +111,10 @@ python3 -m venv .cache/docs-venv
 .cache/docs-venv/bin/mkdocs build --strict
 ```
 
-`npm run check` lints, typechecks, runs the brand guard, bundles `dist/index.js`, runs the unit, conformance-recording,
-host and pack tests, then runs `npx plugin-kit check` and `npx plugin-kit docs --check`. CI rebuilds `dist/` and fails
-when the committed bundle is stale. [CONTRIBUTING.md](CONTRIBUTING.md) has the layout and the pull request rules, and [AGENTS.md](AGENTS.md) is the
-working guide.
+`npm run check` lints, typechecks, runs the brand guard, bundles `dist/index.js`, runs the unit,
+conformance-recording, host and pack tests, then runs `npx plugin-kit check` and `npx plugin-kit docs --check`. CI
+rebuilds `dist/` and fails when the committed bundle is stale. [CONTRIBUTING.md](CONTRIBUTING.md) has the layout and
+the pull request rules, and [AGENTS.md](AGENTS.md) is the working guide.
 
 ## Release
 
@@ -139,7 +139,7 @@ MIT. See [LICENSE](LICENSE).
 |---|---|---|---|
 | `status` | read | none | none |
 | `probe` | read | optional | `get_users_me` |
-| `events_list` | read | optional | `get_users_me`, `get_users_by_username`, `get_users_mentions`, `get_users_timeline`, `get_users_bookmarks` |
+| `events_list` | read | optional | `get_users_me`, `get_users_mentions`, `get_users_timeline`, `get_users_bookmarks` |
 | `mcp:get_broadcast` | read | optional | `get_broadcast` |
 | `mcp:get_broadcast_chat` | read | optional | `get_broadcast_chat` |
 | `mcp:get_chat_conversation` | read | optional | `get_chat_conversation` |

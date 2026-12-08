@@ -9,7 +9,7 @@ import { FEEDS, type Feed, type Provider } from "../provider/index.js"
 import { costUnits, observeFailure, observeOwner, ownerOf } from "./shared.js"
 
 /** The probe's input: the source whose page name it answers. The register adds `account`. */
-export const PROBE_INPUT = {
+const PROBE_INPUT = {
   type: "object",
   properties: {
     source: {
@@ -21,7 +21,7 @@ export const PROBE_INPUT = {
   additionalProperties: false,
 } as const
 
-export const PROBE_DESCRIPTION =
+const PROBE_DESCRIPTION =
   "Read which X account is signed in for this alias and its owner, and nothing else. It makes one billed user read, and " +
   "reads no post, message or bookmark."
 
