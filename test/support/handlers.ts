@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { accountsOf, type AccountProfile } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { accountsOf } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
 import { createObservations } from "../../src/accounts.js"
 import { createHandlers } from "../../src/handlers/index.js"
@@ -21,7 +21,6 @@ interface Harness {
   readonly handlers: ReturnType<typeof createHandlers>
   readonly fake: FakeX
   readonly observations: ReturnType<typeof createObservations>
-  readonly profiles: readonly AccountProfile[]
   call(account?: string, extra?: Partial<MethodCall>): MethodCall
 }
 
@@ -47,7 +46,6 @@ export function harness(options: { readonly accounts?: Record<string, Record<str
     handlers,
     fake,
     observations,
-    profiles: plan.value.accounts,
     call(account = "work", extra = {}) {
       return {
         sessionID: "ses_fixture",

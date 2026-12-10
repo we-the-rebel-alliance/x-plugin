@@ -5,7 +5,7 @@
 import { parseProbeInput, probeResult, PROBE_SCHEMA } from "@we-the-rebel-alliance/plugin-contract/events"
 import { refusal, RegisterError } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { Observations } from "../accounts.js"
-import { FEEDS, type Feed, type Provider } from "../provider/index.js"
+import { FEEDS, isFeed, type Provider } from "../provider/index.js"
 import { costUnits, observeFailure, observeOwner, ownerOf } from "./shared.js"
 
 /** The probe's input: the source whose page name it answers. The register adds `account`. */
@@ -24,8 +24,6 @@ const PROBE_INPUT = {
 const PROBE_DESCRIPTION =
   "Read which X account is signed in for this alias and its owner, and nothing else. It makes one billed user read, and " +
   "reads no post, message or bookmark."
-
-const isFeed = (value: string): value is Feed => (FEEDS as readonly string[]).includes(value)
 
 /** The `probe` handler. */
 export function probeHandler(deps: { readonly provider: Provider; readonly observations: Observations }) {

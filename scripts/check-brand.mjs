@@ -2,9 +2,8 @@
 // from their code points, so this file carries none of them and the contract's forbidden scan has nothing to allow.
 //
 // It reads every file a person could ship, apart from the lockfile and generated output. A file with a NUL byte in its
-// first block is binary and is skipped. The only generated name that stays is the contract's own default brand
-// constant in `dist/index.js`; that bundle is the contract's code, and this repository does not edit generated code by
-// hand.
+// first block is binary and is skipped. Generated output under `dist/` is the contract's bundled code, and this
+// repository does not edit it by hand, so it stays out of the scan; the tree's own texts and paths carry no brand.
 //
 //   node scripts/check-brand.mjs              check the tree
 //   node scripts/check-brand.mjs --self-test  prove a planted name fails and a clean file passes

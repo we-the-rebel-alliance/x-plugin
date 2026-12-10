@@ -41,6 +41,9 @@ export const X_SCOPES: readonly string[] = [
 export const FEEDS = ["mentions", "bookmarks", "timeline"] as const
 export type Feed = (typeof FEEDS)[number]
 
+/** Whether a string names one of the feeds, as a type guard over the same list. */
+export const isFeed = (value: string): value is Feed => (FEEDS as readonly string[]).includes(value)
+
 /** The X read behind each feed. Named once; every handler and manifest operation uses these names. */
 const FEED_TOOL: Readonly<Record<Feed, string>> = {
   mentions: "get_users_mentions",
@@ -64,7 +67,7 @@ export interface ToolExecutor {
 /** What the provider needs from the host: the tool list and, for a refusal, the MCP server states. */
 export interface ProviderHost {
   readonly tools: { list(): Promise<readonly ToolExecutor[]> }
-  readonly servers?: (() => Promise<readonly ServerState[]>) | undefined
+  readonly servers: () => Promise<readonly ServerState[]>
 }
 
 /** The provider's three reads. A failure is a ProviderError in the contract's form. */
@@ -73,7 +76,7 @@ export interface Provider {
   me(account: string, call: unknown): Promise<{ readonly user: XUser; readonly cost: ReadCounts }>
   /** One page of a feed. */
   page(account: string, feed: Feed, input: Readonly<Record<string, unknown>>, call: unknown): Promise<PostsPage>
-  /** OpenCode's MCP servers, or an empty list when the host has none to read. */
+  /** OpenCode's MCP servers, so a refusal can name the alias's server state. */
   servers(): Promise<readonly ServerState[]>
 }
 
@@ -136,7 +139,6 @@ export function createProvider(host: ProviderHost): Provider {
   const serverOf = (account: string) => accountName(PLUGIN, account)
 
   async function states(): Promise<readonly ServerState[]> {
-    if (host.servers === undefined) return []
     return host.servers()
   }
 
