@@ -32,7 +32,6 @@ describe("the shipped skills in the real host", () => {
   test("every skills/*/SKILL.md directory id is in the 2.4.5 skill list", async () => {
     const loaded = (await import(pathToFileURL(join(root, "dist", "index.js")).href)) as { default: Plugin.Plugin }
     const definition = loaded.default
-    const caught: string[] = []
     const wrapper: Plugin.Plugin = {
       id: definition.id,
       async setup(context) {
@@ -42,15 +41,7 @@ describe("the shipped skills in the real host", () => {
             return Reflect.get(target, property)
           },
         })
-        try {
-          return await definition.setup(proxy)
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error)
-          // The contract still refuses the one-letter name at the first line of register; the skills are registered
-          // before it, so the wrapper lets that one refusal through to prove the skill list.
-          if (!message.includes('bus: "x" is not a plugin name')) throw error
-          caught.push(message)
-        }
+        return definition.setup(proxy)
       },
     }
     const host = await OpenCode.create({
@@ -85,7 +76,6 @@ describe("the shipped skills in the real host", () => {
       }
       const servers = (await host.mcp.list({ location: { directory: work } })).data.map((server: { readonly name?: unknown }) => String(server.name)).sort()
       expect(servers).toEqual(["x", "x-work"])
-      expect(caught.every((message) => message.includes('bus: "x" is not a plugin name'))).toBe(true)
     } finally {
       await host.close()
     }

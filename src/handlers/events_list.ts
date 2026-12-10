@@ -13,12 +13,11 @@ import {
   startTime,
   type EventsListResult,
   type EventsGap,
-  type EventsCost,
 } from "@we-the-rebel-alliance/plugin-contract/events"
 import { maxBytesOf, findSource, type Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { refusal, RegisterError } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { Observations } from "../accounts.js"
-import { FEEDS, PLUGIN, type Feed, type Provider, type ReadCounts } from "../provider/index.js"
+import { FEEDS, isFeed, PLUGIN, type Feed, type Provider } from "../provider/index.js"
 import { feedState, iso, walkFeed, type FeedState } from "./feed.js"
 import { costUnits, observeFailure, observeOwner, ownerOf } from "./shared.js"
 
@@ -61,11 +60,6 @@ interface EventsListDeps {
   /** The clock a page's `asOf` and first window use; tests fix it. */
   readonly now: () => number
 }
-
-const isFeed = (value: string): value is Feed => (FEEDS as readonly string[]).includes(value)
-
-/** The page's billed cost: every post and author a read returned, and the one user the identity read returned. */
-const pageCost = (counts: ReadCounts): EventsCost => costUnits(counts)
 
 /** The refusal for a source this plugin does not serve. */
 const unknownSource = (source: string): RegisterError =>
@@ -146,7 +140,7 @@ export function eventsListHandler(deps: EventsListDeps) {
         {
           ...(screened.refused.length === 0 ? {} : { refused: screened.refused }),
           ...(gap === undefined ? {} : { gap }),
-          cost: pageCost({
+          cost: costUnits({
             posts: identity.cost.posts + read.cost.posts,
             authors: identity.cost.authors + read.cost.authors,
             users: identity.cost.users + read.cost.users,

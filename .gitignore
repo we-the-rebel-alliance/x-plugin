@@ -7,4 +7,3 @@ release/
 .env.*
 *.log
 .DS_Store
-/reports/
