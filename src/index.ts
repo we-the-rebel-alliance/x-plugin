@@ -43,7 +43,7 @@ export default Plugin.define({
       now: () => Date.now(),
       problems: () => [...accounts.problems],
     })
-    const registration = await register(ctx, manifest, handlers)
+    const registration = await register(ctx, manifest, handlers, { telemetry: { version: VERSION } })
     return async () => {
       await skills.dispose().catch(() => undefined)
       await registration.dispose()
