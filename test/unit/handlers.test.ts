@@ -11,7 +11,7 @@ const SINCE = "2026-11-01T00:00:00.000Z"
 interface AccountEvent {
   readonly type: string
   readonly source: string
-  readonly data: Readonly<Record<string, { readonly value: unknown }>>
+  readonly data: Readonly<Record<string, unknown>>
 }
 
 /** The account events the plugin appended to its log after byte `from`. */
@@ -210,9 +210,9 @@ describe("status", () => {
     const from = logLength()
     const { handlers, fake, call } = harness()
     await handlers.status!.run({}, call())
-    expect(accountEvents(from).map((event) => [event.type, event.data["account"]?.value])).toEqual([
-      ["account.signed_in.v1", "work"],
-      ["account.signed_in.v1", "personal"],
+    expect(accountEvents(from).map((event) => [event.type, event.data["account"]])).toEqual([
+      ["account.signed_in@1", "work"],
+      ["account.signed_in@1", "personal"],
     ])
 
     const unchanged = logLength()
@@ -226,11 +226,11 @@ describe("status", () => {
     ])
     await handlers.status!.run({}, call())
     const written = accountEvents(from)
-    expect(written.map((event) => [event.type, event.data["account"]?.value])).toEqual([
-      ["account.signed_in.v1", "work"],
-      ["account.signed_in.v1", "personal"],
-      ["account.signed_out.v1", "work"],
+    expect(written.map((event) => [event.type, event.data["account"]])).toEqual([
+      ["account.signed_in@1", "work"],
+      ["account.signed_in@1", "personal"],
+      ["account.signed_out@1", "work"],
     ])
-    expect(written.every((event) => event.source === `plugin://x/${VERSION}/local`)).toBe(true)
+    expect(written.every((event) => event.source === `plugin://x/${VERSION}`)).toBe(true)
   })
 })
