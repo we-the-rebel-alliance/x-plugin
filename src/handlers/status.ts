@@ -6,6 +6,7 @@
 // contract records when an alias changes state.
 import { accountStatuses, createAccountTelemetry, redactReason, STATUS_SCHEMA, statusAnswer, type AccountProfile, type AccountSignal } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
+import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
 import { serverFor, serverSignal, signalOf, type Observations } from "../accounts.js"
 import type { Provider } from "../provider/index.js"
 import type { ServerState } from "../provider/errors.js"
@@ -33,7 +34,7 @@ export function statusHandler(deps: StatusDeps) {
     description: STATUS_DESCRIPTION,
     input: EMPTY,
     output: STATUS_SCHEMA,
-    async run(_input: Readonly<Record<string, unknown>>, call: { unguardedAgents(): Promise<{ readonly ok: true; readonly agents: readonly string[] } | { readonly ok: false; readonly error: string }> }) {
+    async run(_input: Readonly<Record<string, unknown>>, call: Pick<MethodCall, "traceparent" | "tracestate" | "unguardedAgents">) {
       const problems = [...deps.problems()]
       let servers: readonly ServerState[] = []
       try {
@@ -47,7 +48,7 @@ export function statusHandler(deps: StatusDeps) {
         signals[profile.alias] = signalOf(serverSignal(byName.get(serverFor(profile.alias))), deps.observations.failureOf(profile.alias), deps.observations.ownerOf(profile.alias))
       }
       const accounts = accountStatuses(deps.profiles, signals)
-      accountEvents.record(accounts)
+      accountEvents.record(accounts, { traceparent: call.traceparent, tracestate: call.tracestate })
       return statusAnswer({
         manifest: deps.manifest,
         version: deps.version,
