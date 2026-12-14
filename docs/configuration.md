@@ -14,7 +14,7 @@ The options and their defaults, generated from `capabilities.options`.
 ## Install
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.4
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.5
 ```
 
 ## One account
@@ -27,7 +27,7 @@ the app's OAuth 2.0 client id.
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/x-plugin#v0.0.4",
+      "package": "github:we-the-rebel-alliance/x-plugin#v0.0.5",
       "options": {
         "access": "ask-changes",
         "accounts": {
@@ -66,5 +66,5 @@ the page's limit; it never asks whether to spend.
 
 ## An untested host
 
-`allowUntestedHost: true` starts the plugin outside the contract's range, `>=2.4.1 <2.5.0`. Leave it off unless a
+`allowUntestedHost: true` starts the plugin outside the contract's range, `>=2.4.5 <2.6.0`. Leave it off unless a
 person accepts that the tested behaviour does not apply.

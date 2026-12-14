@@ -35,7 +35,7 @@ export function harness(options: { readonly accounts?: Record<string, Record<str
   const handlers = createHandlers({
     manifest,
     version: VERSION,
-    hostVersion: "2.4.5",
+    hostVersion: "2.5.1",
     profiles: plan.value.accounts,
     provider: fake,
     observations,

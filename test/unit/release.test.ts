@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs"
 import { parse } from "yaml"
 
 const root = new URL("../../", import.meta.url)
-const PIN = "9845d9676dc7424f09171cec82ebefa97e77b88a"
+const PIN = "df619fa03ec7fcd69cf0c415170edc204c6418b9"
 const file = parse(readFileSync(new URL(".github/workflows/release.yml", root), "utf8"), { logLevel: "error" }) as {
   on?: { push?: { tags?: string[] } }
   permissions?: Record<string, string>

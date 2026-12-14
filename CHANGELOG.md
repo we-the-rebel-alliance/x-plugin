@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.0.5 (2026-12-14)
+
+The OpenCode 2.5.1 and plugin-contract v0.6.0 baseline, with the organisation's repository standard (decision 0058)
+applied and no method, schema or behaviour changes.
+
+- Host: tested on OpenCode 2.5.1, inside the new `>=2.4.5 <2.6.0` range. The dev dependencies `@opencode/plugin` and
+  `@opencode/sdk` pin 2.5.1, and the host and pack tests start that release.
+- Contract: pinned to `plugin-contract` v0.6.0, commit `b3af392c48abf670a85706b13230af0db119d63e`, over `git+https://`.
+  The lockfile carries no `git+ssh:` URL. `dist/index.js`, `NOTICE`, `fixtures/conformance.json` and the generated docs
+  are rebuilt against it.
+- Telemetry: `register` carries `telemetry: { version }`, and `status` passes `call.traceparent` and `call.tracestate`
+  to `accountTelemetry.record`, so each account event continues the call's trace.
+- Decision 0058: the README gains its managed header, `LICENSE` names the organisation, `AGENTS.md` is trimmed to the
+  120-line budget with the organisation baseline, and CODEOWNERS and `actionlint.yaml` follow the standard.
+- CI: `ci.yml` calls `reusable-plugin-ci.yml@master` with `opencode-version: "2.5.1"` and adds a `repo-check` job from
+  `reusable-repository-check.yml@master` to the required `ci` check. `release.yml` pins
+  `df619fa03ec7fcd69cf0c415170edc204c6418b9`.
+- The forked repository test is deleted: the organisation's `repo-check` holds those rules from outside.
+- The install pins in the README and the docs move to `v0.0.5`.
+
 ## 0.0.4 (2026-12-08)
 
 The OpenCode 2.4.5 baseline: the host API, the contract and the reusable workflows move up together, and no method,

@@ -1,9 +1,39 @@
 # X
 
+<!-- header:start -->
+<!-- header:meta {"title":"X","tagline_1":"X in OpenCode.","tagline_2":"Search, posts, timelines, trends and Articles.","strip":"plugin-contract \u00b7 MCP \u00b7 OpenMono docs","licence":"MIT","lang":"TypeScript","has_release":true} -->
+
+<div align="center">
+
 [![ci](https://github.com/we-the-rebel-alliance/x-plugin/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/we-the-rebel-alliance/x-plugin/actions/workflows/ci.yml)
-[![docs](https://img.shields.io/badge/docs-mkdocs%20material-blue.svg?logo=materialformkdocs&logoColor=white)](https://we-the-rebel-alliance.github.io/x-plugin/)
-[![release](https://img.shields.io/github/v/release/we-the-rebel-alliance/x-plugin?label=release&logo=github)](https://github.com/we-the-rebel-alliance/x-plugin/releases/latest)
-[![licence: MIT](https://img.shields.io/badge/licence-MIT-yellow.svg)](LICENSE)
+[![docs](https://img.shields.io/badge/docs-mkdocs%20material-blue.svg)](https://we-the-rebel-alliance.github.io/x-plugin/)
+[![release](https://img.shields.io/github/v/release/we-the-rebel-alliance/x-plugin?include_prereleases&label=release&logo=github)](https://github.com/we-the-rebel-alliance/x-plugin/releases)
+[![licence](https://img.shields.io/badge/licence-MIT-yellow.svg)](LICENSE)
+[![runtime](https://img.shields.io/badge/runtime-TypeScript-orange.svg)](#development)
+
+</div>
+
+```text
+__  __
+\ \/ /
+ \  /
+ /  \
+/_/\_\
+
+   X in OpenCode.
+   Search, posts, timelines, trends and Articles.
+```
+
+<div align="center">
+
+**X in OpenCode. Search, posts, timelines, trends and Articles.**
+plugin-contract · MCP · OpenMono docs
+
+[Docs](https://we-the-rebel-alliance.github.io/x-plugin/) · [Quickstart](#30-second-start) · [Contract](docs/reference/contract.md) · [Development](#development) · [Security](https://github.com/we-the-rebel-alliance/x-plugin/security/policy)
+
+</div>
+
+<!-- header:end -->
 
 X for OpenCode, on [plugin-contract](https://github.com/we-the-rebel-alliance/plugin-contract). X's hosted MCP server
 holds each account's OAuth credential and owns its 101 tools, and this plugin passes those tools through per account
@@ -36,13 +66,13 @@ another alias's posts. Every X call is billed to that app's developer account, a
 - **Not for:** a general-purpose X client, a credential store, X's own tools or their billing, or the plugin standard
   itself. `plugin-contract` holds the standard and its registration; X's hosted MCP server at
   `https://api.x.com/mcp` owns the 101 tools, and OpenCode holds each alias's OAuth token.
-- **Publishes:** a GitHub Release on tag `v0.0.4`, with the packed plugin
-  `we-the-rebel-alliance-x-plugin-0.0.4.tgz` for the `./server` entry and contract wire version 1,
-  `conformance.json` as the `plugin-kit` conformance report for plugin-contract `v0.5.0`, and `SHA256SUMS` as the
+- **Publishes:** a GitHub Release on tag `v0.0.5`, with the packed plugin
+  `we-the-rebel-alliance-x-plugin-0.0.5.tgz` for the `./server` entry and contract wire version 1,
+  `conformance.json` as the `plugin-kit` conformance report for plugin-contract `v0.6.0`, and `SHA256SUMS` as the
   SHA-256 digest of each.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.5.0`, pinned by tag in `package.json` and by commit
-  `998140ecede77730e394dbde4dbdbc5fdb253557` in `package-lock.json` and bundled into `dist/index.js`; OpenCode's plugin
-  API `@opencode/plugin` 2.4.5 from the host; and X's hosted MCP server at `https://api.x.com/mcp`, whose 101 tools it
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.6.0`, pinned by tag in `package.json` and by commit
+  `b3af392c48abf670a85706b13230af0db119d63e` in `package-lock.json` and bundled into `dist/index.js`; OpenCode's plugin
+  API `@opencode/plugin` 2.5.1 from the host; and X's hosted MCP server at `https://api.x.com/mcp`, whose 101 tools it
   passes through.
 - **Run by:** the OpenCode hosts that install it: the host in an app profile and a person's own OpenCode. `deploy` does
   not run it.
@@ -65,17 +95,17 @@ another alias's posts. Every X call is billed to that app's developer account, a
 - **No action of its own.** The plugin declares no actions, because X's write tools are the vendor's and the plugin has
   no preview or commit handler to name. The manifest still classifies every write, send, delete and admin tool, so the
   access rules cover it.
-- **A tested host range.** The contract's range, `>=2.4.1 <2.5.0`, checked before anything registers, with
-  `HOST_UNTESTED` outside it. CI proves it on OpenCode 2.4.5.
+- **A tested host range.** The contract's range, `>=2.4.5 <2.6.0`, checked before anything registers, with
+  `HOST_UNTESTED` outside it. CI proves it on OpenCode 2.5.1.
 
 ## 30-second start
 
-OpenCode inside the contract's range, `>=2.4.1 <2.5.0` and tested on 2.4.5, an X developer app with an OAuth 2.0
+OpenCode inside the contract's range, `>=2.4.5 <2.6.0` and tested on 2.5.1, an X developer app with an OAuth 2.0
 client id, and the callback URL `http://127.0.0.1:8766/callback` in the app's User authentication settings.
 
 ```sh
 # Name the app's client id in the plugin's accounts option first; installation has the JSON block.
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.4
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.5
 opencode mcp auth x
 opencode
 ```
@@ -123,7 +153,7 @@ A release is a tag, not an npm package. The Release workflow runs on a `v*` tag,
 and bare-filename `SHA256SUMS`. A second job downloads the published files and runs `sha256sum -c SHA256SUMS` over them.
 The owner pushes the tag; an agent never does.
 
-A host installs the release tag, `github:we-the-rebel-alliance/x-plugin#v0.0.4`;
+A host installs the release tag, `github:we-the-rebel-alliance/x-plugin#v0.0.5`;
 [Release](docs/development/release.md) has the steps.
 
 ## Licence
@@ -280,7 +310,7 @@ None.
 | `SCHEMA_VIOLATION` | an answer does not keep the contract's shape |
 | `PERMISSION_DENIED` | the person's grant does not cover the call, or the person declined the change |
 | `PLAN_INVALID` | the plan is missing, or belongs to another method |
-| `PLAN_USED` | the plan was already used by an earlier commit |
+| `PLAN_USED` | the plan is already in flight or failed after starting |
 | `GRANT_INVALID` | the action grant did not verify, or was already spent |
 | `HOST_UNTESTED` | OpenCode is outside the plugin's tested range |
 | `OPTIONS_INVALID` | the plugin's options do not match their schema |

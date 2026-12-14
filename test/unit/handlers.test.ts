@@ -11,6 +11,8 @@ const SINCE = "2026-11-01T00:00:00.000Z"
 interface AccountEvent {
   readonly type: string
   readonly source: string
+  readonly traceparent?: string
+  readonly tracestate?: string
   readonly data: Readonly<Record<string, unknown>>
 }
 
@@ -152,8 +154,8 @@ describe("status", () => {
     }
     expect(fake.calls.length).toBe(before)
     expect(answer.name).toBe("x")
-    expect(answer.version).toBe("0.0.4")
-    expect(answer.host).toEqual({ version: "2.4.5", range: ">=2.4.1 <2.5.0", tested: ["2.4.5"] })
+    expect(answer.version).toBe("0.0.5")
+    expect(answer.host).toEqual({ version: "2.5.1", range: ">=2.4.5 <2.6.0", tested: ["2.5.1"] })
     expect(answer.state).toBe("ready")
     expect(answer.accounts.map((account) => [account.alias, account.state, account.owner?.id])).toEqual([
       ["work", "ready", "x:@anawork"],
@@ -209,11 +211,15 @@ describe("status", () => {
   test("writes one account event per state change, and none when a state repeats", async () => {
     const from = logLength()
     const { handlers, fake, call } = harness()
-    await handlers.status!.run({}, call())
+    const traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    const tracestate = "vendor=value"
+    await handlers.status!.run({}, call("work", { traceparent, tracestate }))
     expect(accountEvents(from).map((event) => [event.type, event.data["account"]])).toEqual([
       ["account.signed_in@1", "work"],
       ["account.signed_in@1", "personal"],
     ])
+    expect(accountEvents(from).every((event) => event.traceparent === traceparent)).toBe(true)
+    expect(accountEvents(from).every((event) => event.tracestate === tracestate)).toBe(true)
 
     const unchanged = logLength()
     await handlers.status!.run({}, call())
