@@ -37,9 +37,11 @@ plugin-contract · MCP · OpenMono docs
 
 X for OpenCode, on [plugin-contract](https://github.com/we-the-rebel-alliance/plugin-contract). X's hosted MCP server
 holds each account's OAuth credential and owns its 101 tools, and this plugin passes those tools through per account
-alias. It adds three reads of its own: `events_list` lists mentions, bookmarks or the home timeline as contract events
-with a cursor, `probe` names the account signed in to an alias, and `status` reports the plugin and every alias. It is
-for a person who reads X through an agent, and for a team that keeps a work account and a personal one apart.
+alias. It adds six methods of its own: `events_list` lists mentions, bookmarks or the home timeline as contract events
+with a cursor, `probe` names the account signed in to an alias, `status` reports the plugin and every alias,
+`accounts_list` lists connected aliases with their user identity, and `plan_revoke` / `revoke` revoke one alias's
+sign-in state. It is for a person who reads X through an agent, and for a team that keeps a work account and a personal
+one apart.
 
 Each alias signs in to X's hosted MCP server with the person's own X developer app, so one alias's token never reads
 another alias's posts. Every X call is billed to that app's developer account, and each page says what it cost.
@@ -68,10 +70,10 @@ another alias's posts. Every X call is billed to that app's developer account, a
   `https://api.x.com/mcp` owns the 101 tools, and OpenCode holds each alias's OAuth token.
 - **Publishes:** a GitHub Release on tag `v0.0.5`, with the packed plugin
   `we-the-rebel-alliance-x-plugin-0.0.5.tgz` for the `./server` entry and contract wire version 1,
-  `conformance.json` as the `plugin-kit` conformance report for plugin-contract `v0.6.0`, and `SHA256SUMS` as the
+  `conformance.json` as the `plugin-kit` conformance report for plugin-contract `v0.8.0`, and `SHA256SUMS` as the
   SHA-256 digest of each.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.6.0`, pinned by tag in `package.json` and by commit
-  `b3af392c48abf670a85706b13230af0db119d63e` in `package-lock.json` and bundled into `dist/index.js`; OpenCode's plugin
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.8.0`, pinned by tag in `package.json` and by commit
+  `97fdf34a7deb0aebacf364b94174312a9ed41eff` in `package-lock.json` and bundled into `dist/index.js`; OpenCode's plugin
   API `@opencode/plugin` 2.5.1 from the host; and X's hosted MCP server at `https://api.x.com/mcp`, whose 101 tools it
   passes through.
 - **Run by:** the OpenCode hosts that install it: the host in an app profile and a person's own OpenCode. `deploy` does
@@ -168,8 +170,11 @@ MIT. See [LICENSE](LICENSE).
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
 | `status` | read | none | none |
+| `accounts_list` | read | none | `get_users_me` |
 | `probe` | read | optional | `get_users_me` |
 | `events_list` | read | optional | `get_users_me`, `get_users_mentions`, `get_users_timeline`, `get_users_bookmarks` |
+| `plan_revoke` | read | optional | none |
+| `revoke` | write | optional | none |
 | `mcp:get_broadcast` | read | optional | `get_broadcast` |
 | `mcp:get_broadcast_chat` | read | optional | `get_broadcast_chat` |
 | `mcp:get_chat_conversation` | read | optional | `get_chat_conversation` |
@@ -282,7 +287,9 @@ MIT. See [LICENSE](LICENSE).
 
 ### Actions
 
-None.
+| Action | Effect | Preview | Commit |
+|---|---|---|---|
+| `x.revoke` | local | `plan_revoke` | `revoke` |
 
 ### Bus events
 

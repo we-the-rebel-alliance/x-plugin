@@ -61,9 +61,9 @@ describe("package tarball", () => {
       expect(host.refusal).toBeUndefined()
       expect(host.definition?.id).toBe("x")
       expect(host.namespace).toEqual({ name: "x", description: expect.any(String) })
-      expect(host.tools.map((tool) => tool.permission).sort()).toEqual(["x.events_list", "x.probe", "x.status"])
+      expect(host.tools.map((tool) => tool.permission).sort()).toEqual(["x.accounts_list", "x.events_list", "x.plan_revoke", "x.probe", "x.revoke", "x.status"])
       expect(host.rpc?.id).toBe("x")
-      expect([...(host.rpc?.methods ?? [])].sort()).toEqual(["events_list", "probe", "status"])
+      expect([...(host.rpc?.methods ?? [])].sort()).toEqual(["accounts_list", "events_list", "plan_revoke", "probe", "revoke", "status"])
       expect(host.rpc?.events).toEqual([])
     } finally {
       await host.close()

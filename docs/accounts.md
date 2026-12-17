@@ -11,6 +11,7 @@ Accounts are held by the **mcp** mechanism: the vendor's MCP server holds them.
 | `clientId` | string | no |
 | `clientSecretEnv` | string | no |
 | `redirectUri` | string | no |
+| `callbackPort` | integer | no |
 <!-- /generated:accounts -->
 
 ## Servers and sign-in
@@ -29,12 +30,13 @@ option at all the plugin still has one `default` account, and its server cannot 
 
 | Field | Meaning |
 |---|---|
-| `clientId` | The OAuth 2.0 client id of the X developer app this alias signs in with. Required to register the server. |
-| `clientSecretEnv` | The name of the environment variable that holds the app's client secret, for a confidential app. A native app uses PKCE and leaves it out. |
-| `redirectUri` | The callback URL registered on the X app. Default: `http://127.0.0.1:8766/callback`. |
+| `clientId` | Optional per-alias OAuth 2.0 client id of the X developer app. Falls back to top-level `options.clientId`, `X_CLIENT_ID`, or host/dynamic OAuth configuration. |
+| `clientSecretEnv` | The name of the environment variable that holds the app's client secret, for a confidential app. Falls back to top-level `options.clientSecretEnv`; a native app uses PKCE and leaves it out. |
+| `redirectUri` | The callback URL registered on the X app. Defaults to a per-alias loopback callback starting at `http://127.0.0.1:8766/callback` (incrementing the port per alias index so multiple aliases do not collide). |
+| `callbackPort` | Optional local loopback port for this alias when `redirectUri` is omitted. |
 
 The profile is deliberately small: X needs nothing else per account. The alias chooses the account; the X handle is
-whatever that account's OAuth sign-in is, and `probe` reports it.
+whatever that account's OAuth sign-in is, and `probe` or `accounts_list` reports it.
 
 X's OAuth scopes are pinned, because X's 401 names none: `tweet.read`, `users.read`, `follows.read`, `like.read`,
 `block.read`, `list.read`, `list.write`, `space.read`, `broadcast.read`, `calls.read`, `bookmark.read`, `bookmark.write`,
@@ -42,9 +44,9 @@ X's OAuth scopes are pinned, because X's 401 names none: `tweet.read`, `users.re
 
 ## Picking an account
 
-Pass `account: "<alias>"` on `probe` or `events_list`, as the tool's input or a script's argument. With one account it
-may be left out; with two and no account the call is `ACCOUNT_REQUIRED`; an alias the plugin does not have is
-`ACCOUNT_UNKNOWN`. `status` takes no account and lists every alias.
+Pass `account: "<alias>"` on `probe`, `events_list`, `plan_revoke` or `revoke`, as the tool's input or a script's
+argument. With one account it may be left out; with two and no account the call is `ACCOUNT_REQUIRED`; an alias the
+plugin does not have is `ACCOUNT_UNKNOWN`. `status` and `accounts_list` take no account.
 
 A cursor is bound to its plugin, feed and account. A cursor issued for `work` is refused for `personal` with
 `CURSOR_INVALID`, and a cursor from one feed is refused by another.

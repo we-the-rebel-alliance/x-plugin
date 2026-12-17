@@ -57,6 +57,13 @@ describe("the conformance recording", () => {
       }
     }
     const status = await run.handlers.status!.run({}, run.call("work"))
+    const revokePreview = (await run.handlers.plan_revoke!.run({}, run.call("work"))) as {
+      output: unknown
+      changes: unknown
+      cost: unknown
+      trust: unknown
+    }
+    const revokeCommit = await run.handlers.revoke!.run({}, run.call("work", { plan: { ...revokePreview, planId: "plan_fixture_revoke_1" } }))
     const workCursor = (cases["x.mentions"]![0] as { answer: { events: unknown[]; cursor: string } }).answer.cursor
     const binding: CursorBinding = { plugin: "x", source: "mentions", account: "work" }
     expect(decodeBoundCursor(binding, workCursor).ok).toBe(true)
@@ -74,7 +81,14 @@ describe("the conformance recording", () => {
       },
       sources,
       events: { status },
-      rpc: { inputs: { events_list: { source: "mentions" } } },
+      actions: [
+        {
+          id: "x.revoke",
+          preview: { answer: { output: revokePreview.output, changes: revokePreview.changes, cost: revokePreview.cost, trust: revokePreview.trust } },
+          commit: { answer: revokeCommit },
+        },
+      ],
+      rpc: { inputs: { events_list: { source: "mentions" }, plan_revoke: {} } },
       namespace: manifest.plugin.summary,
     }
     if (process.env["RECORD"] === "1") {

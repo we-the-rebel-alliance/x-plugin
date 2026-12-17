@@ -104,11 +104,38 @@
               "redirectUri": {
                 "type": "string",
                 "minLength": 1,
-                "description": "The callback URL registered on the X app. Default: http://127.0.0.1:8766/callback."
+                "description": "The callback URL registered on the X app. Default: per-alias loopback callback starting at http://127.0.0.1:8766/callback."
+              },
+              "callbackPort": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535,
+                "description": "Local loopback port for the OAuth callback server when redirectUri is omitted."
               }
             },
             "additionalProperties": false
           }
+        },
+        "clientId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Shared X developer app OAuth 2.0 client id inherited by any account alias without its own clientId."
+        },
+        "clientSecretEnv": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Shared environment variable name holding the X app client secret, inherited by aliases without their own."
+        },
+        "redirectUri": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Shared OAuth callback URL inherited by aliases without their own."
+        },
+        "callbackPort": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "Starting loopback callback port for aliases without explicit redirectUri or callbackPort (default: 8766)."
         },
         "maxCalls": {
           "type": "integer",
@@ -130,6 +157,13 @@
         "class": "read",
         "accounts": "none"
       },
+      "accounts_list": {
+        "class": "read",
+        "accounts": "none",
+        "operations": [
+          "get_users_me"
+        ]
+      },
       "probe": {
         "class": "read",
         "accounts": "optional",
@@ -146,6 +180,17 @@
           "get_users_timeline",
           "get_users_bookmarks"
         ]
+      },
+      "plan_revoke": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "revoke": {
+        "class": "write",
+        "accounts": "optional",
+        "commits": "plan_revoke",
+        "effect": "ask"
       },
       "mcp:get_broadcast": {
         "class": "read",
@@ -992,7 +1037,42 @@
         ]
       }
     ],
-    "actions": [],
+    "actions": [
+      {
+        "id": "x.revoke",
+        "title": "Revoke an X sign-in",
+        "description": "Clear cached account state and mark or revoke the X OAuth session for one account alias.",
+        "reversible": true,
+        "effect": "local",
+        "preview": "plan_revoke",
+        "commit": "revoke",
+        "input": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string",
+              "title": "Account",
+              "description": "The account alias whose sign-in state is revoked."
+            },
+            "revoked": {
+              "type": "boolean",
+              "title": "Revoked",
+              "description": "True when the alias sign-in state was cleared."
+            }
+          },
+          "required": [
+            "account",
+            "revoked"
+          ],
+          "additionalProperties": false
+        }
+      }
+    ],
     "events": {}
   },
   "scripts": {
@@ -1010,7 +1090,7 @@
     "@opencode/plugin": "2.5.1",
     "@opencode/sdk": "2.5.1",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.6.0",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.0",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "vitest": "5.1.1",
