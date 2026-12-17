@@ -1,8 +1,8 @@
 // The profile, the MCP server it builds, and the options an installation can get wrong.
 import { afterEach, describe, expect, test } from "vitest"
-import { maxCallsOf, serverConfig } from "../../src/accounts.js"
+import { maxCallsOf, revokeAliasConnection, serverConfig } from "../../src/accounts.js"
 import { manifest } from "../../src/manifest.js"
-import { X_ENDPOINT, X_REDIRECT_URI, X_SCOPES } from "../../src/provider/index.js"
+import { X_ENDPOINT, X_REDIRECT_URI, X_REVOKE_URL, X_SCOPES } from "../../src/provider/index.js"
 
 const ENV = "X_TEST_CLIENT_SECRET"
 
@@ -57,5 +57,56 @@ describe("maxCallsOf", () => {
 
   test("refuses a value outside the range with OPTIONS_INVALID", () => {
     for (const value of [1, 21, 3.5, "4", null]) expect(() => maxCallsOf(manifest, { maxCalls: value })).toThrow(/OPTIONS_INVALID: options\.maxCalls/)
+  })
+})
+
+describe("revokeAliasConnection", () => {
+  test("revokes the targeted alias token at X_REVOKE_URL and marks only that alias needs_auth", async () => {
+    const revokeCalls: Array<{ url: string; body: string }> = []
+    const statusUpdates: Array<{ integrationID: string; status: unknown }> = []
+    const fakeCtx = {
+      mcp: {
+        list: async () => ({
+          data: [
+            { name: "x-work", integrationID: "int-work", status: { status: "connected" as const } },
+            { name: "x-personal", integrationID: "int-personal", status: { status: "connected" as const } },
+          ],
+        }),
+      },
+      integration: {
+        connection: {
+          active: async (id: string) => ({ type: "credential" as const, id }),
+          resolve: async (conn: { id: string }) => ({
+            type: "oauth" as const,
+            access: `acc-${conn.id}`,
+            refresh: `ref-${conn.id}`,
+          }),
+          status: async (input: { integrationID: string; status: unknown }) => {
+            statusUpdates.push({ integrationID: input.integrationID, status: input.status })
+          },
+        },
+      },
+    }
+    await revokeAliasConnection(
+      fakeCtx as never,
+      { accounts: { work: { clientId: "work-client" }, personal: { clientId: "personal-client" } } },
+      "work",
+      new AbortController().signal,
+      (async (url: string, init?: RequestInit) => {
+        revokeCalls.push({ url, body: String(init?.body ?? "") })
+        return new Response("", { status: 200 })
+      }) as typeof fetch,
+    )
+    expect(revokeCalls).toHaveLength(1)
+    expect(revokeCalls[0]?.url).toBe(X_REVOKE_URL)
+    const params = new URLSearchParams(revokeCalls[0]?.body)
+    expect(params.get("token")).toBe("ref-int-work")
+    expect(params.get("client_id")).toBe("work-client")
+    expect(statusUpdates).toEqual([
+      {
+        integrationID: "int-work",
+        status: { status: "needs_auth", message: "X sign-in revoked for this alias. Sign in again." },
+      },
+    ])
   })
 })

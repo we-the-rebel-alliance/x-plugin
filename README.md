@@ -37,9 +37,11 @@ plugin-contract · MCP · OpenMono docs
 
 X for OpenCode, on [plugin-contract](https://github.com/we-the-rebel-alliance/plugin-contract). X's hosted MCP server
 holds each account's OAuth credential and owns its 101 tools, and this plugin passes those tools through per account
-alias. It adds three reads of its own: `events_list` lists mentions, bookmarks or the home timeline as contract events
-with a cursor, `probe` names the account signed in to an alias, and `status` reports the plugin and every alias. It is
-for a person who reads X through an agent, and for a team that keeps a work account and a personal one apart.
+alias. It adds six methods of its own: `events_list` lists mentions, bookmarks or the home timeline as contract events
+with a cursor, `probe` names the account signed in to an alias, `status` reports the plugin and every alias,
+`accounts_list` lists connected aliases with their user identity, and `plan_revoke` / `revoke` revoke one alias's
+sign-in state. It is for a person who reads X through an agent, and for a team that keeps a work account and a personal
+one apart.
 
 Each alias signs in to X's hosted MCP server with the person's own X developer app, so one alias's token never reads
 another alias's posts. Every X call is billed to that app's developer account, and each page says what it cost.

@@ -4,10 +4,11 @@
 // `default` alias and `x-<alias>` for any other. X has no dynamic client registration, so every server entry carries
 // the person's own X developer app as `oauth.client_id`; a native app uses PKCE and needs no secret, and a confidential
 // app names the environment variable that holds its secret, never the secret itself.
+import type { Plugin } from "@opencode/plugin"
 import { accountName, type AccountProfile, type AccountSignal } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest, Owner } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { ServerState } from "./provider/errors.js"
-import { PLUGIN, redirectUriFor, X_CALLBACK_PORT, X_ENDPOINT, X_SCOPES } from "./provider/index.js"
+import { PLUGIN, redirectUriFor, X_CALLBACK_PORT, X_ENDPOINT, X_REVOKE_URL, X_SCOPES } from "./provider/index.js"
 
 /** One X MCP server, as the host takes it. */
 interface RemoteServer {
@@ -178,4 +179,42 @@ export function serverSignal(state: ServerState | undefined): AccountSignal | un
   if (state.status === "needs_auth") return { state: "needs_sign_in", reason: state.error ?? "X refused the credential" }
   if (state.status === "disabled") return { state: "error", reason: "the X MCP server is disabled" }
   return { state: "error", reason: state.error ?? "the X MCP server failed" }
+}
+
+/**
+ * Revoke one alias's X OAuth token (when `clientId` is known) and mark only that alias's connection as needing
+ * sign-in, leaving other aliases untouched.
+ */
+export async function revokeAliasConnection(
+  ctx: Pick<Plugin.Context, "mcp" | "integration">,
+  options: Readonly<Record<string, unknown>>,
+  alias: string,
+  signal: AbortSignal,
+  send: typeof globalThis.fetch = globalThis.fetch,
+): Promise<void> {
+  const serverName = serverFor(alias)
+  const mcpListed = await ctx.mcp.list().catch(() => undefined)
+  const server = mcpListed?.data.find((entry) => entry.name === serverName)
+  const integrationID = text(server?.integrationID) ?? serverName
+  const connection = await ctx.integration.connection.active(integrationID).catch(() => undefined)
+  if (connection === undefined) return
+  const resolved = await ctx.integration.connection.resolve(connection).catch(() => undefined)
+  const accountsOpt = (options["accounts"] ?? {}) as Record<string, Record<string, unknown> | undefined>
+  const clientId = text(accountsOpt[alias]?.["clientId"]) ?? text(options["clientId"]) ?? text(process.env["X_CLIENT_ID"])
+  if (resolved?.type === "oauth" && resolved.access !== "" && clientId !== undefined) {
+    const token = resolved.refresh !== "" ? resolved.refresh : resolved.access
+    await send(X_REVOKE_URL, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token, client_id: clientId }),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+    }).catch(() => undefined)
+  }
+  await ctx.integration.connection
+    .status({
+      integrationID,
+      connection,
+      status: { status: "needs_auth", message: "X sign-in revoked for this alias. Sign in again." },
+    })
+    .catch(() => undefined)
 }

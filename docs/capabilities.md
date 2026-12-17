@@ -140,10 +140,14 @@ None.
 - **`status`** takes no account and makes no X read. It reports every alias, its sign-in state, the owner once a probe
   or a page answered, and the agents the generated access rules do not cover. A refused token refresh is `needs_sign_in`
   with a redacted reason.
+- **`accounts_list`** takes no account, reads `get_users_me` on each connected alias in options order, and returns
+  `{ account, userId, username, name?, active }`, omitting signed-out aliases.
 - **`probe`** makes one billed `get_users_me` read and answers the account alias, the feed it was asked about and the
   owner (`x:@handle`). It reads no post, message or bookmark.
 - **`events_list`** reads one feed per call: `mentions`, `bookmarks` or `timeline`. The source is fixed by the method's
   `source`; leaving it out reads mentions. The three sources are `x.mentions`, `x.bookmarks` and `x.timeline`.
+- **`plan_revoke` and `revoke`** back the `x.revoke` local action: `plan_revoke` previews clearing cached state for one
+  alias, and `revoke` clears its observations and revokes/resets only that alias's connection.
 
 ## The three sources
 
@@ -170,9 +174,9 @@ Each source declares its X tools as bare operations: `get_users_me` and its feed
 the other's tool. `events_list` declares the four reads it can make (`get_users_me` and the three feed reads) and no
 more: the vendor's per-tool rules still decide each inner call.
 
-## No actions and no bus events
+## Local revoke action and no bus events
 
-The plugin makes no write of its own: X's writes are its own MCP tools, declared `mcp:<tool>` and run by the vendor's
-server, so the plugin has no plan/commit pair to offer as an `actions` entry. For the same reason it declares no bus
-events: `changed` is emitted after a write the plugin itself makes or a webhook it receives, and the plugin does neither.
-Pull is the truth here; a person or an automation re-reads a source through `events_list` with its cursor.
+The plugin's `x.revoke` (`effect: "local"`) action pairs `plan_revoke` and `revoke` to clear cached observations and
+reset or revoke a single account alias's OAuth connection without affecting other aliases. X's own writes remain its
+`mcp:<tool>` pass-through tools, run by the vendor's server. The plugin declares no bus events: pull is the truth here,
+and a person or an automation re-reads a source through `events_list` with its cursor.

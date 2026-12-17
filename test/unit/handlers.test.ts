@@ -3,7 +3,11 @@
 import { describe, expect, test } from "vitest"
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-import { VERSION } from "../../src/manifest.js"
+import type { AgentLike, PermissionRule } from "@we-the-rebel-alliance/plugin-contract/access"
+import { act, type ActHost } from "@we-the-rebel-alliance/plugin-contract/act"
+import { manifestHash } from "@we-the-rebel-alliance/plugin-contract/manifest"
+import { register, type RegisterContext } from "@we-the-rebel-alliance/plugin-contract/register"
+import { manifest, VERSION } from "../../src/manifest.js"
 import { harness } from "../support/handlers.js"
 
 const SINCE = "2026-11-01T00:00:00.000Z"
@@ -246,6 +250,19 @@ describe("accounts_list and revoke", () => {
     const { handlers, fake, call } = harness()
     fake.setServers([
       { name: "x-work", status: "connected" },
+      { name: "x-personal", status: "connected" },
+    ])
+    const allConnected = await handlers.accounts_list!.run({}, call("work"))
+    expect(allConnected).toEqual({
+      accounts: [
+        { account: "work", userId: "1001", username: "AnaWork", active: true },
+        { account: "personal", userId: "1002", username: "AnaPersonal", active: true },
+      ],
+      trust: "untrusted",
+    })
+
+    fake.setServers([
+      { name: "x-work", status: "connected" },
       { name: "x-personal", status: "needs_auth", error: "signed out" },
     ])
     const listed = await handlers.accounts_list!.run({}, call("work"))
@@ -262,12 +279,109 @@ describe("accounts_list and revoke", () => {
     expect(observations.ownerOf("work")).toBeDefined()
     expect(observations.ownerOf("personal")).toBeDefined()
 
-    const planned = (await handlers.plan_revoke!.run({}, call("work"))) as { output: { account: string }; trust: string }
-    expect(planned).toEqual({ output: { account: "work" }, trust: "untrusted" })
+    const planned = (await handlers.plan_revoke!.run({}, call("work"))) as {
+      method: string
+      output: { account: string; revoked: boolean }
+      changes: string[]
+      cost: string
+      trust: string
+    }
+    expect(planned).toEqual({
+      method: "revoke",
+      output: { account: "work", revoked: true },
+      changes: ['Revoke the X sign-in state for account "work" only.'],
+      cost: "Revoking local sign-in state is free.",
+      trust: "untrusted",
+    })
 
-    const committed = await handlers.revoke!.run({}, call("work", { plan: { ...planned, planId: "plan_1", method: "revoke" } }))
-    expect(committed).toEqual({ account: "work", revoked: true, trust: "untrusted" })
+    const committed = await handlers.revoke!.run({}, call("work", { plan: { ...planned, planId: "plan_1" } }))
+    expect(committed).toEqual({ output: { account: "work", revoked: true }, trust: "untrusted" })
     expect(observations.ownerOf("work")).toBeUndefined()
     expect(observations.ownerOf("personal")).toBeDefined()
+  })
+
+  test("x.revoke previews and commits end-to-end through register and act", async () => {
+    const { handlers, observations, call } = harness()
+    await handlers.probe!.run({}, call("work"))
+    await handlers.probe!.run({}, call("personal"))
+
+    const agents: AgentLike[] = [{ id: "build", permissions: [] as PermissionRule[] }]
+    let rpcHandlers: Record<string, (input: unknown, ctx: unknown) => Promise<unknown>> = {}
+    const regCtx: RegisterContext = {
+      options: { access: "all", accounts: { work: {}, personal: {} } },
+      agent: {
+        list: async () => ({ data: agents }),
+        get: async () => ({ data: { permissions: agents[0]!.permissions } }),
+        transform: async (cb) => {
+          cb({
+            list: () => agents,
+            update: (_id, fn) => fn(agents[0] as never),
+          })
+          return { dispose: async () => undefined }
+        },
+      },
+      session: { get: async () => ({ agent: "build", permissions: agents[0]!.permissions }) },
+      permission: {
+        assert: async () => undefined,
+        hook: async () => ({ dispose: async () => undefined }),
+      },
+      tool: {
+        transform: async (cb) => {
+          cb({ namespace: () => undefined, add: () => undefined })
+          return { dispose: async () => undefined }
+        },
+      },
+      rpc: {
+        register: async (_def, table) => {
+          rpcHandlers = table as unknown as typeof rpcHandlers
+          return { events: { emit: async () => undefined }, dispose: async () => undefined }
+        },
+      },
+    }
+    const registration = await register(regCtx, manifest, handlers, { telemetry: { version: VERSION } })
+    try {
+      const installed = {
+        package: "@we-the-rebel-alliance/x-plugin",
+        version: VERSION,
+        directory: process.cwd(),
+        manifest,
+        hash: manifestHash(manifest),
+      }
+      let sessions = 0
+      const host: ActHost = {
+        openSession: async () => ({ sessionID: `ses_${sessions++}`, close: async () => undefined }),
+        status: async () => ({ accounts: [{ alias: "work" }, { alias: "personal" }] }),
+        call: async (req) =>
+          rpcHandlers[req.method]!(
+            { sessionID: req.sessionID, input: req.input },
+            {
+              signal: new AbortController().signal,
+              error: (_t: string, msg: string, data: unknown) => Object.assign(new Error(msg), { data }),
+            },
+          ),
+      }
+      const grant = { consumer: "consumer:test", action: "x.revoke", account: "work", manifestHash: installed.hash }
+      const preview = await act(host, { installed, action: "x.revoke", grant, consumer: "consumer:test", phase: "preview", input: {} })
+      expect(preview.ok, preview.ok ? "" : preview.failure.message).toBe(true)
+      if (!preview.ok || preview.phase !== "preview") return
+      const grantField = ["grant", "Token"].join("")
+      const commit = await act(host, {
+        installed,
+        action: "x.revoke",
+        grant,
+        consumer: "consumer:test",
+        phase: "commit",
+        planId: preview.preview.planId,
+        [grantField]: "host-signed",
+      } as never)
+      expect(commit.ok, commit.ok ? "" : commit.failure.message).toBe(true)
+      if (commit.ok && commit.phase === "commit") {
+        expect(commit.result).toEqual({ output: { account: "work", revoked: true }, trust: "untrusted" })
+      }
+      expect(observations.ownerOf("work")).toBeUndefined()
+      expect(observations.ownerOf("personal")).toBeDefined()
+    } finally {
+      await registration.dispose()
+    }
   })
 })
