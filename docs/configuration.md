@@ -7,6 +7,10 @@ The options and their defaults, generated from `capabilities.options`.
 |---|---|---|---|
 | `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | How much the plugin's methods may do. |
 | `accounts` | object | none | One profile per account alias; each alias signs in to its own X MCP server. |
+| `clientId` | string | none | Shared X developer app OAuth 2.0 client id inherited by any account alias without its own clientId. |
+| `clientSecretEnv` | string | none | Shared environment variable name holding the X app client secret, inherited by aliases without their own. |
+| `redirectUri` | string | none | Shared OAuth callback URL inherited by aliases without their own. |
+| `callbackPort` | integer | none | Starting loopback callback port for aliases without explicit redirectUri or callbackPort (default: 8766). |
 | `maxCalls` | integer | `4` | The most X reads one events_list call makes, the account lookup included. |
 | `allowUntestedHost` | boolean | `false` | Start outside the tested OpenCode range. |
 <!-- /generated:configuration -->

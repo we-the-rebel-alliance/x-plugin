@@ -31,7 +31,7 @@ A GitHub Release on tag `v0.0.5`, with three files:
 
 - `we-the-rebel-alliance-x-plugin-0.0.5.tgz`, the packed plugin. It installs through the `./server` entry for OpenCode's
   plugin API and carries the contract's manifest at wire version 1.
-- `conformance.json`, the `plugin-kit` conformance report for `@we-the-rebel-alliance/plugin-contract` `v0.6.0`.
+- `conformance.json`, the `plugin-kit` conformance report for `@we-the-rebel-alliance/plugin-contract` `v0.8.0`.
 - `SHA256SUMS`, the SHA-256 digest of the tarball and the conformance report.
 
 A host installs the release tag, `github:we-the-rebel-alliance/x-plugin#v0.0.5`, and `dist/` is committed, so the
@@ -39,8 +39,8 @@ install runs no build. Nothing is published to npm.
 
 ## Consumes
 
-- `@we-the-rebel-alliance/plugin-contract` `v0.6.0`, pinned by tag in `package.json` and by commit
-  `b3af392c48abf670a85706b13230af0db119d63e` in `package-lock.json`. Its modules are bundled into `dist/index.js`.
+- `@we-the-rebel-alliance/plugin-contract` `v0.8.0`, pinned by tag in `package.json` and by commit
+  `97fdf34a7deb0aebacf364b94174312a9ed41eff` in `package-lock.json`. Its modules are bundled into `dist/index.js`.
 - OpenCode's plugin API `@opencode/plugin` 2.5.1, which the host provides at run time.
 - X's hosted MCP server at `https://api.x.com/mcp`, whose 101 tools the plugin passes through per account alias.
 

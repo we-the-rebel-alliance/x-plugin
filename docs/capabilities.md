@@ -9,8 +9,11 @@ this page adds the notes a person needs to read it.
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
 | `status` | read | none | none |
+| `accounts_list` | read | none | `get_users_me` |
 | `probe` | read | optional | `get_users_me` |
 | `events_list` | read | optional | `get_users_me`, `get_users_mentions`, `get_users_timeline`, `get_users_bookmarks` |
+| `plan_revoke` | read | optional | none |
+| `revoke` | write | optional | none |
 | `mcp:get_broadcast` | read | optional | `get_broadcast` |
 | `mcp:get_broadcast_chat` | read | optional | `get_broadcast_chat` |
 | `mcp:get_chat_conversation` | read | optional | `get_chat_conversation` |
@@ -123,7 +126,9 @@ this page adds the notes a person needs to read it.
 
 ### Actions
 
-None.
+| Action | Effect | Preview | Commit |
+|---|---|---|---|
+| `x.revoke` | local | `plan_revoke` | `revoke` |
 
 ### Bus events
 

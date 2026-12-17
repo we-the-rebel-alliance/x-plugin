@@ -7,7 +7,7 @@
 import { accountName, type AccountProfile, type AccountSignal } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest, Owner } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { ServerState } from "./provider/errors.js"
-import { PLUGIN, X_ENDPOINT, X_REDIRECT_URI, X_SCOPES } from "./provider/index.js"
+import { PLUGIN, redirectUriFor, X_CALLBACK_PORT, X_ENDPOINT, X_SCOPES } from "./provider/index.js"
 
 /** One X MCP server, as the host takes it. */
 interface RemoteServer {
@@ -15,7 +15,7 @@ interface RemoteServer {
   readonly type: "remote"
   readonly url: string
   readonly oauth: {
-    readonly client_id: string
+    readonly client_id?: string
     readonly redirect_uri: string
     readonly scope: string
     readonly client_secret?: string
@@ -23,21 +23,56 @@ interface RemoteServer {
 }
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value.trim() : undefined)
+const portOf = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 65535 ? value : undefined
+
+function aliasRedirectUri(
+  alias: string,
+  profile: Readonly<Record<string, unknown>>,
+  options: Readonly<Record<string, unknown>>,
+  aliases: readonly string[],
+): string {
+  const perAliasUri = text(profile["redirectUri"])
+  if (perAliasUri !== undefined) return perAliasUri
+  const perAliasPort = portOf(profile["callbackPort"])
+  if (perAliasPort !== undefined) return `http://127.0.0.1:${perAliasPort}/callback`
+  const index = Math.max(0, aliases.indexOf(alias))
+  const sharedUri = text(options["redirectUri"])
+  if (sharedUri !== undefined) {
+    if (index === 0 || aliases.length <= 1) return sharedUri
+    try {
+      const parsed = new URL(sharedUri)
+      if ((parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost") && parsed.port !== "") {
+        const port = Number(parsed.port)
+        if (Number.isInteger(port) && port >= 1 && port + index <= 65535) {
+          parsed.port = String(port + index)
+          return parsed.toString()
+        }
+      }
+    } catch {
+      // Fall through to shared URI if non-loopback or unparseable.
+    }
+    return sharedUri
+  }
+  const sharedPort = portOf(options["callbackPort"]) ?? X_CALLBACK_PORT
+  return redirectUriFor(alias, aliases, sharedPort)
+}
 
 /**
- * The MCP server config for one alias. The profile may be empty (all its fields are optional), and then registration
- * reports the missing client id instead of registering a server that can never sign in. A refused credential is never
- * echoed: only the variable's name appears.
+ * The MCP server config for one alias. An empty profile inherits top-level client config or `X_CLIENT_ID`, or leaves
+ * `client_id` unset so host/dynamic OAuth configuration applies cleanly without breaking multi-alias registration. A
+ * refused credential is never echoed: only the variable's name appears.
  */
-export function serverConfig(account: AccountProfile): RemoteServer {
+export function serverConfig(
+  account: AccountProfile,
+  options: Readonly<Record<string, unknown>> = {},
+  aliases: readonly string[] = [account.alias],
+): RemoteServer {
   const profile = account.profile ?? {}
   const alias = account.alias
-  const clientId = text(profile["clientId"])
-  if (clientId === undefined) {
-    throw new Error(`options.accounts.${alias}.clientId is missing: set the OAuth 2.0 client id of the X developer app this alias signs in with`)
-  }
-  const redirect = text(profile["redirectUri"]) ?? X_REDIRECT_URI
-  const secretEnv = text(profile["clientSecretEnv"])
+  const clientId = text(profile["clientId"]) ?? text(options["clientId"]) ?? text(process.env["X_CLIENT_ID"])
+  const redirect = aliasRedirectUri(alias, profile, options, aliases)
+  const secretEnv = text(profile["clientSecretEnv"]) ?? text(options["clientSecretEnv"])
   let secret: string | undefined
   if (secretEnv !== undefined) {
     secret = text(process.env[secretEnv])
@@ -47,7 +82,7 @@ export function serverConfig(account: AccountProfile): RemoteServer {
     type: "remote",
     url: X_ENDPOINT,
     oauth: {
-      client_id: clientId,
+      ...(clientId === undefined ? {} : { client_id: clientId }),
       redirect_uri: redirect,
       scope: X_SCOPES.join(" "),
       ...(secret === undefined ? {} : { client_secret: secret }),
@@ -93,6 +128,7 @@ export interface Observations {
   setOwner(alias: string, owner: Owner): void
   setReady(alias: string): void
   setFailure(alias: string, state: "needs_sign_in" | "error", reason: string): void
+  clear(alias: string): void
   ownerOf(alias: string): Owner | undefined
   failureOf(alias: string): ObservedFailure | undefined
 }
@@ -110,6 +146,10 @@ export function createObservations(): Observations {
     },
     setFailure(alias, state, reason) {
       failures.set(alias, { state, reason })
+    },
+    clear(alias) {
+      owners.delete(alias)
+      failures.delete(alias)
     },
     ownerOf(alias) {
       return owners.get(alias)

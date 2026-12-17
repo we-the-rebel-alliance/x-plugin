@@ -36,7 +36,7 @@ describe("the package", () => {
     expect(pkg.dependencies).toBeUndefined()
     expect(pkg.peerDependencies).toBeUndefined()
     expect(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"]).toBe(
-      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.6.0",
+      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.0",
     )
     expect(pkg.devDependencies["@opencode/plugin"]).toBe("2.5.1")
     expect(pkg.devDependencies["@opencode/sdk"]).toBe("2.5.1")
@@ -108,15 +108,18 @@ describe("the manifest", () => {
     expect(accounts["allowUntestedHost"]).toMatchObject({ default: false })
   })
 
-  test("every callable is classified: 3 own methods and 101 pass-through tools", () => {
+  test("every callable is classified: 6 own methods and 101 pass-through tools", () => {
     const counts: Record<string, number> = {}
     for (const item of Object.values(manifest.methods)) counts[item.class] = (counts[item.class] ?? 0) + 1
-    expect(Object.keys(manifest.methods)).toHaveLength(104)
-    expect(counts).toEqual({ read: 60, write: 20, send: 11, delete: 5, export: 1, admin: 7 })
-    for (const own of ["status", "probe", "events_list"]) expect(manifest.methods[own]?.class).toBe("read")
+    expect(Object.keys(manifest.methods)).toHaveLength(107)
+    expect(counts).toEqual({ read: 62, write: 21, send: 11, delete: 5, export: 1, admin: 7 })
+    for (const own of ["status", "accounts_list", "probe", "events_list", "plan_revoke"]) expect(manifest.methods[own]?.class).toBe("read")
+    expect(manifest.methods["revoke"]).toMatchObject({ class: "write", accounts: "optional", commits: "plan_revoke", effect: "ask" })
     expect(manifest.methods["status"]?.accounts).toBe("none")
+    expect(manifest.methods["accounts_list"]?.accounts).toBe("none")
     expect(manifest.methods["probe"]?.accounts).toBe("optional")
     expect(manifest.methods["events_list"]?.accounts).toBe("optional")
+    expect(manifest.methods["plan_revoke"]?.accounts).toBe("optional")
     for (const [name, item] of Object.entries(manifest.methods)) {
       if (!name.startsWith("mcp:")) continue
       expect(item.accounts).toBe("optional")
@@ -161,7 +164,7 @@ describe("the manifest", () => {
       "get_users_timeline",
       "get_users_bookmarks",
     ])
-    expect(manifest.actions).toEqual([])
+    expect(manifest.actions.map((action) => action.id)).toEqual(["x.revoke"])
     expect(manifest.events).toEqual({})
   })
 })

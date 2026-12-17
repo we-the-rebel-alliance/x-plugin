@@ -13,8 +13,18 @@ import { postsPage, record, text, userOf, type PostsPage, type XResult, type XUs
 export const PLUGIN = "x"
 /** X's hosted MCP server. Named once, here. */
 export const X_ENDPOINT = "https://api.x.com/mcp"
-/** The callback X matches exactly. OpenCode listens on this URL's own port. */
-export const X_REDIRECT_URI = "http://127.0.0.1:8766/callback"
+/** Default starting port for loopback OAuth callbacks; distinct aliases offset from this port to avoid collisions. */
+export const X_CALLBACK_PORT = 8766
+/** X's OAuth 2.0 token revocation endpoint. */
+export const X_REVOKE_URL = "https://api.x.com/2/oauth2/revoke"
+/** The default callback for a single/first alias. */
+export const X_REDIRECT_URI = `http://127.0.0.1:${X_CALLBACK_PORT}/callback`
+/** Derive a distinct loopback callback URI per alias index so multiple aliases do not collide on one port. */
+export function redirectUriFor(alias: string, aliases: readonly string[] = [alias], basePort = X_CALLBACK_PORT): string {
+  const index = aliases.indexOf(alias)
+  const port = basePort + (index >= 0 ? index : 0)
+  return `http://127.0.0.1:${port}/callback`
+}
 /**
  * The scopes the plugin asks for. X's 401 names none, so they are pinned; `offline.access` is what makes X issue a
  * refresh token, and the write scopes are what the bookmark, post, Article, media and chat tools need.

@@ -240,3 +240,34 @@ describe("status", () => {
     expect(written.every((event) => event.source === `plugin://x/${VERSION}`)).toBe(true)
   })
 })
+
+describe("accounts_list and revoke", () => {
+  test("accounts_list returns connected aliases in options order with identity and active state, omitting signed-out aliases", async () => {
+    const { handlers, fake, call } = harness()
+    fake.setServers([
+      { name: "x-work", status: "connected" },
+      { name: "x-personal", status: "needs_auth", error: "signed out" },
+    ])
+    const listed = await handlers.accounts_list!.run({}, call("work"))
+    expect(listed).toEqual({
+      accounts: [{ account: "work", userId: "1001", username: "AnaWork", active: true }],
+      trust: "untrusted",
+    })
+  })
+
+  test("plan_revoke and revoke clear per-alias observations without affecting other aliases", async () => {
+    const { handlers, observations, call } = harness()
+    await handlers.probe!.run({}, call("work"))
+    await handlers.probe!.run({}, call("personal"))
+    expect(observations.ownerOf("work")).toBeDefined()
+    expect(observations.ownerOf("personal")).toBeDefined()
+
+    const planned = (await handlers.plan_revoke!.run({}, call("work"))) as { output: { account: string }; trust: string }
+    expect(planned).toEqual({ output: { account: "work" }, trust: "untrusted" })
+
+    const committed = await handlers.revoke!.run({}, call("work", { plan: { ...planned, planId: "plan_1", method: "revoke" } }))
+    expect(committed).toEqual({ account: "work", revoked: true, trust: "untrusted" })
+    expect(observations.ownerOf("work")).toBeUndefined()
+    expect(observations.ownerOf("personal")).toBeDefined()
+  })
+})

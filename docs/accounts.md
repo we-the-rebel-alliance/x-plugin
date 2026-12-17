@@ -11,6 +11,7 @@ Accounts are held by the **mcp** mechanism: the vendor's MCP server holds them.
 | `clientId` | string | no |
 | `clientSecretEnv` | string | no |
 | `redirectUri` | string | no |
+| `callbackPort` | integer | no |
 <!-- /generated:accounts -->
 
 ## Servers and sign-in

@@ -28,8 +28,22 @@ describe("serverConfig", () => {
     })
   })
 
-  test("an empty profile is a problem that names the alias and the field, not a server that cannot sign in", () => {
-    expect(() => serverConfig({ alias: "personal" })).toThrow(/options\.accounts\.personal\.clientId is missing/)
+  test("an empty profile inherits top-level clientId or registers cleanly without throwing, and assigns distinct loopback ports per alias", () => {
+    expect(serverConfig({ alias: "personal" })).toEqual({
+      type: "remote",
+      url: X_ENDPOINT,
+      oauth: { redirect_uri: X_REDIRECT_URI, scope: X_SCOPES.join(" ") },
+    })
+    expect(serverConfig({ alias: "work" }, { clientId: "shared-client" }, ["work", "personal"])).toEqual({
+      type: "remote",
+      url: X_ENDPOINT,
+      oauth: { client_id: "shared-client", redirect_uri: "http://127.0.0.1:8766/callback", scope: X_SCOPES.join(" ") },
+    })
+    expect(serverConfig({ alias: "personal" }, { clientId: "shared-client" }, ["work", "personal"])).toEqual({
+      type: "remote",
+      url: X_ENDPOINT,
+      oauth: { client_id: "shared-client", redirect_uri: "http://127.0.0.1:8767/callback", scope: X_SCOPES.join(" ") },
+    })
     expect(() => serverConfig({ alias: "work", profile: { clientId: "client-1", clientSecretEnv: ENV } })).toThrow(new RegExp(`${ENV}, and that environment variable is not set`))
   })
 })
