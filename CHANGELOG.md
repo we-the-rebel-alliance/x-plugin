@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.0.6 (2026-12-18)
+
+Sign-in behind an HTTPS reverse proxy that forwards to the local listener, with the redirect left out when nobody sets
+one so X's own discovery still applies:
+
+- **OAuth redirect and client options:** new nested `oauth: { redirectUri, callbackPort }` at top level and under
+  `accounts.<alias>.oauth`, new top-level `redirectUri`, `callbackPort`, `clientId` and `clientSecretEnv` options, new
+  per-alias `callbackPort` beside the existing per-alias `redirectUri`, and `X_OAUTH_REDIRECT_URI` with
+  `X_OAUTH_CALLBACK_PORT` for a managed deployment. Both environment variables must be set together, and configured
+  redirects forward both `redirect_uri` and `callback_port` to `Mcp.RemoteConfig.oauth`.
+- **Precedence:** the alias's nested `oauth`, the alias's flat pair, the top-level nested `oauth`, the top-level flat
+  pair, the environment pair, then the per-alias loopback default, so two aliases never share one port unless the
+  person asked for it. A loopback redirect offsets its port per alias index, and a hosted one is forwarded unchanged.
+- **Atomic pre-validation:** `planRedirects` in `src/accounts.ts` reads every alias's redirect before registering, so
+  one unusable value fails setup with `OPTIONS_INVALID` and registers zero servers instead of leaving earlier aliases
+  behind. A redirect must be an `https:` URL or an `http:` loopback one, with no user name, password, query or
+  fragment, and a half nested pair, a non-integer port or a port outside 1 to 65535 is refused.
+- **Refusals name the alias:** a refusal names `accounts.work.oauth.redirectUri` rather than a placeholder.
+- **Contract pin and account tools:** `@we-the-rebel-alliance/plugin-contract` moves from `v0.6.0` to the released
+  `v0.8.0` tag (#65), adding the new `x.revoke` action and the `accounts_list`, `plan_revoke` and `revoke` tools
+  alongside multi-account reconciliation; `src/accounts.ts` applies the same OAuth redirect resolution to every alias.
+- `test/unit/oauth-redirect.test.ts` proves the precedence, the refusals, the `callback_port` forwarding and the
+  per-alias loopback default.
+- `package.json`, `package-lock.json`, the built `dist/index.js`, `fixtures/conformance.json`, the install pins and this
+  changelog name version `0.0.6`.
+
 ## 0.0.5 (2026-12-14)
 
 The OpenCode 2.5.1 and plugin-contract v0.6.0 baseline, with the organisation's repository standard (decision 0058)

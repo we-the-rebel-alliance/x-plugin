@@ -158,7 +158,7 @@ describe("status", () => {
     }
     expect(fake.calls.length).toBe(before)
     expect(answer.name).toBe("x")
-    expect(answer.version).toBe("0.0.5")
+    expect(answer.version).toBe("0.0.6")
     expect(answer.host).toEqual({ version: "2.5.1", range: ">=2.4.5 <2.6.0", tested: ["2.5.1"] })
     expect(answer.state).toBe("ready")
     expect(answer.accounts.map((account) => [account.alias, account.state, account.owner?.id])).toEqual([
