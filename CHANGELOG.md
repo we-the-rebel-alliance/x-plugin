@@ -5,11 +5,11 @@
 Sign-in behind an HTTPS reverse proxy that forwards to the local listener, with the redirect left out when nobody sets
 one so X's own discovery still applies:
 
-- **Callback port fix:** a configured redirect now reaches `Mcp.RemoteConfig.oauth` with its `callback_port`. The earlier
-  wiring computed the port and dropped it, so a forwarded callback had no listener port.
-- **OAuth redirect options:** a nested `oauth: { redirectUri, callbackPort }` at the top level and under
-  `accounts.<alias>.oauth`, and `X_OAUTH_REDIRECT_URI` and `X_OAUTH_CALLBACK_PORT` for a managed deployment. Both
-  variables must be set together. The flat `redirectUri` and `callbackPort` still work and now forward their port too.
+- **OAuth redirect and client options:** new nested `oauth: { redirectUri, callbackPort }` at top level and under
+  `accounts.<alias>.oauth`, new top-level `redirectUri`, `callbackPort`, `clientId` and `clientSecretEnv` options, new
+  per-alias `callbackPort` beside the existing per-alias `redirectUri`, and `X_OAUTH_REDIRECT_URI` with
+  `X_OAUTH_CALLBACK_PORT` for a managed deployment. Both environment variables must be set together, and configured
+  redirects forward both `redirect_uri` and `callback_port` to `Mcp.RemoteConfig.oauth`.
 - **Precedence:** the alias's nested `oauth`, the alias's flat pair, the top-level nested `oauth`, the top-level flat
   pair, the environment pair, then the per-alias loopback default, so two aliases never share one port unless the
   person asked for it. A loopback redirect offsets its port per alias index, and a hosted one is forwarded unchanged.
