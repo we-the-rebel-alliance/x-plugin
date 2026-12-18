@@ -7,6 +7,7 @@
 import type { Plugin } from "@opencode/plugin"
 import { accountName, type AccountProfile, type AccountSignal } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest, Owner } from "@we-the-rebel-alliance/plugin-contract/manifest"
+import { forwardsCallbackPort, oauthRedirectFrom, type OAuthRedirect } from "./oauth.js"
 import type { ServerState } from "./provider/errors.js"
 import { PLUGIN, redirectUriFor, X_CALLBACK_PORT, X_ENDPOINT, X_REVOKE_URL, X_SCOPES } from "./provider/index.js"
 
@@ -18,6 +19,7 @@ interface RemoteServer {
   readonly oauth: {
     readonly client_id?: string
     readonly redirect_uri: string
+    readonly callback_port?: number
     readonly scope: string
     readonly client_secret?: string
   }
@@ -63,6 +65,10 @@ function aliasRedirectUri(
  * The MCP server config for one alias. An empty profile inherits top-level client config or `X_CLIENT_ID`, or leaves
  * `client_id` unset so host/dynamic OAuth configuration applies cleanly without breaking multi-alias registration. A
  * refused credential is never echoed: only the variable's name appears.
+ *
+ * A configured redirect travels with its `callback_port`, so a browser redirected to a hosted address reaches the local
+ * listener. The earlier wiring computed a port and then dropped it; `callback_port` now reaches the host whenever the
+ * person set the pair, and never for the plugin's own loopback default, whose port is already in the redirect.
  */
 export function serverConfig(
   account: AccountProfile,
@@ -72,7 +78,8 @@ export function serverConfig(
   const profile = account.profile ?? {}
   const alias = account.alias
   const clientId = text(profile["clientId"]) ?? text(options["clientId"]) ?? text(process.env["X_CLIENT_ID"])
-  const redirect = aliasRedirectUri(alias, profile, options, aliases)
+  const configured: OAuthRedirect | undefined = oauthRedirectFrom(profile as Readonly<Record<string, unknown>>, options)
+  const redirect = configured === undefined ? aliasRedirectUri(alias, profile, options, aliases) : configured.redirectUri
   const secretEnv = text(profile["clientSecretEnv"]) ?? text(options["clientSecretEnv"])
   let secret: string | undefined
   if (secretEnv !== undefined) {
@@ -85,6 +92,7 @@ export function serverConfig(
     oauth: {
       ...(clientId === undefined ? {} : { client_id: clientId }),
       redirect_uri: redirect,
+      ...(configured !== undefined && forwardsCallbackPort(configured) ? { callback_port: configured.callbackPort } : {}),
       scope: X_SCOPES.join(" "),
       ...(secret === undefined ? {} : { client_secret: secret }),
     },

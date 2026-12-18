@@ -7,6 +7,7 @@ The options and their defaults, generated from `capabilities.options`.
 |---|---|---|---|
 | `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | How much the plugin's methods may do. |
 | `accounts` | object | none | One profile per account alias; each alias signs in to its own X MCP server. |
+| `oauth` | object | none | The OAuth redirect a sign-in uses when a proxy forwards the callback to this machine; it replaces the flat redirectUri and callbackPort. X_OAUTH_REDIRECT_URI and X_OAUTH_CALLBACK_PORT fill both when it is absent. The pair must be set together. |
 | `clientId` | string | none | Shared X developer app OAuth 2.0 client id inherited by any account alias without its own clientId. |
 | `clientSecretEnv` | string | none | Shared environment variable name holding the X app client secret, inherited by aliases without their own. |
 | `redirectUri` | string | none | Shared OAuth callback URL inherited by aliases without their own. |

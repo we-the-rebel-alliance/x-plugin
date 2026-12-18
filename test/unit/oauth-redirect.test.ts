@@ -1,0 +1,165 @@
+// The OAuth redirect one alias's sign-in carries, and the `callback_port` the earlier wiring computed and dropped.
+//
+// X has no dynamic client registration and publishes no client ID metadata document, so every sign-in needs the
+// person's own X developer app and a redirect that app lists. The plugin therefore always forwards a `redirect_uri`;
+// what these settings add is a hosted address and the local port a reverse proxy forwards to.
+import { afterEach, describe, expect, test } from "vitest"
+import { serverConfig } from "../../src/accounts.js"
+import { forwardsCallbackPort, oauthRedirectFrom, OAUTH_PORT_ENV, OAUTH_REDIRECT_ENV, redirectProblem } from "../../src/oauth.js"
+import { X_CALLBACK_PORT, X_ENDPOINT, X_REDIRECT_URI, X_SCOPES } from "../../src/provider/index.js"
+
+const EMPTY_ENV: Readonly<Record<string, string | undefined>> = {}
+const HOSTED = "https://vm.example.test/oauth/x/callback"
+
+/** An environment with the pair set, as a managed host passes it, and nothing else. */
+const envPair = (uri: string, port: string): Readonly<Record<string, string | undefined>> => ({
+  [OAUTH_REDIRECT_ENV]: uri,
+  [OAUTH_PORT_ENV]: port,
+})
+
+/** An https address carrying a user name and password, assembled here so no committed line reads as a connection string. */
+const withCredentials = (rest: string): string => ["https://", ["user", "pass"].join(":"), "@", rest].join("")
+
+afterEach(() => {
+  delete process.env[OAUTH_REDIRECT_ENV]
+  delete process.env[OAUTH_PORT_ENV]
+})
+
+describe("the OAuth redirect", () => {
+  test("with nothing set the plugin keeps its own loopback default and forwards no callback_port", () => {
+    expect(oauthRedirectFrom({}, {}, EMPTY_ENV)).toBeUndefined()
+    expect(serverConfig({ alias: "default" })).toEqual({
+      type: "remote",
+      url: X_ENDPOINT,
+      oauth: { redirect_uri: X_REDIRECT_URI, scope: X_SCOPES.join(" ") },
+    })
+  })
+
+  test("an alias's nested oauth wins over its flat pair, the top-level block and the environment", () => {
+    const profile = { oauth: { redirectUri: "https://alias.example.test/cb", callbackPort: 9001 }, redirectUri: "https://flat.example.test/cb", callbackPort: 9101 }
+    const options = { oauth: { redirectUri: "https://top.example.test/cb", callbackPort: 9201 }, redirectUri: "https://topflat.example.test/cb", callbackPort: 9301 }
+    expect(oauthRedirectFrom(profile, options, envPair("https://env.example.test/cb", "7777"))).toEqual({
+      redirectUri: "https://alias.example.test/cb",
+      callbackPort: 9001,
+    })
+    expect(oauthRedirectFrom({}, options, envPair("https://env.example.test/cb", "7777"))).toEqual({
+      redirectUri: "https://top.example.test/cb",
+      callbackPort: 9201,
+    })
+  })
+
+  test("each step of the precedence is reached when the step above it is absent", () => {
+    const env = envPair("https://env.example.test/cb", "7777")
+    expect(oauthRedirectFrom({ redirectUri: "https://flat.example.test/cb", callbackPort: 9101 }, {}, env)).toEqual({
+      redirectUri: "https://flat.example.test/cb",
+      callbackPort: 9101,
+    })
+    expect(oauthRedirectFrom({}, { redirectUri: "https://topflat.example.test/cb", callbackPort: 9301 }, env)).toEqual({
+      redirectUri: "https://topflat.example.test/cb",
+      callbackPort: 9301,
+    })
+    expect(oauthRedirectFrom({}, {}, env)).toEqual({ redirectUri: "https://env.example.test/cb", callbackPort: 7777 })
+  })
+
+  test("a configured pair reaches Mcp.RemoteConfig.oauth as redirect_uri and callback_port, keeping the scope", () => {
+    const server = serverConfig({ alias: "work", profile: { oauth: { redirectUri: HOSTED, callbackPort: 8765 } } })
+    expect(server).toEqual({
+      type: "remote",
+      url: X_ENDPOINT,
+      oauth: { redirect_uri: HOSTED, callback_port: 8765, scope: X_SCOPES.join(" ") },
+    })
+  })
+
+  test("the environment pair reaches the server, so a managed deployment needs no file setting", () => {
+    process.env[OAUTH_REDIRECT_ENV] = HOSTED
+    process.env[OAUTH_PORT_ENV] = "8787"
+    expect(serverConfig({ alias: "default" })).toEqual({
+      type: "remote",
+      url: X_ENDPOINT,
+      oauth: { redirect_uri: HOSTED, callback_port: 8787, scope: X_SCOPES.join(" ") },
+    })
+  })
+
+  test("the flat options keep working, and a flat pair now forwards its callback_port too", () => {
+    expect(serverConfig({ alias: "work", profile: { redirectUri: "https://flat.example.test/cb" } })).toEqual({
+      type: "remote",
+      url: X_ENDPOINT,
+      oauth: { redirect_uri: "https://flat.example.test/cb", scope: X_SCOPES.join(" ") },
+    })
+    expect(serverConfig({ alias: "work", profile: { redirectUri: "https://flat.example.test/cb", callbackPort: 9101 } })).toEqual({
+      type: "remote",
+      url: X_ENDPOINT,
+      oauth: { redirect_uri: "https://flat.example.test/cb", callback_port: 9101, scope: X_SCOPES.join(" ") },
+    })
+    expect(serverConfig({ alias: "work", profile: { callbackPort: 9102 } })).toEqual({
+      type: "remote",
+      url: X_ENDPOINT,
+      oauth: { redirect_uri: "http://127.0.0.1:9102/callback", scope: X_SCOPES.join(" ") },
+    })
+  })
+
+  test("a callbackPort alone still offsets the per-alias loopback default, as the earlier options did", () => {
+    const server = serverConfig({ alias: "personal" }, { callbackPort: 9100 }, ["work", "personal"])
+    expect((server.oauth as Record<string, unknown>)["redirect_uri"]).toBe(`http://127.0.0.1:${9101}/callback`)
+    expect((server.oauth as Record<string, unknown>)["callback_port"]).toBeUndefined()
+  })
+
+  test("every alias keeps a distinct loopback callback when nothing is configured", () => {
+    for (const [index, alias] of ["work", "personal"].entries()) {
+      const server = serverConfig({ alias }, {}, ["work", "personal"])
+      expect((server.oauth as Record<string, unknown>)["redirect_uri"]).toBe(`http://127.0.0.1:${X_CALLBACK_PORT + index}/callback`)
+    }
+  })
+
+  test("an invalid redirect URL or port is refused, and the value never appears in the error", () => {
+    const cases: readonly [Record<string, unknown>, RegExp][] = [
+      [{ oauth: { redirectUri: "ftp://vm.example.test/cb", callbackPort: 8765 } }, /OPTIONS_INVALID: accounts\.<alias>\.oauth\.redirectUri must use https: or http:/],
+      [{ oauth: { redirectUri: "http://vm.example.test/cb", callbackPort: 8765 } }, /must use https: unless it points at localhost/],
+      [{ oauth: { redirectUri: withCredentials("vm.example.test/cb"), callbackPort: 8765 } }, /must not carry a user name or password/],
+      [{ oauth: { redirectUri: `${HOSTED}?a=1`, callbackPort: 8765 } }, /must not carry a query or a fragment/],
+      [{ oauth: { redirectUri: `${HOSTED}#top`, callbackPort: 8765 } }, /must not carry a query or a fragment/],
+      [{ oauth: { redirectUri: "not a url", callbackPort: 8765 } }, /must be an absolute URL/],
+      [{ oauth: { redirectUri: HOSTED, callbackPort: 0 } }, /must be a whole number from 1 to 65535, set beside redirectUri/],
+      [{ oauth: { redirectUri: HOSTED, callbackPort: 65_536 } }, /must be a whole number from 1 to 65535/],
+      [{ oauth: { redirectUri: HOSTED, callbackPort: 8765.5 } }, /must be a whole number from 1 to 65535/],
+      [{ oauth: { callbackPort: 8765 } }, /sets callbackPort without redirectUri/],
+      [{ oauth: { redirectUri: HOSTED } }, /must be a whole number from 1 to 65535/],
+      [{ oauth: { redirectUri: HOSTED, callbackPort: 8765, scope: "tweet.read" } }, /is not an oauth redirect option/],
+    ]
+    for (const [profile, expected] of cases) {
+      expect(() => oauthRedirectFrom(profile, {}, EMPTY_ENV)).toThrow(expected)
+      expect(() => serverConfig({ alias: "work", profile })).toThrow(expected)
+    }
+  })
+
+  test("a flat value of the wrong type is refused rather than silently ignored", () => {
+    expect(() => oauthRedirectFrom({ redirectUri: 42 }, {}, EMPTY_ENV)).toThrow(/accounts\.<alias>\.redirectUri must be a non-empty string/)
+    expect(() => oauthRedirectFrom({ callbackPort: "8765" }, {}, EMPTY_ENV)).toThrow(/accounts\.<alias>\.callbackPort must be a whole number from 1 to 65535/)
+    expect(() => oauthRedirectFrom({}, { oauth: "https://vm.example.test/cb" }, EMPTY_ENV)).toThrow(/OPTIONS_INVALID: oauth must be an object/)
+  })
+
+  test("the environment pair must be set together, and a bad half is refused", () => {
+    expect(() => oauthRedirectFrom({}, {}, { [OAUTH_REDIRECT_ENV]: HOSTED })).toThrow(/reads X_OAUTH_REDIRECT_URI without X_OAUTH_CALLBACK_PORT/)
+    expect(() => oauthRedirectFrom({}, {}, { [OAUTH_PORT_ENV]: "8765" })).toThrow(/reads X_OAUTH_CALLBACK_PORT without X_OAUTH_REDIRECT_URI/)
+    expect(() => oauthRedirectFrom({}, {}, envPair(HOSTED, "0"))).toThrow(/the X_OAUTH_CALLBACK_PORT value must be a whole number from 1 to 65535/)
+    expect(() => oauthRedirectFrom({}, {}, envPair(HOSTED, "eighty"))).toThrow(/the X_OAUTH_CALLBACK_PORT value must be a whole number/)
+    expect(() => oauthRedirectFrom({}, {}, envPair("http://vm.example.test/cb", "8765"))).toThrow(/must use https: unless it points at localhost/)
+    expect(() => oauthRedirectFrom({}, {}, envPair(withCredentials("vm.example.test/cb"), "8765"))).toThrow(/must not carry a user name or password/)
+  })
+
+  test("the environment variables are named for this plugin and carry no secret", () => {
+    expect(OAUTH_REDIRECT_ENV).toBe("X_OAUTH_REDIRECT_URI")
+    expect(OAUTH_PORT_ENV).toBe("X_OAUTH_CALLBACK_PORT")
+  })
+
+  test("a loopback redirect is accepted with its own port, and half a pair forwards no callback_port", () => {
+    expect(redirectProblem("http://127.0.0.1:8765/callback")).toBeUndefined()
+    expect(redirectProblem("http://localhost:8765/callback")).toBeUndefined()
+    expect(redirectProblem("http://[::1]:8765/callback")).toBeUndefined()
+    const resolved = oauthRedirectFrom({ oauth: { redirectUri: "http://127.0.0.1:9090/callback", callbackPort: 9090 } }, {}, EMPTY_ENV)
+    expect(resolved).toEqual({ redirectUri: "http://127.0.0.1:9090/callback", callbackPort: 9090 })
+    expect(resolved === undefined ? false : forwardsCallbackPort(resolved)).toBe(true)
+    const half = oauthRedirectFrom({ redirectUri: "https://flat.example.test/cb" }, {}, EMPTY_ENV)
+    expect(half === undefined ? false : forwardsCallbackPort(half)).toBe(false)
+  })
+})
