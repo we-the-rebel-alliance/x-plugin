@@ -7,7 +7,7 @@
 import { Plugin } from "@opencode/plugin"
 import { accountsOf, registerAccounts } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { assertHost, register } from "@we-the-rebel-alliance/plugin-contract/register"
-import { createObservations, maxCallsOf, optionsError, revokeAliasConnection, serverConfig } from "./accounts.js"
+import { createObservations, maxCallsOf, optionsError, planRedirects, revokeAliasConnection, serverConfig } from "./accounts.js"
 import { createHandlers } from "./handlers/index.js"
 import { manifest, VERSION } from "./manifest.js"
 import { createProvider, serverStates } from "./provider/index.js"
@@ -27,10 +27,13 @@ export default Plugin.define({
       skills = await registerSkills(ctx)
       const maxCalls = maxCallsOf(manifest, options)
       const observations = createObservations()
+      // Read every alias's redirect before registering, so one bad value fails `setup` atomically and registers no
+      // server, rather than leaving the earlier aliases registered and the later ones missing.
+      const redirects = planRedirects(plan.value.accounts, options)
       const accounts = await registerAccounts(ctx, {
         manifest,
         options,
-        server: (account) => serverConfig(account, options, aliases),
+        server: (account) => serverConfig(account, options, aliases, redirects.get(account.alias)),
       })
       const provider = createProvider({
         tools: ctx.tool,

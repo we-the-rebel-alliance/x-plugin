@@ -23292,7 +23292,7 @@ function redirectProblem(value) {
   if (url2.protocol !== "https:" && url2.protocol !== "http:") return "must use https: or http:";
   if (url2.protocol === "http:" && !LOOPBACK_HOSTS.has(url2.hostname)) return "must use https: unless it points at localhost, 127.0.0.1 or [::1]";
   if (url2.username !== "" || url2.password !== "") return "must not carry a user name or password";
-  if (url2.search !== "" || url2.hash !== "") return "must not carry a query or a fragment";
+  if (value.includes("?") || value.includes("#")) return "must not carry a query or a fragment";
   return void 0;
 }
 var text3 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
@@ -23310,28 +23310,39 @@ function redirectOf(block, where) {
   if (unknown2 !== void 0) {
     throw invalid(`${where}.${unknown2}`, "is not an oauth redirect option", `Remove it: ${where} accepts redirectUri and callbackPort.`);
   }
-  const uri = text3(block["redirectUri"]);
-  const port = portOf(block["callbackPort"]);
-  if (uri === void 0 && block["callbackPort"] === void 0) return void 0;
+  const rawUri = block["redirectUri"];
+  const rawPort = block["callbackPort"];
+  if (rawUri === void 0 && rawPort === void 0) return void 0;
   const next = `Set both redirectUri and callbackPort in ${where}, or neither.`;
-  if (uri === void 0) throw invalid(where, "sets callbackPort without redirectUri", next);
+  if (rawUri !== void 0 && typeof rawUri !== "string") {
+    throw invalid(`${where}.redirectUri`, "must be an absolute URL string", next);
+  }
+  if (typeof rawUri === "string" && rawUri.trim() === "") {
+    throw invalid(`${where}.redirectUri`, "is empty, so it names no address", next);
+  }
+  if (typeof rawUri !== "string") {
+    throw invalid(where, "sets callbackPort without redirectUri", next);
+  }
+  const uri = rawUri.trim();
   const problem = redirectProblem(uri);
   if (problem !== void 0) throw invalid(`${where}.redirectUri`, problem, next);
+  const port = portOf(rawPort);
   if (port === void 0) throw invalid(`${where}.callbackPort`, "must be a whole number from 1 to 65535, set beside redirectUri", next);
   return { redirectUri: uri, callbackPort: port };
 }
-function flatRedirectOf(uriValue, portValue, where) {
+function flatOf(uriValue, portValue, where) {
   const uri = text3(uriValue);
-  const port = portOf(portValue);
-  if (uriValue !== void 0 && uri === void 0) throw invalid(`${where}.redirectUri`, "must be a non-empty string", `Set ${where}.redirectUri to an absolute https URL, or remove it.`);
-  if (portValue !== void 0 && port === void 0) throw invalid(`${where}.callbackPort`, "must be a whole number from 1 to 65535", `Set ${where}.callbackPort to a port, or remove it.`);
-  if (uri === void 0 && port === void 0) return void 0;
-  if (uri !== void 0) {
-    const problem = redirectProblem(uri);
-    if (problem !== void 0) throw invalid(`${where}.redirectUri`, problem, `Set ${where}.redirectUri to an absolute https URL, or an http URL on localhost, 127.0.0.1 or [::1].`);
+  if (uriValue !== void 0 && uri === void 0) {
+    throw invalid(`${where}.redirectUri`, "must be a non-empty string", `Set ${where}.redirectUri to an absolute https URL, or remove it.`);
   }
-  if (uri === void 0) return void 0;
-  return port === void 0 ? { redirectUri: uri, callbackPort: 0 } : { redirectUri: uri, callbackPort: port };
+  if (portValue !== void 0 && portOf(portValue) === void 0) {
+    throw invalid(`${where}.callbackPort`, "must be a whole number from 1 to 65535", `Set ${where}.callbackPort to a port, or remove it.`);
+  }
+  const port = portOf(portValue);
+  if (uri === void 0) return port === void 0 ? {} : { loopbackPort: port };
+  const problem = redirectProblem(uri);
+  if (problem !== void 0) throw invalid(`${where}.redirectUri`, problem, `Set ${where}.redirectUri to an absolute https URL, or an http URL on localhost, 127.0.0.1 or [::1].`);
+  return { redirect: { redirectUri: uri, callbackPort: port ?? 0 } };
 }
 function redirectFromEnv(env) {
   const uri = env[OAUTH_REDIRECT_ENV]?.trim() ?? "";
@@ -23349,17 +23360,18 @@ function redirectFromEnv(env) {
 function profileOf(profile) {
   return profile ?? {};
 }
-function oauthRedirectFrom(profile, options = {}, env = process.env) {
+function redirectChoiceFrom(profile, options = {}, env = process.env, alias = "default") {
   const own2 = profileOf(profile);
-  const fromNested = redirectOf(own2["oauth"], "accounts.<alias>.oauth");
-  if (fromNested !== void 0) return fromNested;
-  const fromFlat = flatRedirectOf(own2["redirectUri"], own2["callbackPort"], "accounts.<alias>");
-  if (fromFlat !== void 0) return fromFlat;
+  const fromNested = redirectOf(own2["oauth"], `accounts.${alias}.oauth`);
+  if (fromNested !== void 0) return { redirect: fromNested };
+  const fromFlat = flatOf(own2["redirectUri"], own2["callbackPort"], `accounts.${alias}`);
+  if (fromFlat.redirect !== void 0) return { redirect: fromFlat.redirect };
+  if (fromFlat.loopbackPort !== void 0) return { loopbackPort: fromFlat.loopbackPort };
   const fromTopNested = redirectOf(options["oauth"], "oauth");
-  if (fromTopNested !== void 0) return fromTopNested;
-  const fromTopFlat = flatRedirectOf(options["redirectUri"], options["callbackPort"], "options");
-  if (fromTopFlat !== void 0) return fromTopFlat;
-  return redirectFromEnv(env);
+  if (fromTopNested !== void 0) return { redirect: fromTopNested };
+  const fromEnv = redirectFromEnv(env);
+  if (fromEnv !== void 0) return { redirect: fromEnv };
+  return {};
 }
 function forwardsCallbackPort(redirect) {
   return redirect.callbackPort > 0;
@@ -23639,12 +23651,14 @@ function aliasRedirectUri(alias, profile, options, aliases) {
   const sharedPort = portOf2(options["callbackPort"]) ?? X_CALLBACK_PORT;
   return redirectUriFor(alias, aliases, sharedPort);
 }
-function serverConfig(account, options = {}, aliases = [account.alias]) {
+function serverConfig(account, options = {}, aliases = [account.alias], choice) {
   const profile = account.profile ?? {};
   const alias = account.alias;
   const clientId = text5(profile["clientId"]) ?? text5(options["clientId"]) ?? text5(process.env["X_CLIENT_ID"]);
-  const configured = oauthRedirectFrom(profile, options);
-  const redirect = configured === void 0 ? aliasRedirectUri(alias, profile, options, aliases) : configured.redirectUri;
+  const resolved = choice ?? redirectChoiceFrom(profile, options, process.env, alias);
+  const configured = resolved.redirect;
+  const fallback = resolved.loopbackPort === void 0 ? aliasRedirectUri(alias, profile, options, aliases) : redirectUriFor(alias, aliases, resolved.loopbackPort);
+  const redirect = configured === void 0 ? fallback : configured.redirectUri;
   const secretEnv = text5(profile["clientSecretEnv"]) ?? text5(options["clientSecretEnv"]);
   let secret;
   if (secretEnv !== void 0) {
@@ -23662,6 +23676,13 @@ function serverConfig(account, options = {}, aliases = [account.alias]) {
       ...secret === void 0 ? {} : { client_secret: secret }
     }
   };
+}
+function planRedirects(accounts, options) {
+  const choices = /* @__PURE__ */ new Map();
+  for (const account of accounts) {
+    choices.set(account.alias, redirectChoiceFrom(account.profile ?? {}, options, process.env, account.alias));
+  }
+  return choices;
 }
 var serverFor = (alias) => accountName(PLUGIN, alias);
 function optionsError(problems) {
@@ -24424,10 +24445,11 @@ var src_default = Plugin.define({
       skills = await registerSkills(ctx);
       const maxCalls = maxCallsOf(manifest, options);
       const observations = createObservations();
+      const redirects = planRedirects(plan.value.accounts, options);
       const accounts = await registerAccounts(ctx, {
         manifest,
         options,
-        server: (account) => serverConfig(account, options, aliases)
+        server: (account) => serverConfig(account, options, aliases, redirects.get(account.alias))
       });
       const provider = createProvider({
         tools: ctx.tool,

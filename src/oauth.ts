@@ -6,9 +6,16 @@
 // what this module adds is a hosted address and the local port a reverse proxy forwards to, plus a `callback_port` the
 // earlier wiring dropped on the floor.
 //
-// Precedence, for one alias: `accounts.<alias>.oauth`, then `accounts.<alias>.redirectUri` and `callbackPort`, then
-// top-level `oauth`, then the flat top-level `redirectUri` and `callbackPort`, then the environment pair, then the
-// plugin's own loopback default.
+// Precedence, for one alias, and what each step owns:
+//   1. `accounts.<alias>.oauth`            the whole pair, replacing the alias's flat values;
+//   2. `accounts.<alias>.redirectUri`      the address, with `accounts.<alias>.callbackPort` as its forwarded port;
+//   3. `accounts.<alias>.callbackPort`     a loopback port on its own, which no lower step may override;
+//   4. top-level `oauth`                   the whole pair, for every alias that sets nothing of its own;
+//   5. `X_OAUTH_REDIRECT_URI` with `X_OAUTH_CALLBACK_PORT`, set together;
+//   6. the plugin's own per-alias loopback default, which offsets its port per alias index.
+//
+// The flat top-level `redirectUri` and `callbackPort` are deliberately not a step here: they are the plugin's original
+// per-alias loopback setting, which `aliasRedirectUri` resolves with the port offset that keeps two aliases apart.
 
 /** Hosts that may be reached over plain http, because they are this machine. */
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"])
@@ -20,8 +27,8 @@ export const OAUTH_PORT_ENV = "X_OAUTH_CALLBACK_PORT"
 /** The keys a nested `oauth` block may carry. */
 const OAUTH_KEYS: readonly string[] = ["redirectUri", "callbackPort"]
 
-/** One sign-in's redirect settings, as the host takes them. */
-export interface OAuthRedirect {
+/** One sign-in's redirect settings, as the host takes them. A `callbackPort` of 0 means the person set half a pair. */
+interface OAuthRedirect {
   readonly redirectUri: string
   readonly callbackPort: number
 }
@@ -37,7 +44,7 @@ export function redirectProblem(value: string): string | undefined {
   if (url.protocol !== "https:" && url.protocol !== "http:") return "must use https: or http:"
   if (url.protocol === "http:" && !LOOPBACK_HOSTS.has(url.hostname)) return "must use https: unless it points at localhost, 127.0.0.1 or [::1]"
   if (url.username !== "" || url.password !== "") return "must not carry a user name or password"
-  if (url.search !== "" || url.hash !== "") return "must not carry a query or a fragment"
+  if (value.includes("?") || value.includes("#")) return "must not carry a query or a fragment"
   return undefined
 }
 
@@ -54,8 +61,11 @@ function invalid(where: string, message: string, next: string): Error {
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 
 /**
- * A nested `oauth` block as a checked pair, or undefined when it sets neither value. Both values travel together: a
+ * A nested `oauth` block as a checked pair, or undefined when neither value is set. Both values travel together: a
  * `redirectUri` without the local port, or a port without the address a proxy forwards, is half a redirect.
+ *
+ * A `redirectUri` that is present but not a usable string fails here rather than falling through to a lower-precedence
+ * setting, so a wrong value never silently changes where the browser is sent.
  */
 function redirectOf(block: unknown, where: string): OAuthRedirect | undefined {
   if (block === undefined) return undefined
@@ -66,36 +76,45 @@ function redirectOf(block: unknown, where: string): OAuthRedirect | undefined {
   if (unknown !== undefined) {
     throw invalid(`${where}.${unknown}`, "is not an oauth redirect option", `Remove it: ${where} accepts redirectUri and callbackPort.`)
   }
-  const uri = text(block["redirectUri"])
-  const port = portOf(block["callbackPort"])
-  if (uri === undefined && block["callbackPort"] === undefined) return undefined
+  const rawUri = block["redirectUri"]
+  const rawPort = block["callbackPort"]
+  if (rawUri === undefined && rawPort === undefined) return undefined
   const next = `Set both redirectUri and callbackPort in ${where}, or neither.`
-  if (uri === undefined) throw invalid(where, "sets callbackPort without redirectUri", next)
+  if (rawUri !== undefined && typeof rawUri !== "string") {
+    throw invalid(`${where}.redirectUri`, "must be an absolute URL string", next)
+  }
+  if (typeof rawUri === "string" && rawUri.trim() === "") {
+    throw invalid(`${where}.redirectUri`, "is empty, so it names no address", next)
+  }
+  if (typeof rawUri !== "string") {
+    throw invalid(where, "sets callbackPort without redirectUri", next)
+  }
+  const uri = rawUri.trim()
   const problem = redirectProblem(uri)
   if (problem !== undefined) throw invalid(`${where}.redirectUri`, problem, next)
+  const port = portOf(rawPort)
   if (port === undefined) throw invalid(`${where}.callbackPort`, "must be a whole number from 1 to 65535, set beside redirectUri", next)
   return { redirectUri: uri, callbackPort: port }
 }
 
 /**
- * A flat `redirectUri` and `callbackPort` pair, which the earlier options already accepted and which keeps working
- * unchanged: `redirectUri` alone names the address, `callbackPort` alone names a loopback port, and only the pair sets a
- * `callback_port` to forward. A value of the wrong type is refused rather than ignored.
+ * A flat `redirectUri` as the alias wrote it, with the alias's flat `callbackPort` as its forwarded port when the two
+ * are set together. A redirect alone keeps the earlier meaning of naming the address with no port to forward, which is
+ * `callbackPort: 0` here; a port alone is returned separately, because it names a loopback port and nothing else.
  */
-function flatRedirectOf(uriValue: unknown, portValue: unknown, where: string): OAuthRedirect | undefined {
+function flatOf(uriValue: unknown, portValue: unknown, where: string): { readonly redirect?: OAuthRedirect; readonly loopbackPort?: number } {
   const uri = text(uriValue)
-  const port = portOf(portValue)
-  if (uriValue !== undefined && uri === undefined) throw invalid(`${where}.redirectUri`, "must be a non-empty string", `Set ${where}.redirectUri to an absolute https URL, or remove it.`)
-  if (portValue !== undefined && port === undefined) throw invalid(`${where}.callbackPort`, "must be a whole number from 1 to 65535", `Set ${where}.callbackPort to a port, or remove it.`)
-  if (uri === undefined && port === undefined) return undefined
-  if (uri !== undefined) {
-    const problem = redirectProblem(uri)
-    if (problem !== undefined) throw invalid(`${where}.redirectUri`, problem, `Set ${where}.redirectUri to an absolute https URL, or an http URL on localhost, 127.0.0.1 or [::1].`)
+  if (uriValue !== undefined && uri === undefined) {
+    throw invalid(`${where}.redirectUri`, "must be a non-empty string", `Set ${where}.redirectUri to an absolute https URL, or remove it.`)
   }
-  // A port with no address is not resolved here: the caller's own loopback default offsets it per alias, so two
-  // aliases never share one port. A redirect with no port keeps the earlier meaning of naming the address alone.
-  if (uri === undefined) return undefined
-  return port === undefined ? { redirectUri: uri, callbackPort: 0 } : { redirectUri: uri, callbackPort: port }
+  if (portValue !== undefined && portOf(portValue) === undefined) {
+    throw invalid(`${where}.callbackPort`, "must be a whole number from 1 to 65535", `Set ${where}.callbackPort to a port, or remove it.`)
+  }
+  const port = portOf(portValue)
+  if (uri === undefined) return port === undefined ? {} : { loopbackPort: port }
+  const problem = redirectProblem(uri)
+  if (problem !== undefined) throw invalid(`${where}.redirectUri`, problem, `Set ${where}.redirectUri to an absolute https URL, or an http URL on localhost, 127.0.0.1 or [::1].`)
+  return { redirect: { redirectUri: uri, callbackPort: port ?? 0 } }
 }
 
 /** The pair the environment names, or undefined when neither variable is set. */
@@ -118,25 +137,45 @@ function profileOf(profile: Readonly<Record<string, unknown>> | undefined): Read
   return profile ?? {}
 }
 
+/** What one alias's resolution found: a redirect to forward, a loopback port the alias named, or neither. */
+export interface RedirectChoice {
+  readonly redirect?: OAuthRedirect
+  /** A flat `accounts.<alias>.callbackPort` on its own: the alias's loopback port, which no lower step may override. */
+  readonly loopbackPort?: number
+}
+
 /**
- * The redirect one alias's sign-in carries, in the documented precedence. Undefined when nothing is set, which is what
- * leaves the plugin's own loopback default in charge.
+ * The redirect one alias's sign-in carries, in the documented precedence. `redirect` undefined with `loopbackPort`
+ * undefined leaves the plugin's own per-alias loopback default in charge.
  */
+export function redirectChoiceFrom(
+  profile: Readonly<Record<string, unknown>> | undefined,
+  options: Readonly<Record<string, unknown>> = {},
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  alias = "default",
+): RedirectChoice {
+  const own = profileOf(profile)
+  const fromNested = redirectOf(own["oauth"], `accounts.${alias}.oauth`)
+  if (fromNested !== undefined) return { redirect: fromNested }
+  const fromFlat = flatOf(own["redirectUri"], own["callbackPort"], `accounts.${alias}`)
+  if (fromFlat.redirect !== undefined) return { redirect: fromFlat.redirect }
+  // An alias's own flat port names its loopback port and outranks every lower step, so nothing below may replace it.
+  if (fromFlat.loopbackPort !== undefined) return { loopbackPort: fromFlat.loopbackPort }
+  const fromTopNested = redirectOf(options["oauth"], "oauth")
+  if (fromTopNested !== undefined) return { redirect: fromTopNested }
+  const fromEnv = redirectFromEnv(env)
+  if (fromEnv !== undefined) return { redirect: fromEnv }
+  return {}
+}
+
+/** The redirect one alias's sign-in carries, or undefined when nothing above the plugin's loopback default is set. */
 export function oauthRedirectFrom(
   profile: Readonly<Record<string, unknown>> | undefined,
   options: Readonly<Record<string, unknown>> = {},
   env: Readonly<Record<string, string | undefined>> = process.env,
+  alias = "default",
 ): OAuthRedirect | undefined {
-  const own = profileOf(profile)
-  const fromNested = redirectOf(own["oauth"], "accounts.<alias>.oauth")
-  if (fromNested !== undefined) return fromNested
-  const fromFlat = flatRedirectOf(own["redirectUri"], own["callbackPort"], "accounts.<alias>")
-  if (fromFlat !== undefined) return fromFlat
-  const fromTopNested = redirectOf(options["oauth"], "oauth")
-  if (fromTopNested !== undefined) return fromTopNested
-  const fromTopFlat = flatRedirectOf(options["redirectUri"], options["callbackPort"], "options")
-  if (fromTopFlat !== undefined) return fromTopFlat
-  return redirectFromEnv(env)
+  return redirectChoiceFrom(profile, options, env, alias).redirect
 }
 
 /** Whether a resolved redirect carries a `callback_port` worth forwarding: a port of 0 means the person set half a pair. */

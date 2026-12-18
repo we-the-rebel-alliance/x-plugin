@@ -63,10 +63,26 @@ An environment pair fills both settings for a managed deployment:
 | `X_OAUTH_CALLBACK_PORT` | The local port that address forwards to, from 1 to 65535. |
 
 Precedence is `accounts.<alias>.oauth`, then the alias's flat `redirectUri` and `callbackPort`, then top-level `oauth`,
-then the flat top-level pair, then the environment pair, then the plugin's own per-alias loopback default. A configured
-pair forwards `callback_port` to OpenCode so the forwarded callback reaches the listener; the loopback default does not,
-because its port is already in the redirect.
+then the flat top-level pair, then the environment pair, then the plugin's own per-alias loopback default. An alias's own
+flat `callbackPort` is never overridden by a lower-precedence value. A configured pair forwards `callback_port` to
+OpenCode so the forwarded callback reaches the listener; the loopback default does not, because its port is already in
+the redirect.
 
 X's OAuth scopes are pinned, because X's 401 names none: `tweet.read`, `users.read`, `follows.read`, `like.read`,
 `block.read`, `list.read`, `list.write`, `space.read`, `broadcast.read`, `calls.read`, `bookmark.read`, `bookmark.write`,
-`tweet.write`, `media.write` and `offline.access`. The plugin does
+`tweet.write`, `media.write` and `offline.access`. The plugin does not ask for a scope per call and never widens one.
+
+## Picking an account
+
+Pass `account: "<alias>"` on `probe`, `events_list`, `plan_revoke` or `revoke`, as the tool's input or a script's
+argument. With one account it may be left out; with two and no account the call is `ACCOUNT_REQUIRED`; an alias the
+plugin does not have is `ACCOUNT_UNKNOWN`. `status` and `accounts_list` take no account.
+
+A cursor is bound to its plugin, feed and account. A cursor issued for `work` is refused for `personal` with
+`CURSOR_INVALID`, and a cursor from one feed is refused by another.
+
+## X's own tools per alias
+
+X's pass-through tools are per alias too: `x-work_get_users_me` is the `work` server's tool and
+`x-personal_get_users_me` is `personal`'s. A rule or grant for one alias never matches the other's tools. The plugin's
+own methods resolve their account through the same alias; they never assume `default`.
