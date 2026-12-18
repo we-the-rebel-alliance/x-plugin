@@ -11,11 +11,13 @@
 //   2. `accounts.<alias>.redirectUri`      the address, with `accounts.<alias>.callbackPort` as its forwarded port;
 //   3. `accounts.<alias>.callbackPort`     a loopback port on its own, which no lower step may override;
 //   4. top-level `oauth`                   the whole pair, for every alias that sets nothing of its own;
-//   5. `X_OAUTH_REDIRECT_URI` with `X_OAUTH_CALLBACK_PORT`, set together;
-//   6. the plugin's own per-alias loopback default, which offsets its port per alias index.
+//   5. top-level flat `redirectUri` and `callbackPort`, the plugin's original per-alias loopback settings;
+//   6. `X_OAUTH_REDIRECT_URI` with `X_OAUTH_CALLBACK_PORT`, set together;
+//   7. the plugin's own per-alias loopback default, which offsets its port per alias index.
 //
-// The flat top-level `redirectUri` and `callbackPort` are deliberately not a step here: they are the plugin's original
-// per-alias loopback setting, which `aliasRedirectUri` resolves with the port offset that keeps two aliases apart.
+// The flat top-level step is resolved by `aliasRedirectUri` in `accounts.ts`, because that is what offsets a loopback
+// redirect's port per alias so two aliases never collide. It still comes before the environment pair here, so a
+// top-level address the person wrote outranks a variable their shell happens to carry.
 
 /** Hosts that may be reached over plain http, because they are this machine. */
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"])
@@ -163,6 +165,15 @@ export function redirectChoiceFrom(
   if (fromFlat.loopbackPort !== undefined) return { loopbackPort: fromFlat.loopbackPort }
   const fromTopNested = redirectOf(options["oauth"], "oauth")
   if (fromTopNested !== undefined) return { redirect: fromTopNested }
+  // Top-level flat settings outrank the environment pair. A pair the person wrote out is forwarded whole, with its
+  // `callback_port`; a `redirectUri` or a `callbackPort` on its own is left to `aliasRedirectUri`, which offsets a
+  // loopback redirect's port per alias, so returning here stops the environment from filling in what it does not own.
+  const topFlat = flatOf(options["redirectUri"], options["callbackPort"], "options")
+  if (topFlat.redirect !== undefined) {
+    if (topFlat.redirect.callbackPort > 0) return { redirect: topFlat.redirect }
+    return {}
+  }
+  if (topFlat.loopbackPort !== undefined) return {}
   const fromEnv = redirectFromEnv(env)
   if (fromEnv !== undefined) return { redirect: fromEnv }
   return {}

@@ -67,10 +67,52 @@ describe("the OAuth redirect", () => {
       redirectUri: "https://top.example.test/cb",
       callbackPort: 9201,
     })
-    // 5: the environment pair.
+    // 5: the top-level flat pair, which outranks the environment pair.
+    expect(oauthRedirectFrom({}, { redirectUri: "https://topflat.example.test/cb", callbackPort: 9301 }, env, "work")).toEqual({
+      redirectUri: "https://topflat.example.test/cb",
+      callbackPort: 9301,
+    })
+    // 6: the environment pair.
     expect(oauthRedirectFrom({}, {}, env, "work")).toEqual({ redirectUri: "https://env.example.test/cb", callbackPort: 7777 })
-    // 6: the plugin's per-alias loopback default.
+    // 7: the plugin's per-alias loopback default.
     expect(oauthRedirectFrom({}, {}, EMPTY_ENV, "work")).toBeUndefined()
+  })
+
+  test("a top-level flat pair outranks X_OAUTH_* and forwards its callback_port", () => {
+    process.env[OAUTH_REDIRECT_ENV] = "https://env.example.test/cb"
+    process.env[OAUTH_PORT_ENV] = "7777"
+    const options = { redirectUri: HOSTED, callbackPort: 9301 }
+    expect(oauthRedirectFrom({}, options, process.env, "work")).toEqual({ redirectUri: HOSTED, callbackPort: 9301 })
+    expect(serverConfig({ alias: "work" }, options)).toEqual({
+      type: "remote",
+      url: X_ENDPOINT,
+      oauth: { redirect_uri: HOSTED, callback_port: 9301, scope: X_SCOPES.join(" ") },
+    })
+  })
+
+  test("a top-level flat callbackPort alone outranks X_OAUTH_*", () => {
+    process.env[OAUTH_REDIRECT_ENV] = "https://env.example.test/cb"
+    process.env[OAUTH_PORT_ENV] = "7777"
+    // The port names a loopback listener, so the environment address is not taken and the callback is that port.
+    expect(oauthRedirectFrom({}, { callbackPort: 9302 }, process.env, "work")).toBeUndefined()
+    expect(serverConfig({ alias: "work" }, { callbackPort: 9302 }, ["work"])).toEqual({
+      type: "remote",
+      url: X_ENDPOINT,
+      oauth: { redirect_uri: "http://127.0.0.1:9302/callback", scope: X_SCOPES.join(" ") },
+    })
+  })
+
+  test("a top-level flat loopback redirectUri offsets its port per alias and outranks X_OAUTH_*", () => {
+    process.env[OAUTH_REDIRECT_ENV] = "https://env.example.test/cb"
+    process.env[OAUTH_PORT_ENV] = "7777"
+    const options = { redirectUri: "http://127.0.0.1:9100/callback" }
+    expect(oauthRedirectFrom({}, options, process.env, "work")).toBeUndefined()
+    expect((serverConfig({ alias: "work" }, options, ["work", "personal"]).oauth as Record<string, unknown>)["redirect_uri"]).toBe("http://127.0.0.1:9100/callback")
+    expect((serverConfig({ alias: "personal" }, options, ["work", "personal"]).oauth as Record<string, unknown>)["redirect_uri"]).toBe("http://127.0.0.1:9101/callback")
+    // A hosted top-level redirect is forwarded whole, so two aliases share the address the proxy serves.
+    const hosted = { redirectUri: HOSTED, callbackPort: 9100 }
+    expect((serverConfig({ alias: "personal" }, hosted, ["work", "personal"]).oauth as Record<string, unknown>)["redirect_uri"]).toBe(HOSTED)
+    expect((serverConfig({ alias: "personal" }, hosted, ["work", "personal"]).oauth as Record<string, unknown>)["callback_port"]).toBe(9100)
   })
 
   test("an alias's own flat callbackPort is never overridden by a lower-precedence value", () => {

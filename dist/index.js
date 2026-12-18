@@ -23369,6 +23369,12 @@ function redirectChoiceFrom(profile, options = {}, env = process.env, alias = "d
   if (fromFlat.loopbackPort !== void 0) return { loopbackPort: fromFlat.loopbackPort };
   const fromTopNested = redirectOf(options["oauth"], "oauth");
   if (fromTopNested !== void 0) return { redirect: fromTopNested };
+  const topFlat = flatOf(options["redirectUri"], options["callbackPort"], "options");
+  if (topFlat.redirect !== void 0) {
+    if (topFlat.redirect.callbackPort > 0) return { redirect: topFlat.redirect };
+    return {};
+  }
+  if (topFlat.loopbackPort !== void 0) return {};
   const fromEnv = redirectFromEnv(env);
   if (fromEnv !== void 0) return { redirect: fromEnv };
   return {};
