@@ -18,8 +18,9 @@ one so X's own discovery still applies:
   behind. A redirect must be an `https:` URL or an `http:` loopback one, with no user name, password, query or
   fragment, and a half nested pair, a non-integer port or a port outside 1 to 65535 is refused.
 - **Refusals name the alias:** a refusal names `accounts.work.oauth.redirectUri` rather than a placeholder.
-- **Account registration:** `src/accounts.ts` reads the same resolution, so a hosted redirect and the environment pair
-  reach every alias, with the multi-account reconciliation and the `x.revoke` output alignment from the same wave.
+- **Contract pin and account tools:** `@we-the-rebel-alliance/plugin-contract` moves from `v0.6.0` to the released
+  `v0.8.0` tag (#65), adding the new `x.revoke` action and the `accounts_list`, `plan_revoke` and `revoke` tools
+  alongside multi-account reconciliation; `src/accounts.ts` applies the same OAuth redirect resolution to every alias.
 - `test/unit/oauth-redirect.test.ts` proves the precedence, the refusals, the `callback_port` forwarding and the
   per-alias loopback default.
 - `package.json`, `package-lock.json`, the built `dist/index.js`, `fixtures/conformance.json`, the install pins and this
