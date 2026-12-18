@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.0.6 (2026-12-18)
+
+Sign-in behind an HTTPS reverse proxy that forwards to the local listener, with the redirect left out when nobody sets
+one so X's own discovery still applies:
+
+- **Callback port fix:** a configured redirect now reaches `Mcp.RemoteConfig.oauth` with its `callback_port`. The earlier
+  wiring computed the port and dropped it, so a forwarded callback had no listener port.
+- **OAuth redirect options:** a nested `oauth: { redirectUri, callbackPort }` at the top level and under
+  `accounts.<alias>.oauth`, and `X_OAUTH_REDIRECT_URI` and `X_OAUTH_CALLBACK_PORT` for a managed deployment. Both
+  variables must be set together. The flat `redirectUri` and `callbackPort` still work and now forward their port too.
+- **Precedence:** the alias's nested `oauth`, the alias's flat pair, the top-level nested `oauth`, the top-level flat
+  pair, the environment pair, then the per-alias loopback default, so two aliases never share one port unless the
+  person asked for it. A loopback redirect offsets its port per alias index, and a hosted one is forwarded unchanged.
+- **Atomic pre-validation:** `planRedirects` in `src/accounts.ts` reads every alias's redirect before registering, so
+  one unusable value fails setup with `OPTIONS_INVALID` and registers zero servers instead of leaving earlier aliases
+  behind. A redirect must be an `https:` URL or an `http:` loopback one, with no user name, password, query or
+  fragment, and a half nested pair, a non-integer port or a port outside 1 to 65535 is refused.
+- **Refusals name the alias:** a refusal names `accounts.work.oauth.redirectUri` rather than a placeholder.
+- **Account registration:** `src/accounts.ts` reads the same resolution, so a hosted redirect and the environment pair
+  reach every alias, with the multi-account reconciliation and the `x.revoke` output alignment from the same wave.
+- `test/unit/oauth-redirect.test.ts` proves the precedence, the refusals, the `callback_port` forwarding and the
+  per-alias loopback default.
+- `package.json`, `package-lock.json`, the built `dist/index.js`, `fixtures/conformance.json`, the install pins and this
+  changelog name version `0.0.6`.
+
 ## 0.0.5 (2026-12-14)
 
 The OpenCode 2.5.1 and plugin-contract v0.6.0 baseline, with the organisation's repository standard (decision 0058)
