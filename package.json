@@ -111,9 +111,45 @@
                 "minimum": 1,
                 "maximum": 65535,
                 "description": "Local loopback port for the OAuth callback server when redirectUri is omitted."
+              },
+              "oauth": {
+                "type": "object",
+                "description": "The OAuth redirect this alias signs in with when a proxy forwards the callback to this machine; it replaces the flat redirectUri and callbackPort for this alias. The pair must be set together.",
+                "additionalProperties": false,
+                "properties": {
+                  "redirectUri": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The address the browser is redirected to: an https URL, or an http URL on localhost, 127.0.0.1 or [::1]."
+                  },
+                  "callbackPort": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 65535,
+                    "description": "The local port that address forwards to, from 1 to 65535. Set beside redirectUri."
+                  }
+                }
               }
             },
             "additionalProperties": false
+          }
+        },
+        "oauth": {
+          "type": "object",
+          "description": "The OAuth redirect a sign-in uses when a proxy forwards the callback to this machine; it replaces the flat redirectUri and callbackPort. X_OAUTH_REDIRECT_URI and X_OAUTH_CALLBACK_PORT fill both when it is absent. The pair must be set together.",
+          "additionalProperties": false,
+          "properties": {
+            "redirectUri": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The address the browser is redirected to: an https URL, or an http URL on localhost, 127.0.0.1 or [::1]."
+            },
+            "callbackPort": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535,
+              "description": "The local port that address forwards to, from 1 to 65535. Set beside redirectUri."
+            }
           }
         },
         "clientId": {

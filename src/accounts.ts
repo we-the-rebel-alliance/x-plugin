@@ -7,6 +7,7 @@
 import type { Plugin } from "@opencode/plugin"
 import { accountName, type AccountProfile, type AccountSignal } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest, Owner } from "@we-the-rebel-alliance/plugin-contract/manifest"
+import { forwardsCallbackPort, redirectChoiceFrom, type RedirectChoice } from "./oauth.js"
 import type { ServerState } from "./provider/errors.js"
 import { PLUGIN, redirectUriFor, X_CALLBACK_PORT, X_ENDPOINT, X_REVOKE_URL, X_SCOPES } from "./provider/index.js"
 
@@ -18,6 +19,7 @@ interface RemoteServer {
   readonly oauth: {
     readonly client_id?: string
     readonly redirect_uri: string
+    readonly callback_port?: number
     readonly scope: string
     readonly client_secret?: string
   }
@@ -63,16 +65,32 @@ function aliasRedirectUri(
  * The MCP server config for one alias. An empty profile inherits top-level client config or `X_CLIENT_ID`, or leaves
  * `client_id` unset so host/dynamic OAuth configuration applies cleanly without breaking multi-alias registration. A
  * refused credential is never echoed: only the variable's name appears.
+ *
+ * A configured redirect travels with its `callback_port`, so a browser redirected to a hosted address reaches the local
+ * listener. The earlier wiring computed a port and then dropped it; `callback_port` now reaches the host whenever the
+ * person set the pair, and never for the plugin's own loopback default, whose port is already in the redirect. An alias
+ * that names a flat `callbackPort` on its own keeps it, through `aliasRedirectUri`, so no lower step overrides it.
+ *
+ * `choice` is the alias's already-resolved redirect, which `setup` reads once for every alias before registering.
  */
 export function serverConfig(
   account: AccountProfile,
   options: Readonly<Record<string, unknown>> = {},
   aliases: readonly string[] = [account.alias],
+  choice?: RedirectChoice,
 ): RemoteServer {
   const profile = account.profile ?? {}
   const alias = account.alias
   const clientId = text(profile["clientId"]) ?? text(options["clientId"]) ?? text(process.env["X_CLIENT_ID"])
-  const redirect = aliasRedirectUri(alias, profile, options, aliases)
+  const resolved = choice ?? redirectChoiceFrom(profile as Readonly<Record<string, unknown>>, options, process.env, alias)
+  const configured = resolved.redirect
+  // A loopback port the alias named on its own is the fallback's port, so it reaches `aliasRedirectUri` rather than
+  // being replaced by the plugin's default.
+  const fallback =
+    resolved.loopbackPort === undefined
+      ? aliasRedirectUri(alias, profile, options, aliases)
+      : redirectUriFor(alias, aliases, resolved.loopbackPort)
+  const redirect = configured === undefined ? fallback : configured.redirectUri
   const secretEnv = text(profile["clientSecretEnv"]) ?? text(options["clientSecretEnv"])
   let secret: string | undefined
   if (secretEnv !== undefined) {
@@ -85,10 +103,26 @@ export function serverConfig(
     oauth: {
       ...(clientId === undefined ? {} : { client_id: clientId }),
       redirect_uri: redirect,
+      ...(configured !== undefined && forwardsCallbackPort(configured) ? { callback_port: configured.callbackPort } : {}),
       scope: X_SCOPES.join(" "),
       ...(secret === undefined ? {} : { client_secret: secret }),
     },
   }
+}
+
+/**
+ * Every alias's redirect, read and checked before any server registers. A bad `oauth` value on any alias throws here, so
+ * `setup` fails atomically instead of registering the aliases before it and skipping the ones after.
+ */
+export function planRedirects(
+  accounts: readonly AccountProfile[],
+  options: Readonly<Record<string, unknown>>,
+): Map<string, RedirectChoice> {
+  const choices = new Map<string, RedirectChoice>()
+  for (const account of accounts) {
+    choices.set(account.alias, redirectChoiceFrom(account.profile ?? {}, options, process.env, account.alias))
+  }
+  return choices
 }
 
 /** The server a person signs in to for one alias. */

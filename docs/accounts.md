@@ -12,6 +12,7 @@ Accounts are held by the **mcp** mechanism: the vendor's MCP server holds them.
 | `clientSecretEnv` | string | no |
 | `redirectUri` | string | no |
 | `callbackPort` | integer | no |
+| `oauth` | object | no |
 <!-- /generated:accounts -->
 
 ## Servers and sign-in
@@ -33,10 +34,39 @@ option at all the plugin still has one `default` account, and its server cannot 
 | `clientId` | Optional per-alias OAuth 2.0 client id of the X developer app. Falls back to top-level `options.clientId`, `X_CLIENT_ID`, or host/dynamic OAuth configuration. |
 | `clientSecretEnv` | The name of the environment variable that holds the app's client secret, for a confidential app. Falls back to top-level `options.clientSecretEnv`; a native app uses PKCE and leaves it out. |
 | `redirectUri` | The callback URL registered on the X app. Defaults to a per-alias loopback callback starting at `http://127.0.0.1:8766/callback` (incrementing the port per alias index so multiple aliases do not collide). |
-| `callbackPort` | Optional local loopback port for this alias when `redirectUri` is omitted. |
+| `callbackPort` | Optional local loopback port for this alias when `redirectUri` is omitted. Set beside `redirectUri`, it is also the local port a hosted redirect forwards to. |
+| `oauth` | A nested `{ redirectUri, callbackPort }` pair, which replaces the flat `redirectUri` and `callbackPort` for this alias. The pair must be set together. |
 
 The profile is deliberately small: X needs nothing else per account. The alias chooses the account; the X handle is
 whatever that account's OAuth sign-in is, and `probe` or `accounts_list` reports it.
+
+## A hosted sign-in behind a reverse proxy
+
+OpenCode listens on this machine, so a browser elsewhere cannot reach a loopback callback. A host that serves OpenCode
+behind an HTTPS proxy sets the address the browser is redirected to, and the local port that address forwards to:
+
+```json
+{
+  "oauth": { "redirectUri": "https://vm.example.test/oauth/x/callback", "callbackPort": 8765 }
+}
+```
+
+The same block is accepted under `accounts.<alias>.oauth` for one alias, and the pair must be set together: a
+`redirectUri` without `callbackPort`, or the reverse, is half a redirect and is refused. A redirect is an `https:` URL,
+or an `http:` URL on `localhost`, `127.0.0.1` or `[::1]`; a user name, a password, a query and a fragment are refused.
+
+An environment pair fills both settings for a managed deployment:
+
+| Variable | Holds |
+|---|---|
+| `X_OAUTH_REDIRECT_URI` | The address the browser is redirected to. |
+| `X_OAUTH_CALLBACK_PORT` | The local port that address forwards to, from 1 to 65535. |
+
+Precedence is `accounts.<alias>.oauth`, then the alias's flat `redirectUri` and `callbackPort`, then top-level `oauth`,
+then the flat top-level pair, then the environment pair, then the plugin's own per-alias loopback default. An alias's own
+flat `callbackPort` is never overridden by a lower-precedence value. A configured pair forwards `callback_port` to
+OpenCode so the forwarded callback reaches the listener; the loopback default does not, because its port is already in
+the redirect.
 
 X's OAuth scopes are pinned, because X's 401 names none: `tweet.read`, `users.read`, `follows.read`, `like.read`,
 `block.read`, `list.read`, `list.write`, `space.read`, `broadcast.read`, `calls.read`, `bookmark.read`, `bookmark.write`,
