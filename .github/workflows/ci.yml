@@ -10,7 +10,7 @@ name: CI
 # The reusable `check` runs the code gate: `npm ci --ignore-scripts`, lint, typecheck, the committed `dist/` that the
 # sources produce, `npm test` (vitest on Node 24), `plugin-kit check` and `plugin-kit docs --check`. `docs` builds the
 # site with `mkdocs build --strict`, `actionlint` lints every workflow with the organisation's runner labels, and
-# `install` proves the pushed commit installs in OpenCode 2.5.1.
+# `install` proves the pushed commit installs in OpenCode 2.6.4.
 #
 # The local `docs` job builds the same site and proves it carries its own faces and asks no font host (decision 0040).
 # The `repo-check` job runs the organisation's repository standard (decision 0058). The `ci` job needs every job:
@@ -51,7 +51,7 @@ jobs:
     with:
       runner: boxd-public
       install: true
-      opencode-version: "2.5.1"
+      opencode-version: "2.6.4"
 
   docs:
     name: docs

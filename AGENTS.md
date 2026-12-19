@@ -75,7 +75,7 @@ skills/x/ and skills/x-write/; docs/ with OpenMono and Inter in docs/fonts/; scr
 7. **No secrets anywhere:** code, fixtures, docs, logs or status. A refused reason is redacted and cut to 160 characters.
 8. **Greenfield:** no compatibility code, legacy paths, deprecated aliases, dead code or app-specific code.
 9. **One provider endpoint**, `https://api.x.com/mcp`, named once in `src/provider/`.
-10. **Public OpenCode API only** (`@opencode/plugin` 2.5.1); the kit's forbidden list is final.
+10. **Public OpenCode API only** (`@opencode/plugin` 2.6.4); the kit's forbidden list is final.
 11. **No product brand anywhere**, in code, docs, skills, tests, scripts or the changelog. `npm run check:brand` holds
     it; `.plugin-kit/forbidden-allow` carries no app-name exception.
 12. **The docs site is self-hosted type:** OpenMono for code and Inter for text, from `docs/fonts/`, with `font: false`

@@ -1,7 +1,7 @@
 # CI
 
 The repository's checks run on the organisation's runners. `ci.yml` calls the organisation's reusable plugin CI at
-`master` with `opencode-version: "2.5.1"`, and the organisation's repository check at `master` (decision 0058). It adds
+`master` with `opencode-version: "2.6.4"`, and the organisation's repository check at `master` (decision 0058). It adds
 two local jobs: the docs build and the brand guard. `docs.yml` builds and publishes the site to GitHub Pages with the
 Actions Pages steps, each pinned by commit. Every job asks for `boxd-public` by name, and a pull request from a fork
 waits for approval before it runs there. [Release](release.md) covers the third workflow.
@@ -10,7 +10,7 @@ waits for approval before it runs there. [Release](release.md) covers the third 
 
 | Job | Runs | Proves |
 |---|---|---|
-| `plugin` | the reusable plugin CI: `check`, `docs`, `actionlint` and `install` | lint, typecheck, the committed bundle, the tests, `plugin-kit check`, `plugin-kit docs --check`, the docs site, the workflows and an OpenCode 2.5.1 install |
+| `plugin` | the reusable plugin CI: `check`, `docs`, `actionlint` and `install` | lint, typecheck, the committed bundle, the tests, `plugin-kit check`, `plugin-kit docs --check`, the docs site, the workflows and an OpenCode 2.6.4 install |
 | `docs` | `mkdocs build --strict`, then the face gate | the site builds, carries OpenMono and Inter from `docs/fonts/`, and no built file names a font host |
 | `brand` | `node scripts/check-brand.mjs --self-test`, then `node scripts/check-brand.mjs` | the guard fails on a planted name and a bad path, and the tree is clean (principle 4.5) |
 | `repo-check` | `reusable-repository-check.yml` | the README's managed header and sections, the `AGENTS.md` baseline and budget, CODEOWNERS, the font pins, the workflow pins and the house style |

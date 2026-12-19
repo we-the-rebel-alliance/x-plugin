@@ -56,7 +56,7 @@ describe("the shipped skills in the real host", () => {
     const host = await OpenCode.create({
       plugins: [wrapper],
       config: { directory: work },
-      app: { name: "opencode", version: "2.5.1" },
+      app: { name: "opencode", version: "2.6.4" },
       log: { level: "error", emit: () => undefined },
     })
     const session = await host.sessions.create({ location: { directory: work }, agent: "build", permissions: [] })
