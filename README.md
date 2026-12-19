@@ -68,13 +68,13 @@ another alias's posts. Every X call is billed to that app's developer account, a
 - **Not for:** a general-purpose X client, a credential store, X's own tools or their billing, or the plugin standard
   itself. `plugin-contract` holds the standard and its registration; X's hosted MCP server at
   `https://api.x.com/mcp` owns the 101 tools, and OpenCode holds each alias's OAuth token.
-- **Publishes:** a GitHub Release on tag `v0.0.6`, with the packed plugin
-  `we-the-rebel-alliance-x-plugin-0.0.6.tgz` for the `./server` entry and contract wire version 1,
-  `conformance.json` as the `plugin-kit` conformance report for plugin-contract `v0.8.0`, and `SHA256SUMS` as the
+- **Publishes:** a GitHub Release on tag `v0.0.7`, with the packed plugin
+  `we-the-rebel-alliance-x-plugin-0.0.7.tgz` for the `./server` entry and contract wire version 1,
+  `conformance.json` as the `plugin-kit` conformance report for plugin-contract `v0.9.0`, and `SHA256SUMS` as the
   SHA-256 digest of each.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.8.0`, pinned by tag in `package.json` and by commit
-  `97fdf34a7deb0aebacf364b94174312a9ed41eff` in `package-lock.json` and bundled into `dist/index.js`; OpenCode's plugin
-  API `@opencode/plugin` 2.5.1 from the host; and X's hosted MCP server at `https://api.x.com/mcp`, whose 101 tools it
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.9.0`, pinned by tag in `package.json` and by commit
+  `d4a0d0db5b48e06d883555ab9fb39ba94e6c692a` in `package-lock.json` and bundled into `dist/index.js`; OpenCode's plugin
+  API `@opencode/plugin` 2.6.4 from the host; and X's hosted MCP server at `https://api.x.com/mcp`, whose 101 tools it
   passes through.
 - **Run by:** the OpenCode hosts that install it: the host in an app profile and a person's own OpenCode. `deploy` does
   not run it.
@@ -97,17 +97,17 @@ another alias's posts. Every X call is billed to that app's developer account, a
 - **No action of its own.** The plugin declares no actions, because X's write tools are the vendor's and the plugin has
   no preview or commit handler to name. The manifest still classifies every write, send, delete and admin tool, so the
   access rules cover it.
-- **A tested host range.** The contract's range, `>=2.4.5 <2.6.0`, checked before anything registers, with
-  `HOST_UNTESTED` outside it. CI proves it on OpenCode 2.5.1.
+- **A tested host range.** The contract's range, `>=2.5.1 <2.7.0`, checked before anything registers, with
+  `HOST_UNTESTED` outside it. CI proves it on OpenCode 2.6.4.
 
 ## 30-second start
 
-OpenCode inside the contract's range, `>=2.4.5 <2.6.0` and tested on 2.5.1, an X developer app with an OAuth 2.0
+OpenCode inside the contract's range, `>=2.5.1 <2.7.0` and tested on 2.6.4, an X developer app with an OAuth 2.0
 client id, and the callback URL `http://127.0.0.1:8766/callback` in the app's User authentication settings.
 
 ```sh
 # Name the app's client id in the plugin's accounts option first; installation has the JSON block.
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.6
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.7
 opencode mcp auth x
 opencode
 ```
@@ -155,7 +155,7 @@ A release is a tag, not an npm package. The Release workflow runs on a `v*` tag,
 and bare-filename `SHA256SUMS`. A second job downloads the published files and runs `sha256sum -c SHA256SUMS` over them.
 The owner pushes the tag; an agent never does.
 
-A host installs the release tag, `github:we-the-rebel-alliance/x-plugin#v0.0.6`;
+A host installs the release tag, `github:we-the-rebel-alliance/x-plugin#v0.0.7`;
 [Release](docs/development/release.md) has the steps.
 
 ## Licence
