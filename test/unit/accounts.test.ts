@@ -1,4 +1,5 @@
 // The profile, the MCP server it builds, and the options an installation can get wrong.
+import { readFileSync } from "node:fs"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
 import { maxCallsOf, revokeAliasConnection, serverConfig } from "../../src/accounts.js"
 import { manifest } from "../../src/manifest.js"
@@ -123,4 +124,11 @@ describe("revokeAliasConnection", () => {
       },
     ])
   })
+})
+
+test("the connection screen describes the requested X scopes", () => {
+  const file = new URL("../../presentation.v1.json", import.meta.url)
+  const { connection } = JSON.parse(readFileSync(file, "utf8"))
+  const scopes = [...X_SCOPES]
+  expect(Object.keys(connection.scopeDescriptions).sort()).toEqual(scopes.sort())
 })

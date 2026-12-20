@@ -70,14 +70,22 @@ another alias's posts. Every X call is billed to that app's developer account, a
   `https://api.x.com/mcp` owns the 101 tools, and OpenCode holds each alias's OAuth token.
 - **Publishes:** a GitHub Release on tag `v0.0.7`, with the packed plugin
   `we-the-rebel-alliance-x-plugin-0.0.7.tgz` for the `./server` entry and contract wire version 1,
-  `conformance.json` as the `plugin-kit` conformance report for plugin-contract `v0.9.0`, and `SHA256SUMS` as the
+  `conformance.json` as the `plugin-kit` conformance report for plugin-contract `v0.10.0`, and `SHA256SUMS` as the
   SHA-256 digest of each.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.9.0`, pinned by tag in `package.json` and by commit
-  `d4a0d0db5b48e06d883555ab9fb39ba94e6c692a` in `package-lock.json` and bundled into `dist/index.js`; OpenCode's plugin
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.10.0`, pinned by tag in `package.json` and by commit
+  `2b82d278d07186852382fba26b51f974f3529466` in `package-lock.json` and bundled into `dist/index.js`; OpenCode's plugin
   API `@opencode/plugin` 2.6.4 from the host; and X's hosted MCP server at `https://api.x.com/mcp`, whose 101 tools it
   passes through.
 - **Run by:** the OpenCode hosts that install it: the host in an app profile and a person's own OpenCode. `deploy` does
   not run it.
+
+### Connection display
+
+Hosts can load `./package.json` and `./presentation.v1.json` from the installed package without starting the plugin.
+Use `./icon.svg`, `./icon-128.png` or `./icon-256.png` for the plugin. Supply your own product name, logo and theme through
+[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.10.0/docs/reference/presentation.md).
+The host chooses an available account method and verifies the selected account after approval.
+Show only the scopes the current connection requests, then the scopes the provider actually grants.
 
 ## Highlights
 
