@@ -30,7 +30,7 @@ const npm = (...args: string[]) =>
 describe("the package", () => {
   test("is the standard's name, version, exports and files, with devDependencies only", () => {
     expect(pkg.name).toBe("@we-the-rebel-alliance/x-plugin")
-    expect(pkg.version).toBe("0.0.7")
+    expect(pkg.version).toBe("0.0.8")
     expect(pkg.exports).toEqual({
       "./server": "./dist/index.js",
       "./package.json": "./package.json",
