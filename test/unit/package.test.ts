@@ -31,12 +31,19 @@ describe("the package", () => {
   test("is the standard's name, version, exports and files, with devDependencies only", () => {
     expect(pkg.name).toBe("@we-the-rebel-alliance/x-plugin")
     expect(pkg.version).toBe("0.0.7")
-    expect(pkg.exports).toEqual({ "./server": "./dist/index.js" })
-    expect(pkg.files).toEqual(["dist", "skills", "assets", "README.md", "LICENSE", "NOTICE"])
+    expect(pkg.exports).toEqual({
+      "./server": "./dist/index.js",
+      "./package.json": "./package.json",
+      "./presentation.v1.json": "./presentation.v1.json",
+      "./icon.svg": "./assets/icon.svg",
+      "./icon-128.png": "./assets/icon-128.png",
+      "./icon-256.png": "./assets/icon-256.png",
+    })
+    expect(pkg.files).toEqual(["dist", "skills", "assets", "presentation.v1.json", "README.md", "LICENSE", "NOTICE"])
     expect(pkg.dependencies).toBeUndefined()
     expect(pkg.peerDependencies).toBeUndefined()
     expect(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"]).toBe(
-      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.9.0",
+      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.10.0",
     )
     expect(pkg.devDependencies["@opencode/plugin"]).toBe("2.6.4")
     expect(pkg.devDependencies["@opencode/sdk"]).toBe("2.6.4")
@@ -55,7 +62,7 @@ describe("the package", () => {
     expect(pkg.devDependencies["@biomejs/biome"]).toBe("2.6.9")
     expect(pkg.devDependencies["vitest"]).toBe("5.1.1")
     expect(pkg.devDependencies["@types/bun"]).toBeUndefined()
-    expect(pkg.scripts.test).toBe("vitest run")
+    expect(pkg.scripts.test).toBe("node scripts/check-presentation.mjs && vitest run")
     expect(pkg.scripts.check).toContain("npm run lint")
     expect(pkg.scripts.check).toContain("npm run check:brand")
   })

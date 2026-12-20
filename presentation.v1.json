@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "provider": {
+    "id": "x",
+    "label": "X"
+  },
+  "artwork": [
+    {
+      "iconIndex": 0,
+      "purpose": "provider",
+      "background": "either"
+    },
+    {
+      "iconIndex": 1,
+      "purpose": "provider",
+      "background": "either",
+      "size": 128
+    },
+    {
+      "iconIndex": 2,
+      "purpose": "provider",
+      "background": "either",
+      "size": 256
+    }
+  ],
+  "connection": {
+    "accountLabel": "X account",
+    "instructions": "Check which X account you are connecting. Review the requested access to posts, bookmarks and lists. Some reads are billed.",
+    "setup": {
+      "kind": "provider_registration",
+      "audience": "admin"
+    },
+    "scopeDescriptions": {
+      "tweet.read": "Read posts, including your timeline and mentions.",
+      "users.read": "Read account profiles.",
+      "follows.read": "Read follower and following lists.",
+      "like.read": "Read liked posts.",
+      "block.read": "Read the accounts you have blocked.",
+      "list.read": "Read lists.",
+      "list.write": "Create and manage lists and their members.",
+      "space.read": "Read information about Spaces.",
+      "broadcast.read": "Read broadcast information.",
+      "calls.read": "Read call information.",
+      "bookmark.read": "Read your bookmarks.",
+      "bookmark.write": "Add and remove bookmarks.",
+      "tweet.write": "Publish and delete posts on your behalf.",
+      "media.write": "Upload media.",
+      "offline.access": "Renew access when you are away."
+    }
+  }
+}
