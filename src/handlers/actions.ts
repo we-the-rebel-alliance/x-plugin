@@ -23,7 +23,7 @@ const POST_LIMIT = 25_000
 const CHAT_LIMIT = 1_000
 /** The most characters an Article title holds. */
 const TITLE_LIMIT = 200
-/** The most bytes an Article body's serialized JSON takes, so a preview never overflows the register's 64 KB plan. */
+/** The most bytes an Article body's serialised JSON takes, so a preview never overflows the register's 64 KB plan. */
 const ARTICLE_BODY_LIMIT = 40_000
 /** The most characters an Article block's text holds. */
 const BLOCK_LIMIT = 10_000

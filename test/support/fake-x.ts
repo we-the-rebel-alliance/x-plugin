@@ -18,7 +18,7 @@ interface FakePost {
 interface FakeConversation {
   readonly id: string
   readonly updated: string
-  readonly unread?: number
+  readonly unread?: boolean
   /** The group's own name, as X returns it for a group chat; absent for a 1:1 chat. */
   readonly groupName?: string
   /** The participants' user ids, which `expansions: ["participant_ids"]` resolves to users in `includes`. */
@@ -32,7 +32,7 @@ interface Account {
 }
 
 const author = (id: string, username: string) => ({ id, username })
-const fakeConversation = (id: string, updated: string, unread?: number, extra: { readonly groupName?: string; readonly participants?: readonly string[] } = {}): FakeConversation => ({
+const fakeConversation = (id: string, updated: string, unread?: boolean, extra: { readonly groupName?: string; readonly participants?: readonly string[] } = {}): FakeConversation => ({
   id,
   updated,
   ...(unread === undefined ? {} : { unread }),
@@ -69,9 +69,9 @@ const ACCOUNTS: Readonly<Record<string, Account>> = {
       ],
     },
     conversations: [
-      fakeConversation("g1w2x3y4z5", "2026-11-20T09:30:00.000Z", 2, { groupName: "Runbook review", participants: ["1001", "2002"] }),
+      fakeConversation("g1w2x3y4z5", "2026-11-20T09:30:00.000Z", true, { groupName: "Runbook review", participants: ["1001", "2002"] }),
       // A 1:1 chat's canonical id, and no group name: the read names it from its participants.
-      fakeConversation("1001-1002", "2026-11-19T16:05:00.000Z", 0, { participants: ["1001", "1002"] }),
+      fakeConversation("1001-1002", "2026-11-19T16:05:00.000Z", false, { participants: ["1001", "1002"] }),
     ],
   },
   personal: {
@@ -81,7 +81,7 @@ const ACCOUNTS: Readonly<Record<string, Account>> = {
       bookmarks: [post("9401", "2026-11-17T20:10:00.000Z", "A personal bookmark.", "7401", PERSONAL)],
       timeline: [post("9501", "2026-11-17T21:15:00.000Z", "A personal timeline post.", "7501", ROWAN)],
     },
-    conversations: [fakeConversation("g9a8b7c6d5", "2026-11-17T18:00:00.000Z", 1, { participants: ["1002"] })],
+    conversations: [fakeConversation("g9a8b7c6d5", "2026-11-17T18:00:00.000Z", true, { participants: ["1002"] })],
   },
   // Two posts share a timestamp, on purpose: a page boundary between them must not lose the second.
   same: {

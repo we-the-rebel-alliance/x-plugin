@@ -170,7 +170,7 @@ this page adds the notes a person needs to read it.
 - **`events_list`** reads one feed per call: `mentions`, `bookmarks` or `timeline`. The source is fixed by the method's
   `source`; leaving it out reads mentions. The three sources are `x.mentions`, `x.bookmarks` and `x.timeline`.
 - **`dms_inbox`** reads the account's chat conversations with one billed `get_chat_conversations` read and answers the
-  contract's `inbox` snapshot: each conversation's id, last change and unread count, newest change first. It reads no
+  contract's `inbox` snapshot: each conversation's id, last change and unread state, newest change first. It reads no
   message text.
 - **`plan_revoke` and `revoke`** back the `x.revoke` local action: `plan_revoke` previews clearing cached state for one
   alias, and `revoke` clears its observations and revokes/resets only that alias's connection.
@@ -209,13 +209,13 @@ needs the account's own id.
 ## The direct-message snapshot
 
 `x.dms` is `kind: snapshot`, read by `dms_inbox`, in the same service as the feeds. It answers the contract's `inbox`
-output inside a snapshot envelope: `unread` is the sum the read reported or `null` when X reported none, and each item
-is one conversation with its id, last change and unread count, named by its group name, its participants or its id. A
+output inside a snapshot envelope: `unread` is the number of unread conversations reported or `null` when X omitted it or anything was dropped, and each item
+is one conversation with its id, last change and unread state, named by its group name, its participants or its id. A
 1:1 chat is named by its participants, because X sends no group name for it. It is private, and the contract derives
 its category `chat` from its id, as it does for no other source here. Its signal is `bus`, because a commit that
 changes a conversation nudges `rpc.x.changed`. Its `maxBytes` is 64 KB, and one answer lists at most 25 conversations,
 so it stays inside the cap: a title is flattened to one line of at most 120 characters, an item whose title or id holds
-a credential is dropped, `unread` is `null` when anything was dropped, and the whole serialized envelope is measured
+a credential is dropped, `unread` is `null` when anything was dropped, and the whole serialised envelope is measured
 rather than only its `data`. X publishes one rate for a direct message read, $0.010 per resource, which the manifest
 declares per conversation.
 
@@ -252,5 +252,5 @@ A chat conversation id is any of the three forms X uses: a numeric snowflake, a 
 `<uid1>-<uid2>` 1:1 id. `x.chat-read` and `x.chat-archive` take a `g` id for a group or the recipient's user id for a
 1:1 chat, and `x.chat-send`'s plaintext `content` applies to an unencrypted 1:1 chat.
 
-An Article body's serialized JSON is bounded at 40,000 bytes at its preview, with at most 500 blocks of 10,000
+An Article body's serialised JSON is bounded at 40,000 bytes at its preview, with at most 500 blocks of 10,000
 characters each, so a valid plan never overflows the register's 65,536-byte plan.

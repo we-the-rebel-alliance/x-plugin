@@ -1871,7 +1871,7 @@
             "content_state": {
               "type": "object",
               "title": "Body",
-              "description": "The Article's body in X's DraftJS shape: blocks, each with its text and type, and the entities they refer to. Its serialized JSON is at most 40,000 bytes.",
+              "description": "The Article's body in X's DraftJS shape: blocks, each with its text and type, and the entities they refer to. Its serialised JSON is at most 40,000 bytes.",
               "properties": {
                 "blocks": {
                   "type": "array",
@@ -1954,7 +1954,7 @@
                 "content_state": {
                   "type": "object",
                   "title": "Body",
-                  "description": "The Article's body in X's DraftJS shape: blocks, each with its text and type, and the entities they refer to. Its serialized JSON is at most 40,000 bytes.",
+                  "description": "The Article's body in X's DraftJS shape: blocks, each with its text and type, and the entities they refer to. Its serialised JSON is at most 40,000 bytes.",
                   "properties": {
                     "blocks": {
                       "type": "array",

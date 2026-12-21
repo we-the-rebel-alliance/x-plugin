@@ -29,7 +29,7 @@ commit emits:
   group whose own name is blank.
 - **An inbox snapshot is bounded end to end.** Every item's title is flattened to one line of at most 120 characters,
   an item whose title or id holds a credential is dropped, `unread` becomes `null` when anything was dropped, and the
-  whole serialized envelope stays inside the source's 65,536 bytes.
+  whole serialised envelope stays inside the source's 65,536 bytes.
 - **A commit re-validates its stored plan**, so a plan the register holds is still the shape X reads: the trimmed text
   and its length, the id forms, the reply/quote exclusion, a message id, the Article's title and its `content_state`
   with at least one block. An Article body over 40,000 bytes is refused at the preview, so a valid plan never overflows

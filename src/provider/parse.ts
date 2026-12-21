@@ -98,12 +98,12 @@ export interface Post {
   readonly author?: { readonly id: string; readonly username?: string; readonly name?: string }
 }
 
-/** One chat conversation X listed: its id, when it last changed, its name and how many messages it holds unread. */
+/** One chat conversation X listed: its id, when it last changed, its name and whether it is unread. */
 interface Conversation {
   readonly id: string
   readonly updated?: string
   readonly title?: string
-  readonly unread?: number
+  readonly unread?: boolean
 }
 
 /**
@@ -160,7 +160,7 @@ export function conversationsPage(tool: string, response: XResult): Conversation
     if (id === undefined || !isConversationId(id)) return []
     const updated = text(conversation["updated_at"]) ?? text(conversation["created_at"])
     const title = text(conversation["group_name"]) ?? participantLabel(conversation) ?? text(conversation["title"]) ?? text(conversation["name"])
-    const unread = typeof conversation["unread"] === "number" && Number.isSafeInteger(conversation["unread"]) && conversation["unread"] >= 0 ? conversation["unread"] : undefined
+    const unread = typeof conversation["unread"] === "boolean" ? conversation["unread"] : undefined
     return [
       {
         id,

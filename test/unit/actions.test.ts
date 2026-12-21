@@ -58,13 +58,13 @@ describe("dms_inbox", () => {
       },
     ])
     expect(answer.account).toBe("work")
-    expect(answer.data.unread).toBe(2)
+    expect(answer.data.unread).toBe(1)
     expect(answer.data.unit).toBe("conversations")
     expect(answer.data.label).toBe("Chat")
     expect(answer.data.items.map((item) => [item.id, item.title, item.at, item.count, item.important])).toEqual([
-      ["g1w2x3y4z5", "Runbook review", "2026-11-20T09:30:00.000Z", 2, true],
+      ["g1w2x3y4z5", "Runbook review", "2026-11-20T09:30:00.000Z", undefined, true],
       // A 1:1 chat names its participants when the group name is absent.
-      ["1001-1002", "@AnaWork, @AnaPersonal", "2026-11-19T16:05:00.000Z", 0, undefined],
+      ["1001-1002", "@AnaWork, @AnaPersonal", "2026-11-19T16:05:00.000Z", undefined, undefined],
     ])
     expect(answer.asOf).toBe("2026-11-25T12:00:00.000Z")
     expect(answer.cost.units).toEqual([{ per: "conversation", count: 2 }])
@@ -81,14 +81,14 @@ describe("dms_inbox", () => {
 
 describe("dms_inbox bounds", () => {
   /** A provider whose conversations read answers whatever the test hands it, and nothing else. */
-  const stub = (conversations: { id: string; updated?: string; title?: string; unread?: number }[]) =>
+  const stub = (conversations: { id: string; updated?: string; title?: string; unread?: boolean }[]) =>
     ({
       async conversations() {
         return { conversations, conversations_read: conversations.length }
       },
     }) as unknown as Provider
 
-  const inboxOf = async (conversations: { id: string; updated?: string; title?: string; unread?: number }[]) => {
+  const inboxOf = async (conversations: { id: string; updated?: string; title?: string; unread?: boolean }[]) => {
     const handler = dmsInboxHandler({ provider: stub(conversations), observations: createObservations(), now: () => Date.parse("2026-11-25T12:00:00.000Z") })
     return (await handler.run(
       { source: "dms" },
@@ -98,7 +98,7 @@ describe("dms_inbox bounds", () => {
 
   test("a title is flattened to one line of at most 120 characters, and never splits a pair", async () => {
     const answer = await inboxOf([
-      { id: "g1", updated: "2026-11-20T09:30:00.000Z", title: `  a\n\nb\tc${"😀".repeat(200)}`, unread: 0 },
+      { id: "g1", updated: "2026-11-20T09:30:00.000Z", title: `  a\n\nb\tc${"😀".repeat(200)}`, unread: false },
     ])
     const [item] = answer.data.items
     // biome-ignore lint/suspicious/noControlCharactersInRegex: the test proves the flattened title holds no control character
@@ -109,9 +109,9 @@ describe("dms_inbox bounds", () => {
 
   test("an item whose title or id holds a credential is dropped, and unread becomes null", async () => {
     const answer = await inboxOf([
-      { id: "g1", updated: "2026-11-20T09:30:00.000Z", title: "token: abcdefghijklmnopqrstuvwxyz123456", unread: 3 },
-      { id: "g2", updated: "2026-11-20T09:30:00.000Z", title: "password = hunter2hunter2", unread: 1 },
-      { id: "g3", updated: "2026-11-20T09:30:00.000Z", title: "Runbook review", unread: 2 },
+      { id: "g1", updated: "2026-11-20T09:30:00.000Z", title: "token: abcdefghijklmnopqrstuvwxyz123456", unread: true },
+      { id: "g2", updated: "2026-11-20T09:30:00.000Z", title: "password = hunter2hunter2", unread: true },
+      { id: "g3", updated: "2026-11-20T09:30:00.000Z", title: "Runbook review", unread: true },
     ])
     expect(answer.data.items.map((item) => item.id)).toEqual(["g3"])
     expect(answer.data.unread).toBeNull()
@@ -122,10 +122,11 @@ describe("dms_inbox bounds", () => {
       id: `g${String(index).padStart(3, "0")}${"x".repeat(50)}`,
       updated: "2026-11-20T09:30:00.000Z",
       title: "😀".repeat(60),
-      unread: 1,
+      unread: true,
     }))
     const answer = await inboxOf(page)
     expect(answer.data.items.length).toBe(25)
+    expect(answer.data.unread).toBeNull()
     expect(new TextEncoder().encode(JSON.stringify(answer)).length).toBeLessThanOrEqual(65_536)
   })
 })

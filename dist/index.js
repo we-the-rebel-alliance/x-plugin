@@ -23652,7 +23652,7 @@ function conversationsPage(tool, response) {
     if (id2 === void 0 || !isConversationId(id2)) return [];
     const updated = text4(conversation["updated_at"]) ?? text4(conversation["created_at"]);
     const title = text4(conversation["group_name"]) ?? participantLabel(conversation) ?? text4(conversation["title"]) ?? text4(conversation["name"]);
-    const unread = typeof conversation["unread"] === "number" && Number.isSafeInteger(conversation["unread"]) && conversation["unread"] >= 0 ? conversation["unread"] : void 0;
+    const unread = typeof conversation["unread"] === "boolean" ? conversation["unread"] : void 0;
     return [
       {
         id: id2,
@@ -24733,7 +24733,7 @@ var INPUT = {
   },
   additionalProperties: false
 };
-var DESCRIPTION = "List this X account's chat conversations as an inbox snapshot: each conversation's id, last change and unread count, newest change first. It makes one billed conversations read and reads no message. It answers the `inbox` snapshot a collector binds to.";
+var DESCRIPTION = "List this X account's chat conversations as an inbox snapshot: each conversation's id, last change and unread state, newest change first. It makes one billed conversations read and reads no message. It answers the `inbox` snapshot a collector binds to.";
 var LIMIT = 25;
 var MAX_BYTES2 = 65536;
 var TITLE_MAX = 120;
@@ -24767,6 +24767,7 @@ function dmsInboxHandler(deps) {
         const page = await deps.provider.conversations(call.account, FIELDS2, call);
         const asOf = new Date(deps.now()).toISOString();
         const listed = page.conversations.slice(0, LIMIT);
+        const sliced = page.conversations.length > LIMIT;
         const items = listed.flatMap((conversation) => {
           const title = inboxLine(conversation.title ?? `Conversation ${conversation.id}`, TITLE_MAX);
           if (holdsSecret2(conversation.id) || holdsSecret2(title)) return [];
@@ -24775,14 +24776,13 @@ function dmsInboxHandler(deps) {
               id: conversation.id,
               title,
               at: freshAt(conversation, asOf),
-              ...conversation.unread === void 0 ? {} : { count: conversation.unread },
-              ...conversation.unread === void 0 || conversation.unread === 0 ? {} : { important: true }
+              ...conversation.unread === true ? { important: true } : {}
             }
           ];
         });
-        const dropped = items.length !== listed.length;
+        const dropped = sliced || items.length !== listed.length;
         const counted = !dropped && listed.length > 0 && listed.every((conversation) => conversation.unread !== void 0);
-        const unread = counted ? listed.reduce((total, conversation) => total + (conversation.unread ?? 0), 0) : null;
+        const unread = counted ? listed.filter((conversation) => conversation.unread === true).length : null;
         const cost2 = costUnits({ posts: 0, authors: 0, users: 0, conversations: page.conversations_read });
         const answer = (chosen, total) => ({
           account: call.account,

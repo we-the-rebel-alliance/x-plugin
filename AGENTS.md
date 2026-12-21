@@ -92,25 +92,20 @@ skills/x/ and skills/x-write/; docs/ with OpenMono and Inter in docs/fonts/; scr
   `ctx.tool.add`.
 - **Carry the trace.** `status` passes `call.traceparent` and `call.tracestate` to `accountTelemetry.record`, so an
   account event continues the call's trace.
-- **Status is a builder.** `statusAnswer` takes the manifest, both versions, every alias's state, the setup problems and
-  the unguarded agents. Only the per-alias observations in `src/accounts.ts` feed it.
-- **Reuse the output schemas.** `STATUS_SCHEMA`, `PAGE_SCHEMA`, `PROBE_SCHEMA` and `EVENTS_LIST_INPUT_SCHEMA` come from
-  the contract; copying those shapes into the plugin is drift.
+- **Status is a builder.** `statusAnswer` takes the manifest, both versions, every alias's state, setup problems and unguarded agents; only `src/accounts.ts` observations feed it.
+- **Reuse output schemas.** Import `STATUS_SCHEMA`, `PAGE_SCHEMA`, `PROBE_SCHEMA` and `EVENTS_LIST_INPUT_SCHEMA` from the contract; never copy them.
 
 ## Adding a capability
 
-1. Declare it in `capabilities` (method, source or action) with its class, operations, accounts and cost. An action
-   declares `appliesTo`, and its commit reads that list to nudge `changed`.
-2. Write the handler in `src/handlers/`, pure where possible, with the provider call in `src/provider/`. A write goes
-   through `provider.write`, never a second HTTP client.
-3. Add unit tests, record the fixture for two aliases, run `npx plugin-kit docs`, then `npm run check`, and describe it
-   in `docs/capabilities.md` and, if agents should use it, in the skill.
+1. Declare it in `capabilities` (method, source or action) with its class, operations, accounts, cost and `appliesTo` for bus `changed` nudges.
+2. Put handlers in `src/handlers/` and provider calls in `src/provider/` (writes go through `provider.write`, never a second HTTP client).
+3. Add unit tests, record the fixture for two aliases, run `npx plugin-kit docs`, `npm run check`, and update `docs/capabilities.md` and skills.
 
 ## Forbidden
 
-- Editing `dist/` by hand: rebuild it with `npm run bundle` and commit the result with the source change.
+- Editing `dist/` by hand: rebuild with `npm run bundle` and commit with the source change.
 - Adding runtime dependencies, peer dependencies or lifecycle scripts.
-- Naming any app in code, manifest or docs, except in an `x-<app>` key, or copying contract code into this repository.
+- Naming any app outside an `x-<app>` key, or copying contract code into this repository.
 
 <!-- org-baseline:start -->
 ## Organisation baseline

@@ -52,7 +52,7 @@ another alias's posts. Every X call is billed to that app's developer account, a
 - **Reads three feeds.** `events_list` lists mentions, bookmarks or the home timeline, oldest first, with a cursor bound
   to the feed and the account.
 - **Reads the inbox.** `dms_inbox` lists the account's chat conversations as the contract's `inbox` snapshot, with each
-  conversation's last change and unread count.
+  conversation's last change and unread state.
 - **Previews every change.** Seven actions pair a `plan_*` method that writes nothing with a `commit_*` method that
   takes only the single-use `planId` the preview answered, so a person confirms the exact change first.
 - **Names the account.** `probe` reads which X account is signed in to an alias with one billed user read, and `status`

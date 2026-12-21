@@ -40,7 +40,7 @@ const INPUT: JsonSchema = {
 
 const DESCRIPTION =
   "List this X account's chat conversations as an inbox snapshot: each conversation's id, last change and unread " +
-  "count, newest change first. It makes one billed conversations read and reads no message. It answers the `inbox` " +
+  "state, newest change first. It makes one billed conversations read and reads no message. It answers the `inbox` " +
   "snapshot a collector binds to."
 
 /** The most conversations one snapshot lists: inside the inbox output's own bound of 30 and its 64 KB cap. */
@@ -80,7 +80,7 @@ interface InboxItem {
   readonly important?: boolean
 }
 
-/** The bytes a value's JSON takes, or Infinity when it cannot be serialized. */
+/** The bytes a value's JSON takes, or Infinity when it cannot be serialised. */
 function bytesOf(value: unknown): number {
   try {
     const text = JSON.stringify(value)
@@ -107,7 +107,8 @@ export function dmsInboxHandler(deps: DmsInboxDeps) {
         const page = await deps.provider.conversations(call.account, FIELDS, call)
         const asOf = new Date(deps.now()).toISOString()
         const listed = page.conversations.slice(0, LIMIT)
-        // An item whose title or id holds a credential is dropped, and its count is no longer known either.
+        const sliced = page.conversations.length > LIMIT
+        // An item whose title or id holds a credential is dropped, and the unread total is no longer known either.
         const items: InboxItem[] = listed.flatMap((conversation) => {
           const title = inboxLine(conversation.title ?? `Conversation ${conversation.id}`, TITLE_MAX)
           if (holdsSecret(conversation.id) || holdsSecret(title)) return []
@@ -116,14 +117,13 @@ export function dmsInboxHandler(deps: DmsInboxDeps) {
               id: conversation.id,
               title,
               at: freshAt(conversation, asOf),
-              ...(conversation.unread === undefined ? {} : { count: conversation.unread }),
-              ...(conversation.unread === undefined || conversation.unread === 0 ? {} : { important: true }),
+              ...(conversation.unread === true ? { important: true } : {}),
             },
           ]
         })
-        const dropped = items.length !== listed.length
+        const dropped = sliced || items.length !== listed.length
         const counted = !dropped && listed.length > 0 && listed.every((conversation) => conversation.unread !== undefined)
-        const unread = counted ? listed.reduce((total, conversation) => total + (conversation.unread ?? 0), 0) : null
+        const unread = counted ? listed.filter((conversation) => conversation.unread === true).length : null
         const cost = costUnits({ posts: 0, authors: 0, users: 0, conversations: page.conversations_read })
         // The whole envelope, not only `data`, stays inside the source's cap: an item is dropped until it fits, and a
         // snapshot that dropped one cannot claim the full count.
