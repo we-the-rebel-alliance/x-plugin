@@ -113,7 +113,7 @@ describe("no dead code", () => {
     // handlers run end to end and the provider is the code under test, not a stand-in for it.
     const called: string[] = []
     const executors: readonly ToolExecutor[] = ["x", "x-work"].flatMap((server) =>
-      ["get_users_me", "get_users_mentions", "get_users_bookmarks", "get_users_timeline", "get_users_by_username"].map((tool) => ({
+      ["get_users_me", "get_users_mentions", "get_users_bookmarks", "get_users_timeline", "get_users_by_username", "get_chat_conversations"].map((tool) => ({
         id: `${server}_${tool}`,
         async execute() {
           called.push(tool)
@@ -132,7 +132,7 @@ describe("no dead code", () => {
     if (!plan.ok) throw new Error(plan.problems.join("; "))
     const handlers = createHandlers({
       manifest,
-      version: "0.0.8",
+      version: "0.0.9",
       hostVersion: "2.6.4",
       profiles: plan.value.accounts,
       provider,
@@ -178,12 +178,22 @@ describe("no dead code", () => {
     expect(ran).toEqual(["get_users_bookmarks", "get_users_me", "get_users_mentions", "get_users_timeline"])
     expect([...(manifest.methods["events_list"]?.operations ?? [])].sort()).toEqual(ran)
 
-    // Each source declares its own feed's read, and the identity it needs, and nothing more.
+    // Each source declares its own read, and the identity it needs, and nothing more.
     const reads = Object.fromEntries(manifest.sources.map((source) => [source.input?.["source"], [...(source.operations ?? [])].sort()]))
     expect(reads).toEqual({
       mentions: ["get_users_me", "get_users_mentions"],
       bookmarks: ["get_users_bookmarks", "get_users_me"],
       timeline: ["get_users_me", "get_users_timeline"],
+      dms: ["get_chat_conversations"],
     })
+
+    // `dms_inbox` reads the conversations, and nothing else.
+    const atDms = called.length
+    await handlers.dms_inbox!.run({ source: "dms" }, call)
+    expect([...new Set(called.slice(atDms))]).toEqual(["get_chat_conversations"])
+    expect(manifest.methods["dms_inbox"]?.operations).toEqual(["get_chat_conversations"])
+
+    // Every plan declines to declare an X tool, because a preview writes nothing and reads nothing.
+    for (const action of manifest.actions) expect(`${action.preview}: ${manifest.methods[action.preview]?.operations === undefined}`).toBe(`${action.preview}: true`)
   })
 })

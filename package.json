@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/x-plugin",
-  "version": "0.0.8",
+  "version": "0.0.9",
   "private": true,
   "description": "X for OpenCode: X's MCP tools per account, and one events read each for mentions, bookmarks and the timeline",
   "license": "MIT",
@@ -234,6 +234,106 @@
         "accounts": "optional",
         "commits": "plan_revoke",
         "effect": "ask"
+      },
+      "dms_inbox": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "get_chat_conversations"
+        ]
+      },
+      "plan_post_create": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "commit_post_create": {
+        "class": "send",
+        "accounts": "optional",
+        "operations": [
+          "create_posts"
+        ],
+        "commits": "plan_post_create"
+      },
+      "plan_chat_send": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "commit_chat_send": {
+        "class": "send",
+        "accounts": "optional",
+        "operations": [
+          "send_chat_message"
+        ],
+        "commits": "plan_chat_send"
+      },
+      "plan_bookmark_add": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "commit_bookmark_add": {
+        "class": "write",
+        "accounts": "optional",
+        "operations": [
+          "get_users_me",
+          "create_users_bookmark"
+        ],
+        "commits": "plan_bookmark_add"
+      },
+      "plan_bookmark_remove": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "commit_bookmark_remove": {
+        "class": "delete",
+        "accounts": "optional",
+        "operations": [
+          "get_users_me",
+          "delete_users_bookmark"
+        ],
+        "commits": "plan_bookmark_remove"
+      },
+      "plan_chat_read": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "commit_chat_read": {
+        "class": "write",
+        "accounts": "optional",
+        "operations": [
+          "mark_chat_conversation_read"
+        ],
+        "commits": "plan_chat_read"
+      },
+      "plan_chat_archive": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "commit_chat_archive": {
+        "class": "write",
+        "accounts": "optional",
+        "operations": [
+          "archive_chat_conversation"
+        ],
+        "commits": "plan_chat_archive"
+      },
+      "plan_article_draft": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "commit_article_draft": {
+        "class": "write",
+        "accounts": "optional",
+        "operations": [
+          "article_create_draft"
+        ],
+        "commits": "plan_article_draft"
       },
       "mcp:get_broadcast": {
         "class": "read",
@@ -1078,6 +1178,36 @@
         "urlHosts": [
           "x.com"
         ]
+      },
+      {
+        "id": "x.dms",
+        "kind": "snapshot",
+        "output": "inbox",
+        "method": "dms_inbox",
+        "input": {
+          "source": "dms"
+        },
+        "service": {
+          "id": "x.feeds",
+          "label": "X"
+        },
+        "operations": [
+          "get_chat_conversations"
+        ],
+        "signals": [
+          "bus"
+        ],
+        "private": true,
+        "cost": {
+          "class": "billed",
+          "units": [
+            {
+              "per": "conversation",
+              "usd": 0.01
+            }
+          ]
+        },
+        "maxBytes": 65536
       }
     ],
     "actions": [
@@ -1114,9 +1244,946 @@
           ],
           "additionalProperties": false
         }
+      },
+      {
+        "id": "x.post-create",
+        "title": "Post on X",
+        "description": "Publish one public post from the account, as a reply or a quote only when the person asked.",
+        "reversible": false,
+        "effect": "notify",
+        "preview": "plan_post_create",
+        "commit": "commit_post_create",
+        "appliesTo": {
+          "sources": [
+            "x.mentions",
+            "x.timeline"
+          ]
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "title": "Text",
+              "minLength": 1,
+              "maxLength": 25000,
+              "description": "The post's text, exactly as it will be published. Anyone on X can read it."
+            },
+            "reply_to": {
+              "type": "string",
+              "title": "Reply to",
+              "pattern": "^\\d{1,19}$",
+              "description": "The id of the post this one replies to, when the person asked for a reply. The author is notified."
+            },
+            "quote": {
+              "type": "string",
+              "title": "Quote",
+              "pattern": "^\\d{1,19}$",
+              "description": "The id of the post this one quotes, when the person asked for a quote. The author is notified."
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "title": "What the action's preview and commit answer",
+          "anyOf": [
+            {
+              "type": "object",
+              "title": "Preview",
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "reply_to": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "quote": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                }
+              },
+              "required": [
+                "account",
+                "text",
+                "trust"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "title": "Commit",
+              "properties": {
+                "output": {
+                  "type": "object",
+                  "title": "Preview",
+                  "properties": {
+                    "account": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "reply_to": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "quote": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "id": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "trust": {
+                      "type": "string",
+                      "enum": [
+                        "untrusted"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "account",
+                    "text",
+                    "trust"
+                  ],
+                  "additionalProperties": false
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                }
+              },
+              "required": [
+                "output",
+                "trust"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      {
+        "id": "x.chat-send",
+        "title": "Send a chat message",
+        "description": "Send one message in an X chat conversation. Everyone in the conversation is notified.",
+        "reversible": false,
+        "effect": "notify",
+        "preview": "plan_chat_send",
+        "commit": "commit_chat_send",
+        "appliesTo": {
+          "sources": [
+            "x.dms"
+          ]
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "conversation_id": {
+              "type": "string",
+              "title": "Conversation",
+              "pattern": "^\\d{1,19}$",
+              "description": "The chat conversation's id, from dms_inbox or X's own conversation tools."
+            },
+            "message_id": {
+              "type": "string",
+              "title": "Message id",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "A fresh id for this message, 8 to 64 letters, digits, hyphens or underscores. X sends the message under it and refuses a repeat, so make one for each message."
+            },
+            "text": {
+              "type": "string",
+              "title": "Text",
+              "minLength": 1,
+              "maxLength": 1000,
+              "description": "The message's text, exactly as it will be sent. Everyone in the conversation can read it."
+            }
+          },
+          "required": [
+            "conversation_id",
+            "message_id",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "title": "What the action's preview and commit answer",
+          "anyOf": [
+            {
+              "type": "object",
+              "title": "Preview",
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "conversation_id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "message_id": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                }
+              },
+              "required": [
+                "account",
+                "conversation_id",
+                "message_id",
+                "text",
+                "trust"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "title": "Commit",
+              "properties": {
+                "output": {
+                  "type": "object",
+                  "title": "Preview",
+                  "properties": {
+                    "account": {
+                      "type": "string"
+                    },
+                    "conversation_id": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "message_id": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "trust": {
+                      "type": "string",
+                      "enum": [
+                        "untrusted"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "account",
+                    "conversation_id",
+                    "message_id",
+                    "text",
+                    "trust"
+                  ],
+                  "additionalProperties": false
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                }
+              },
+              "required": [
+                "output",
+                "trust"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      {
+        "id": "x.bookmark-add",
+        "title": "Bookmark a post",
+        "description": "Save one post to the account's own bookmarks. Only the account sees them.",
+        "reversible": true,
+        "effect": "local",
+        "preview": "plan_bookmark_add",
+        "commit": "commit_bookmark_add",
+        "appliesTo": {
+          "sources": [
+            "x.mentions",
+            "x.timeline",
+            "x.bookmarks"
+          ]
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "post_id": {
+              "type": "string",
+              "title": "Post",
+              "pattern": "^\\d{1,19}$",
+              "description": "The id of the post, from a post's url or from an events page."
+            }
+          },
+          "required": [
+            "post_id"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "title": "What the action's preview and commit answer",
+          "anyOf": [
+            {
+              "type": "object",
+              "title": "Preview",
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "owner": {
+                  "type": "string"
+                },
+                "user_id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "post_id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                }
+              },
+              "required": [
+                "account",
+                "owner",
+                "post_id",
+                "trust"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "title": "Commit",
+              "properties": {
+                "output": {
+                  "type": "object",
+                  "title": "Preview",
+                  "properties": {
+                    "account": {
+                      "type": "string"
+                    },
+                    "owner": {
+                      "type": "string"
+                    },
+                    "user_id": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "post_id": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "trust": {
+                      "type": "string",
+                      "enum": [
+                        "untrusted"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "account",
+                    "owner",
+                    "post_id",
+                    "trust"
+                  ],
+                  "additionalProperties": false
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                }
+              },
+              "required": [
+                "output",
+                "trust"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      {
+        "id": "x.bookmark-remove",
+        "title": "Remove a bookmark",
+        "description": "Remove one post from the account's own bookmarks.",
+        "reversible": true,
+        "effect": "local",
+        "preview": "plan_bookmark_remove",
+        "commit": "commit_bookmark_remove",
+        "appliesTo": {
+          "sources": [
+            "x.bookmarks"
+          ]
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "post_id": {
+              "type": "string",
+              "title": "Post",
+              "pattern": "^\\d{1,19}$",
+              "description": "The id of the post, from a post's url or from an events page."
+            }
+          },
+          "required": [
+            "post_id"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "title": "What the action's preview and commit answer",
+          "anyOf": [
+            {
+              "type": "object",
+              "title": "Preview",
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "owner": {
+                  "type": "string"
+                },
+                "user_id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "post_id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                }
+              },
+              "required": [
+                "account",
+                "owner",
+                "post_id",
+                "trust"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "title": "Commit",
+              "properties": {
+                "output": {
+                  "type": "object",
+                  "title": "Preview",
+                  "properties": {
+                    "account": {
+                      "type": "string"
+                    },
+                    "owner": {
+                      "type": "string"
+                    },
+                    "user_id": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "post_id": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "trust": {
+                      "type": "string",
+                      "enum": [
+                        "untrusted"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "account",
+                    "owner",
+                    "post_id",
+                    "trust"
+                  ],
+                  "additionalProperties": false
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                }
+              },
+              "required": [
+                "output",
+                "trust"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      {
+        "id": "x.chat-read",
+        "title": "Mark a conversation read",
+        "description": "Mark one X chat conversation as read for the account.",
+        "reversible": true,
+        "effect": "local",
+        "preview": "plan_chat_read",
+        "commit": "commit_chat_read",
+        "appliesTo": {
+          "sources": [
+            "x.dms"
+          ]
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "conversation_id": {
+              "type": "string",
+              "title": "Conversation",
+              "pattern": "^\\d{1,19}$",
+              "description": "The chat conversation's id, from dms_inbox or X's own conversation tools."
+            }
+          },
+          "required": [
+            "conversation_id"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "title": "What the action's preview and commit answer",
+          "anyOf": [
+            {
+              "type": "object",
+              "title": "Preview",
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "conversation_id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                }
+              },
+              "required": [
+                "account",
+                "conversation_id",
+                "trust"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "title": "Commit",
+              "properties": {
+                "output": {
+                  "type": "object",
+                  "title": "Preview",
+                  "properties": {
+                    "account": {
+                      "type": "string"
+                    },
+                    "conversation_id": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "trust": {
+                      "type": "string",
+                      "enum": [
+                        "untrusted"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "account",
+                    "conversation_id",
+                    "trust"
+                  ],
+                  "additionalProperties": false
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                }
+              },
+              "required": [
+                "output",
+                "trust"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      {
+        "id": "x.chat-archive",
+        "title": "Archive a conversation",
+        "description": "Archive one X chat conversation for the account. It stays readable.",
+        "reversible": true,
+        "effect": "local",
+        "preview": "plan_chat_archive",
+        "commit": "commit_chat_archive",
+        "appliesTo": {
+          "sources": [
+            "x.dms"
+          ]
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "conversation_id": {
+              "type": "string",
+              "title": "Conversation",
+              "pattern": "^\\d{1,19}$",
+              "description": "The chat conversation's id, from dms_inbox or X's own conversation tools."
+            }
+          },
+          "required": [
+            "conversation_id"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "title": "What the action's preview and commit answer",
+          "anyOf": [
+            {
+              "type": "object",
+              "title": "Preview",
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "conversation_id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                }
+              },
+              "required": [
+                "account",
+                "conversation_id",
+                "trust"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "title": "Commit",
+              "properties": {
+                "output": {
+                  "type": "object",
+                  "title": "Preview",
+                  "properties": {
+                    "account": {
+                      "type": "string"
+                    },
+                    "conversation_id": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "trust": {
+                      "type": "string",
+                      "enum": [
+                        "untrusted"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "account",
+                    "conversation_id",
+                    "trust"
+                  ],
+                  "additionalProperties": false
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                }
+              },
+              "required": [
+                "output",
+                "trust"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      {
+        "id": "x.article-draft",
+        "title": "Draft an Article",
+        "description": "Create a private X Article draft. There is no publish tool here.",
+        "reversible": false,
+        "effect": "local",
+        "preview": "plan_article_draft",
+        "commit": "commit_article_draft",
+        "input": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "title": "Title",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The Article's title. It stays a private draft."
+            },
+            "content_state": {
+              "type": "object",
+              "title": "Body",
+              "description": "The Article's body in X's DraftJS shape: blocks, each with its text and type, and the entities they refer to.",
+              "properties": {
+                "blocks": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 500,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "text": {
+                        "type": "string",
+                        "maxLength": 10000
+                      },
+                      "type": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "data": {
+                        "type": "object"
+                      },
+                      "entity_ranges": {
+                        "type": "array",
+                        "items": {
+                          "type": "object"
+                        }
+                      },
+                      "inline_style_ranges": {
+                        "type": "array",
+                        "items": {
+                          "type": "object"
+                        }
+                      }
+                    },
+                    "required": [
+                      "text",
+                      "type"
+                    ],
+                    "additionalProperties": true
+                  }
+                },
+                "entities": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              },
+              "required": [
+                "blocks",
+                "entities"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "title",
+            "content_state"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "title": "What the action's preview and commit answer",
+          "anyOf": [
+            {
+              "type": "object",
+              "title": "Preview",
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "blocks": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "content_state": {
+                  "type": "object",
+                  "title": "Body",
+                  "description": "The Article's body in X's DraftJS shape: blocks, each with its text and type, and the entities they refer to.",
+                  "properties": {
+                    "blocks": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 500,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string",
+                            "maxLength": 10000
+                          },
+                          "type": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "data": {
+                            "type": "object"
+                          },
+                          "entity_ranges": {
+                            "type": "array",
+                            "items": {
+                              "type": "object"
+                            }
+                          },
+                          "inline_style_ranges": {
+                            "type": "array",
+                            "items": {
+                              "type": "object"
+                            }
+                          }
+                        },
+                        "required": [
+                          "text",
+                          "type"
+                        ],
+                        "additionalProperties": true
+                      }
+                    },
+                    "entities": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  },
+                  "required": [
+                    "blocks",
+                    "entities"
+                  ],
+                  "additionalProperties": false
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                }
+              },
+              "required": [
+                "account",
+                "title",
+                "blocks",
+                "content_state",
+                "trust"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "title": "Commit",
+              "properties": {
+                "output": {
+                  "type": "object",
+                  "title": "Draft",
+                  "properties": {
+                    "account": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "blocks": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "trust": {
+                      "type": "string",
+                      "enum": [
+                        "untrusted"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "account",
+                    "title",
+                    "blocks",
+                    "trust"
+                  ],
+                  "additionalProperties": false
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                }
+              },
+              "required": [
+                "output",
+                "trust"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
       }
     ],
-    "events": {}
+    "events": {
+      "changed": {}
+    }
   },
   "scripts": {
     "bundle": "node scripts/build.mjs",

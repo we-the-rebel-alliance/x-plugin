@@ -22,19 +22,20 @@ A general-purpose X client, a credential store, X's own tools or their billing, 
 - OpenCode holds each alias's OAuth token. The plugin stores no token, adds no HTTP client, index or cache, and prints
   no provider body.
 
-X's writes are the vendor's MCP tools, run by OpenCode under the session's permission rules. The plugin has no action
-or bus event of its own.
+X's writes are the vendor's MCP tools. The plugin's seven actions run those same tools through the provider shim, so
+OpenCode's session rules still decide each inner call; a person confirms each change first through its `plan_*` method,
+and a commit nudges `rpc.x.changed` for each source it changed.
 
 ## Publishes
 
-A GitHub Release on tag `v0.0.8`, with three files:
+A GitHub Release on tag `v0.0.9`, with three files:
 
-- `we-the-rebel-alliance-x-plugin-0.0.8.tgz`, the packed plugin. It installs through the `./server` entry for OpenCode's
+- `we-the-rebel-alliance-x-plugin-0.0.9.tgz`, the packed plugin. It installs through the `./server` entry for OpenCode's
   plugin API and carries the contract's manifest at wire version 1.
 - `conformance.json`, the `plugin-kit` conformance report for `@we-the-rebel-alliance/plugin-contract` `v0.10.0`.
 - `SHA256SUMS`, the SHA-256 digest of the tarball and the conformance report.
 
-A host installs the release tag, `github:we-the-rebel-alliance/x-plugin#v0.0.8`, and `dist/` is committed, so the
+A host installs the release tag, `github:we-the-rebel-alliance/x-plugin#v0.0.9`, and `dist/` is committed, so the
 install runs no build. Nothing is published to npm.
 
 ## Consumes

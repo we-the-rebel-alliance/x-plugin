@@ -47,6 +47,15 @@ function payload(result: XResult): XPayload | undefined {
   return undefined
 }
 
+/** X's answer payload for one tool call, or a ProviderError when the answer carries none. */
+export function payloadOf(tool: string, response: XResult): XPayload {
+  const value = payload(response)
+  if (value === undefined) throw unreadable(tool)
+  const failure = upstreamFailure(tool, value)
+  if (failure) throw failure
+  return value
+}
+
 /** X's own failure in an answer that holds only `errors`, as a refusal naming the tool and its first line. */
 function upstreamFailure(tool: string, value: XPayload): ProviderError | undefined {
   const errors = Array.isArray(value["errors"]) ? value["errors"].map(record) : []
@@ -87,6 +96,49 @@ export interface Post {
   readonly created: number
   readonly conversation?: string
   readonly author?: { readonly id: string; readonly username?: string; readonly name?: string }
+}
+
+/** One chat conversation X listed: its id, when it last changed, and how many messages it holds unread. */
+interface Conversation {
+  readonly id: string
+  readonly updated?: string
+  readonly title?: string
+  readonly unread?: number
+}
+
+/** One page of conversations: the conversations, the next page's token, and how many X returned for the bill. */
+export interface ConversationsPage {
+  readonly conversations: readonly Conversation[]
+  readonly next?: string
+  readonly conversations_read: number
+}
+
+/** One page of X's `get_chat_conversations` answer, or a ProviderError when the answer is not one. */
+export function conversationsPage(tool: string, response: XResult): ConversationsPage {
+  const value = payload(response)
+  if (value === undefined) throw unreadable(tool)
+  const failure = upstreamFailure(tool, value)
+  if (failure) throw failure
+  const data = value["data"]
+  if (data !== undefined && !Array.isArray(data)) throw unreadable(tool)
+  const conversations = ((data as unknown[] | undefined) ?? []).flatMap((entry): Conversation[] => {
+    const conversation = record(entry)
+    const id = text(conversation["id"])
+    if (id === undefined || !SNOWFLAKE.test(id)) return []
+    const updated = text(conversation["updated_at"]) ?? text(conversation["created_at"])
+    const title = text(conversation["title"]) ?? text(conversation["name"])
+    const unread = typeof conversation["unread_count"] === "number" && Number.isSafeInteger(conversation["unread_count"]) && conversation["unread_count"] >= 0 ? conversation["unread_count"] : undefined
+    return [
+      {
+        id,
+        ...(updated === undefined || !Number.isFinite(Date.parse(updated)) ? {} : { updated }),
+        ...(title === undefined ? {} : { title }),
+        ...(unread === undefined ? {} : { unread }),
+      },
+    ]
+  })
+  const next = text(record(value["meta"])["next_token"])
+  return { conversations, ...(next === undefined ? {} : { next }), conversations_read: Array.isArray(data) ? data.length : 0 }
 }
 
 /** One page of a read: its posts, the next page's token, and how many posts and users X returned for the bill. */

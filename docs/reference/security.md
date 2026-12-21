@@ -36,11 +36,18 @@ The rules are generated per alias, so a rule for `work` never reaches `personal`
 narrow the level; there is no way for a method to widen it. A grant fence, when an app reads a source, allows only that
 source's method and its X tool for the granted alias.
 
-## No write of its own
+## Writes only after a preview
 
-The plugin has no plan/commit pair and no `actions` entry: X's writes are the vendor's MCP tools, and OpenCode's
-permission rules decide whether one runs. The plugin therefore emits no bus event: `changed` is for a write the plugin
-itself makes, and it makes none.
+Every write the plugin offers is a `plan_*` method and a `commit_*` method. The plan writes nothing: it answers the
+exact text, the target, who it reaches and what X bills. The register mints a single-use `planId` from that answer, and
+the commit takes only `{ planId }`, so the account and the input are the ones the person confirmed: the alias comes from
+the stored plan, never from the commit's input, and a plan another action answered or another alias made is refused.
+
+A commit runs X's own MCP tool through the provider shim, so OpenCode's permission rules still decide whether that
+inner call runs. Each commit then emits one `changed` for every source its action declares it applies to, and a nudge
+carries no content: it names the capability, the account and a short reason, and a consumer re-reads through the
+plugin's own methods. X's answer to a write is untrusted data: a commit takes a new post's or draft's id from the
+answer's `data.id`, and no answer text reaches a preview.
 
 ## Untrusted content
 

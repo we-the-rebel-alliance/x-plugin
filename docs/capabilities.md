@@ -14,6 +14,21 @@ this page adds the notes a person needs to read it.
 | `events_list` | read | optional | `get_users_me`, `get_users_mentions`, `get_users_timeline`, `get_users_bookmarks` |
 | `plan_revoke` | read | optional | none |
 | `revoke` | write | optional | none |
+| `dms_inbox` | read | optional | `get_chat_conversations` |
+| `plan_post_create` | read | optional | none |
+| `commit_post_create` | send | optional | `create_posts` |
+| `plan_chat_send` | read | optional | none |
+| `commit_chat_send` | send | optional | `send_chat_message` |
+| `plan_bookmark_add` | read | optional | none |
+| `commit_bookmark_add` | write | optional | `get_users_me`, `create_users_bookmark` |
+| `plan_bookmark_remove` | read | optional | none |
+| `commit_bookmark_remove` | delete | optional | `get_users_me`, `delete_users_bookmark` |
+| `plan_chat_read` | read | optional | none |
+| `commit_chat_read` | write | optional | `mark_chat_conversation_read` |
+| `plan_chat_archive` | read | optional | none |
+| `commit_chat_archive` | write | optional | `archive_chat_conversation` |
+| `plan_article_draft` | read | optional | none |
+| `commit_article_draft` | write | optional | `article_create_draft` |
 | `mcp:get_broadcast` | read | optional | `get_broadcast` |
 | `mcp:get_broadcast_chat` | read | optional | `get_broadcast_chat` |
 | `mcp:get_chat_conversation` | read | optional | `get_chat_conversation` |
@@ -123,16 +138,24 @@ this page adds the notes a person needs to read it.
 | `x.mentions` | events | `message` | `events_list` | billed |
 | `x.bookmarks` | events | `bookmark` | `events_list` | billed |
 | `x.timeline` | events | `message` | `events_list` | billed |
+| `x.dms` | snapshot | `inbox` | `dms_inbox` | billed |
 
 ### Actions
 
 | Action | Effect | Preview | Commit |
 |---|---|---|---|
 | `x.revoke` | local | `plan_revoke` | `revoke` |
+| `x.post-create` | notify | `plan_post_create` | `commit_post_create` |
+| `x.chat-send` | notify | `plan_chat_send` | `commit_chat_send` |
+| `x.bookmark-add` | local | `plan_bookmark_add` | `commit_bookmark_add` |
+| `x.bookmark-remove` | local | `plan_bookmark_remove` | `commit_bookmark_remove` |
+| `x.chat-read` | local | `plan_chat_read` | `commit_chat_read` |
+| `x.chat-archive` | local | `plan_chat_archive` | `commit_chat_archive` |
+| `x.article-draft` | local | `plan_article_draft` | `commit_article_draft` |
 
 ### Bus events
 
-None.
+`rpc.x.changed`
 <!-- /generated:capabilities -->
 
 ## The plugin's own methods
@@ -142,14 +165,21 @@ None.
   with a redacted reason.
 - **`accounts_list`** takes no account, reads `get_users_me` on each connected alias in options order, and returns
   `{ account, userId, username, name?, active }`, omitting signed-out aliases.
-- **`probe`** makes one billed `get_users_me` read and answers the account alias, the feed it was asked about and the
-  owner (`x:@handle`). It reads no post, message or bookmark.
+- **`probe`** makes one billed `get_users_me` read and answers the account alias, the source it was asked about and the
+  owner (`x:@handle`). It reads no post, message or conversation.
 - **`events_list`** reads one feed per call: `mentions`, `bookmarks` or `timeline`. The source is fixed by the method's
   `source`; leaving it out reads mentions. The three sources are `x.mentions`, `x.bookmarks` and `x.timeline`.
+- **`dms_inbox`** reads the account's chat conversations with one billed `get_chat_conversations` read and answers the
+  contract's `inbox` snapshot: each conversation's id, last change and unread count, newest change first. It reads no
+  message text.
 - **`plan_revoke` and `revoke`** back the `x.revoke` local action: `plan_revoke` previews clearing cached state for one
   alias, and `revoke` clears its observations and revokes/resets only that alias's connection.
+- **The seven `plan_*` and `commit_*` pairs** back the actions below. A plan writes nothing and reads nothing, or one
+  identity read where it must name the account; it answers the exact change, who it reaches and what X bills, and the
+  register mints the single-use `planId` the commit takes. A commit carries only `{ planId }`, so the account and the
+  input are the ones the person confirmed, and every commit refuses a plan that has already been used.
 
-## The three sources
+## The three feeds
 
 All three are `kind: events`, read by `events_list`, in one service (`x.feeds`, shown as X). Every read is billed at
 X's pay-per-use rates: the manifest declares $0.005 per post, $0.010 per author X includes and $0.010 per user an
@@ -169,14 +199,45 @@ and `work`'s is `x-work_<tool>`. Code Mode shows them under the server's namespa
 `tools["x-work"].<tool>`. The manifest can name a tool OpenCode does not list for a token with fewer scopes; the plugin
 never proxies or reimplements one.
 
-Each source declares its X tools as bare operations: `get_users_me` and its feed's read. `probe` declares
-`get_users_me`. A grant fence derives them per alias, as `x-work_get_users_mentions`, so one alias's grant never names
-the other's tool. `events_list` declares the four reads it can make (`get_users_me` and the three feed reads) and no
-more: the vendor's per-tool rules still decide each inner call.
+Each source declares its X tools as bare operations: `get_users_me` and its feed's read, or `get_chat_conversations`
+for `x.dms`. `probe` declares `get_users_me`. A grant fence derives them per alias, as `x-work_get_users_mentions`, so
+one alias's grant never names the other's tool. `events_list` declares the four reads it can make (`get_users_me` and
+the three feed reads) and no more, and `dms_inbox` declares its one conversations read: the vendor's per-tool rules
+still decide each inner call. A commit declares the one X write tool it runs, and the identity read it makes where it
+needs the account's own id.
 
-## Local revoke action and no bus events
+## The direct-message snapshot
 
-The plugin's `x.revoke` (`effect: "local"`) action pairs `plan_revoke` and `revoke` to clear cached observations and
-reset or revoke a single account alias's OAuth connection without affecting other aliases. X's own writes remain its
-`mcp:<tool>` pass-through tools, run by the vendor's server. The plugin declares no bus events: pull is the truth here,
-and a person or an automation re-reads a source through `events_list` with its cursor.
+`x.dms` is `kind: snapshot`, read by `dms_inbox`, in the same service as the feeds. It answers the contract's `inbox`
+output inside a snapshot envelope: `unread` is the sum the read reported or `null` when X reported none, and each item
+is one conversation with its id, last change and unread count. It is private, and the contract derives its category
+`chat` from its id, as it does for no other source here. Its signal is `bus`, because a commit that changes a
+conversation nudges `rpc.x.changed`. Its `maxBytes` is 64 KB, and one answer lists at most 25 conversations, so it
+stays inside the cap. X publishes one rate for a direct message read, $0.010 per resource, which the manifest declares
+per conversation.
+
+## The seven actions
+
+| Action | Effect | What it does | What it reaches |
+|---|---|---|---|
+| `x.post-create` | notify | Publishes one public post, as a reply or a quote only when asked. | Anyone on X, and the author of the post it replies to or quotes. |
+| `x.chat-send` | notify | Sends one message in a chat conversation. | Everyone in the conversation. |
+| `x.bookmark-add` | local | Saves one post to the account's own bookmarks. | The account alone. Reversible. |
+| `x.bookmark-remove` | local | Removes one post from the account's bookmarks. | The account alone. Reversible. |
+| `x.chat-read` | local | Marks one conversation as read for the account. | The account alone. Reversible. |
+| `x.chat-archive` | local | Archives one conversation for the account. | The account alone. Reversible. |
+| `x.article-draft` | local | Creates a private Article draft. There is no publish tool here. | The account alone. |
+
+A post and a chat message are `effect: "notify"`: they reach people outside the account, and no tool takes them back.
+A bookmark and a conversation's read or archive state are `effect: "local"` and `reversible: true`: only the account's
+own list or state changes, and X's inverse tool restores it. The Article draft is `local` and not reversible: X offers
+no delete tool for one.
+
+Each action's `appliesTo` names the sources it changes, and its commit emits one `changed` for each of them, so a
+consumer re-reads exactly what moved: `x.post-create` nudges `x.mentions` and `x.timeline`, `x.chat-send`,
+`x.chat-read` and `x.chat-archive` nudge `x.dms`, `x.bookmark-add` nudges `x.mentions`, `x.timeline` and `x.bookmarks`,
+and `x.bookmark-remove` nudges `x.bookmarks`.
+
+A commit runs X's own tool through the provider shim, so the vendor's server still performs the write and the session's
+rules still apply to it. X's answer is untrusted data: a commit takes a new post's or draft's id from the answer, and no
+answer text reaches a preview.

@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.0.9 (2026-12-21)
+
+Seven preview-then-commit actions over X's own write tools, a direct-message inbox snapshot, and the one bus event a
+commit emits:
+
+- **`x.dms` snapshot source.** `dms_inbox` makes one billed `get_chat_conversations` read and answers the contract's
+  `inbox` output inside a snapshot envelope: each conversation's id, last change and unread count, newest change first,
+  and no message text. The source is `kind: snapshot`, private, signal `bus`, with a 64 KB cap and at most 25
+  conversations; the contract derives its `chat` category from its id. The manifest declares X's one direct-message
+  read rate, $0.010 per resource.
+- **Seven actions, each a `plan_*` method and a `commit_*` method.** `x.post-create` and `x.chat-send` are
+  `effect: "notify"`: a public post reaches anyone on X, and a chat message reaches everyone in the conversation.
+  `x.bookmark-add`, `x.bookmark-remove`, `x.chat-read` and `x.chat-archive` are `effect: "local"` and
+  `reversible: true`. `x.article-draft` is `local`: X has no publish or delete tool for a draft here.
+- **A plan writes nothing, and a commit takes only its planId.** The register mints the single-use `planId` from the
+  plan's answer, and the commit resolves the account from the stored plan, so the alias and the input are the ones the
+  person confirmed. A plan another action answered or another alias made is refused, and a repeated `planId` never
+  reaches X again.
+- **A commit runs X's own tool.** Each commit calls the vendor's MCP tool through the provider shim, so OpenCode's
+  session rules still decide the inner call, and each commit nudges `rpc.x.changed` once per source its action's
+  `appliesTo` names. X's answer is untrusted data: a commit takes a new post's or draft's id from the answer.
+- **Every property of every action's input is titled**, so a host can show the confirm without guessing a label.
+- `fixtures/conformance.json` records the new source, its probe, the seven actions' previews and commits, the emitted
+  `changed`, and a host key with the one valid grant and the four refusals #40 names.
+- `test/unit/actions.test.ts` proves each plan writes nothing, each commit sends exactly its planned input, a plan of
+  another action or alias never reaches X, and the recorded grants still verify as recorded.
+- The provider gains `conversations` and `write`, so a handler never opens a second path to X. `probe` accepts `dms` as a
+  source name, and `dist/index.js` carries all of it.
+
 ## 0.0.8 (2026-12-20)
 
 - Export `presentation.v1.json` and the SVG and PNG icons for neutral and branded hosts.

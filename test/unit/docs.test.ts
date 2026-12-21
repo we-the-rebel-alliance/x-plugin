@@ -96,13 +96,13 @@ describe("generated sections", () => {
     const changelog = read("CHANGELOG.md")
     const sections = changelog.match(/^## .+$/gm) ?? []
     // The newest section is the version the package publishes; every earlier release keeps its own section below it.
-    expect(sections[0]).toBe(`## ${pkg.version} (2026-12-20)`)
+    expect(sections[0]).toBe(`## ${pkg.version} (2026-12-21)`)
     expect(sections.at(-1)).toBe("## 0.0.0 (2026-12-06)")
     for (let index = 1; index < sections.length; index += 1) {
       expect(releaseNumber(sections[index - 1]!)).toBeGreaterThan(releaseNumber(sections[index]!))
     }
     expect(changelog).not.toContain("### Removed since")
-    expect(changelog).not.toContain("v0.0.8")
+    expect(changelog).not.toContain("v0.0.9")
   })
 })
 

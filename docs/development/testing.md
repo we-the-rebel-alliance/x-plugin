@@ -13,11 +13,12 @@ sign-in: the provider reads are driven by a synthetic OpenCode runtime, and the 
 
 | Test | Proves |
 |---|---|
-| `test/unit/package.test.ts` | the package name, version, exports and files, the committed bundle, and the manifest's 104 callables |
+| `test/unit/package.test.ts` | the package name, version, exports and files, the committed bundle, and the manifest's 122 methods, its 4 sources and its 8 actions |
 | `test/unit/supply-chain.test.ts` | the lockfile resolves no `cross-spawn` below 7.1.0, past GHSA-ghv9-86vm-4v8m, and the override that holds it |
 | `test/unit/accounts.test.ts` | one MCP server per alias, the names, the profile and the per-alias observations |
 | `test/unit/oauth-redirect.test.ts` | the OAuth redirect precedence (alias, top-level, flat options, `X_OAUTH_*` environment pair), the URL and port refusals, the `callback_port` forwarding and the per-alias loopback default |
 | `test/unit/handlers.test.ts` | `events_list`, `probe` and `status` against the synthetic runtime |
+| `test/unit/actions.test.ts` | each plan writes nothing, each commit sends exactly its planned input, a plan of another action or alias never reaches X, and the recorded grants still verify as recorded |
 | `test/unit/feed.test.ts` | the mentions, bookmarks and timeline walks, the cursor state and the cost counts |
 | `test/unit/provider.test.ts` | X's endpoint, scopes, tool names, answer parsing and failures |
 | `test/unit/docs.test.ts` | the install tag, the generated sections and the fixed-context budget |

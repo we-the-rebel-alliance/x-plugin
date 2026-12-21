@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { resolveSourceCategory } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { manifest } from "../../src/manifest.js"
 import { FEEDS } from "../../src/provider/index.js"
 
@@ -30,7 +31,7 @@ const npm = (...args: string[]) =>
 describe("the package", () => {
   test("is the standard's name, version, exports and files, with devDependencies only", () => {
     expect(pkg.name).toBe("@we-the-rebel-alliance/x-plugin")
-    expect(pkg.version).toBe("0.0.8")
+    expect(pkg.version).toBe("0.0.9")
     expect(pkg.exports).toEqual({
       "./server": "./dist/index.js",
       "./package.json": "./package.json",
@@ -115,13 +116,13 @@ describe("the manifest", () => {
     expect(accounts["allowUntestedHost"]).toMatchObject({ default: false })
   })
 
-  test("every callable is classified: 6 own methods and 101 pass-through tools", () => {
+  test("every callable is classified: 21 own methods and 101 pass-through tools", () => {
     const counts: Record<string, number> = {}
     for (const item of Object.values(manifest.methods)) counts[item.class] = (counts[item.class] ?? 0) + 1
-    expect(Object.keys(manifest.methods)).toHaveLength(107)
-    expect(counts).toEqual({ read: 62, write: 21, send: 11, delete: 5, export: 1, admin: 7 })
-    for (const own of ["status", "accounts_list", "probe", "events_list", "plan_revoke"]) expect(manifest.methods[own]?.class).toBe("read")
-    expect(manifest.methods["revoke"]).toMatchObject({ class: "write", accounts: "optional", commits: "plan_revoke", effect: "ask" })
+    expect(Object.keys(manifest.methods)).toHaveLength(122)
+    expect(counts).toEqual({ read: 70, write: 25, send: 13, delete: 6, export: 1, admin: 7 })
+    for (const own of ["status", "accounts_list", "probe", "events_list", "dms_inbox", "plan_revoke"]) expect(manifest.methods[own]?.class).toBe("read")
+    expect(manifest.methods["revoke"]).toMatchObject({ class: "write", accounts: "optional", commits: "plan_revoke" })
     expect(manifest.methods["status"]?.accounts).toBe("none")
     expect(manifest.methods["accounts_list"]?.accounts).toBe("none")
     expect(manifest.methods["probe"]?.accounts).toBe("optional")
@@ -146,11 +147,12 @@ describe("the manifest", () => {
     }
   })
 
-  test("three events sources on one billed service, and no action or bus event", () => {
-    expect(manifest.sources.map((source) => source.id)).toEqual(["x.mentions", "x.bookmarks", "x.timeline"])
-    expect(manifest.sources.map((source) => (source.kind === "events" ? source.reads : ""))).toEqual(["message", "bookmark", "message"])
-    expect(manifest.sources.map((source) => source.private)).toEqual([false, true, false])
-    for (const source of manifest.sources) {
+  test("three events feeds and one inbox snapshot on one billed service", () => {
+    const feeds = manifest.sources.filter((source) => source.kind === "events")
+    expect(manifest.sources.map((source) => source.id)).toEqual(["x.mentions", "x.bookmarks", "x.timeline", "x.dms"])
+    expect(feeds.map((source) => (source.kind === "events" ? source.reads : ""))).toEqual(["message", "bookmark", "message"])
+    expect(manifest.sources.map((source) => source.private)).toEqual([false, true, false, true])
+    for (const source of feeds) {
       expect(source.method).toBe("events_list")
       expect(source.service).toEqual({ id: "x.feeds", label: "X" })
       expect(source.input).toEqual({ source: (source.input as { source: string }).source })
@@ -171,7 +173,82 @@ describe("the manifest", () => {
       "get_users_timeline",
       "get_users_bookmarks",
     ])
-    expect(manifest.actions.map((action) => action.id)).toEqual(["x.revoke"])
-    expect(manifest.events).toEqual({})
+    const dms = manifest.sources.find((source) => source.id === "x.dms")
+    expect(dms).toEqual({
+      id: "x.dms",
+      kind: "snapshot",
+      output: "inbox",
+      method: "dms_inbox",
+      input: { source: "dms" },
+      service: { id: "x.feeds", label: "X" },
+      operations: ["get_chat_conversations"],
+      signals: ["bus"],
+      private: true,
+      cost: { class: "billed", units: [{ per: "conversation", usd: 0.01 }] },
+      maxBytes: 65_536,
+    })
+    expect(manifest.methods["dms_inbox"]).toEqual({ class: "read", accounts: "optional", operations: ["get_chat_conversations"] })
+    // No source declares a category: the contract derives one from its id, so `x.dms` settles on `chat` it is a
+    // direct-message inbox, and the three feeds declare one in prose rather than a word the contract guesses from.
+    expect(manifest.sources.every((source) => source.category === undefined)).toBe(true)
+    if (dms !== undefined) expect(resolveSourceCategory(dms)).toEqual({ ok: true, category: "chat", via: "id" })
+  })
+
+  test("the seven actions preview one method and commit another, and reach the sources they change", () => {
+    expect(manifest.actions.map((action) => action.id)).toEqual([
+      "x.revoke",
+      "x.post-create",
+      "x.chat-send",
+      "x.bookmark-add",
+      "x.bookmark-remove",
+      "x.chat-read",
+      "x.chat-archive",
+      "x.article-draft",
+    ])
+    expect(manifest.actions.map((action) => [action.id, action.effect, action.reversible ?? false, action.preview, action.commit])).toEqual([
+      ["x.revoke", "local", true, "plan_revoke", "revoke"],
+      ["x.post-create", "notify", false, "plan_post_create", "commit_post_create"],
+      ["x.chat-send", "notify", false, "plan_chat_send", "commit_chat_send"],
+      ["x.bookmark-add", "local", true, "plan_bookmark_add", "commit_bookmark_add"],
+      ["x.bookmark-remove", "local", true, "plan_bookmark_remove", "commit_bookmark_remove"],
+      ["x.chat-read", "local", true, "plan_chat_read", "commit_chat_read"],
+      ["x.chat-archive", "local", true, "plan_chat_archive", "commit_chat_archive"],
+      ["x.article-draft", "local", false, "plan_article_draft", "commit_article_draft"],
+    ])
+    const appliesTo = Object.fromEntries(manifest.actions.map((action) => [action.id, action.appliesTo?.sources ?? []]))
+    expect(appliesTo).toEqual({
+      "x.revoke": [],
+      "x.post-create": ["x.mentions", "x.timeline"],
+      "x.chat-send": ["x.dms"],
+      "x.bookmark-add": ["x.mentions", "x.timeline", "x.bookmarks"],
+      "x.bookmark-remove": ["x.bookmarks"],
+      "x.chat-read": ["x.dms"],
+      "x.chat-archive": ["x.dms"],
+      "x.article-draft": [],
+    })
+    // The action's own input is the plan's input, and every property is titled, so a person can read the confirm.
+    for (const action of manifest.actions) {
+      const properties = (action.input.properties ?? {}) as Record<string, Record<string, unknown>>
+      for (const [name, property] of Object.entries(properties)) expect(`${action.id}.${name}: ${typeof property["title"] === "string" && (property["title"] as string).length > 0}`).toBe(`${action.id}.${name}: true`)
+      expect(action.input["additionalProperties"]).toBe(false)
+    }
+  })
+
+  test("a commit declares the plan it commits and the X write tool it runs", () => {
+    const pairs = { plan_post_create: "commit_post_create", plan_chat_send: "commit_chat_send", plan_bookmark_add: "commit_bookmark_add", plan_bookmark_remove: "commit_bookmark_remove", plan_chat_read: "commit_chat_read", plan_chat_archive: "commit_chat_archive", plan_article_draft: "commit_article_draft" }
+    for (const [plan, commit] of Object.entries(pairs)) {
+      expect(manifest.methods[plan]).toMatchObject({ class: "read", accounts: "optional", plans: true })
+      const item = manifest.methods[commit]!
+      expect(item).toMatchObject({ accounts: "optional", commits: plan })
+      expect(item.class).not.toBe("read")
+      expect(item.effect).toBeUndefined()
+      expect(item.operations?.length).toBeGreaterThan(0)
+      // A commit runs X's write tool and the identity read it needs, and nothing else.
+      for (const tool of item.operations ?? []) {
+        expect(manifest.methods[`mcp:${tool}`]?.class).toBeDefined()
+        if (tool !== "get_users_me") expect(manifest.methods[`mcp:${tool}`]?.class).not.toBe("read")
+      }
+    }
+    expect(manifest.events).toEqual({ changed: {} })
   })
 })

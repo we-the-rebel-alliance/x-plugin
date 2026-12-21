@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/x-plugin 0.0.8. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/x-plugin 0.0.9. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -21190,6 +21190,9 @@ var OUTPUT_NAMES = Object.keys(OUTPUTS);
 function isOutputName(name) {
   return typeof name === "string" && Object.hasOwn(OUTPUTS, name);
 }
+function outputValidator(name) {
+  return isOutputName(name) ? OUTPUTS[name] : void 0;
+}
 function isExtensionOutput(name) {
   return typeof name === "string" && EXTENSION_NAME.test(name);
 }
@@ -23584,6 +23587,13 @@ function payload(result) {
   }
   return void 0;
 }
+function payloadOf(tool, response) {
+  const value = payload(response);
+  if (value === void 0) throw unreadable(tool);
+  const failure4 = upstreamFailure(tool, value);
+  if (failure4) throw failure4;
+  return value;
+}
 function upstreamFailure(tool, value) {
   const errors = Array.isArray(value["errors"]) ? value["errors"].map(record3) : [];
   if (value["data"] !== void 0 || value["meta"] !== void 0 || errors.length === 0) return void 0;
@@ -23604,6 +23614,32 @@ function userOf(tool, response) {
   const name = text4(data["name"]);
   if (id2 === void 0 || !SNOWFLAKE.test(id2) || username === void 0 || !HANDLE.test(username)) throw unreadable(tool);
   return { id: id2, username, ...name === void 0 ? {} : { name } };
+}
+function conversationsPage(tool, response) {
+  const value = payload(response);
+  if (value === void 0) throw unreadable(tool);
+  const failure4 = upstreamFailure(tool, value);
+  if (failure4) throw failure4;
+  const data = value["data"];
+  if (data !== void 0 && !Array.isArray(data)) throw unreadable(tool);
+  const conversations = (data ?? []).flatMap((entry) => {
+    const conversation = record3(entry);
+    const id2 = text4(conversation["id"]);
+    if (id2 === void 0 || !SNOWFLAKE.test(id2)) return [];
+    const updated = text4(conversation["updated_at"]) ?? text4(conversation["created_at"]);
+    const title = text4(conversation["title"]) ?? text4(conversation["name"]);
+    const unread = typeof conversation["unread_count"] === "number" && Number.isSafeInteger(conversation["unread_count"]) && conversation["unread_count"] >= 0 ? conversation["unread_count"] : void 0;
+    return [
+      {
+        id: id2,
+        ...updated === void 0 || !Number.isFinite(Date.parse(updated)) ? {} : { updated },
+        ...title === void 0 ? {} : { title },
+        ...unread === void 0 ? {} : { unread }
+      }
+    ];
+  });
+  const next = text4(record3(value["meta"])["next_token"]);
+  return { conversations, ...next === void 0 ? {} : { next }, conversations_read: Array.isArray(data) ? data.length : 0 };
 }
 function postsPage(tool, response) {
   const value = payload(response);
@@ -23671,7 +23707,7 @@ var X_REVOKE_URL = "https://api.x.com/2/oauth2/revoke";
 var X_REDIRECT_URI = `http://127.0.0.1:${X_CALLBACK_PORT}/callback`;
 function redirectUriFor(alias, aliases = [alias], basePort = X_CALLBACK_PORT) {
   const index = aliases.indexOf(alias);
-  const port = basePort + (index >= 0 ? index : 0);
+  const port = basePort + Math.max(index, 0);
   return `http://127.0.0.1:${port}/callback`;
 }
 var X_SCOPES = [
@@ -23692,6 +23728,8 @@ var X_SCOPES = [
   "offline.access"
 ];
 var FEEDS = ["mentions", "bookmarks", "timeline"];
+var DMS = "dms";
+var DMS_TOOL = "get_chat_conversations";
 var FEED_TOOL = {
   mentions: "get_users_mentions",
   bookmarks: "get_users_bookmarks",
@@ -23769,6 +23807,12 @@ function createProvider(host2) {
     async page(account, feed, input, call) {
       const tool = FEED_TOOL[feed];
       return postsPage(tool, await execute2(account, tool, input, call));
+    },
+    async conversations(account, input, call) {
+      return conversationsPage(DMS_TOOL, await execute2(account, DMS_TOOL, input, call));
+    },
+    async write(account, tool, input, call) {
+      return execute2(account, tool, input, call);
     },
     servers: states
   };
@@ -23962,8 +24006,561 @@ function costUnits(counts) {
     units: [
       ...counts.posts > 0 ? [{ per: "post", count: counts.posts }] : [],
       ...counts.authors > 0 ? [{ per: "author", count: counts.authors }] : [],
-      ...counts.users > 0 ? [{ per: "user", count: counts.users }] : []
+      ...counts.users > 0 ? [{ per: "user", count: counts.users }] : [],
+      ...(counts.conversations ?? 0) > 0 ? [{ per: "conversation", count: counts.conversations ?? 0 }] : []
     ]
+  };
+}
+var PARTY_SCHEMA = {
+  type: "object",
+  properties: { id: { type: "string", minLength: 1, maxLength: 320 }, label: { type: "string", maxLength: 200 } },
+  required: ["id"],
+  additionalProperties: false
+};
+var PLAN_FIELDS2 = {
+  reaches: { type: "array", minItems: 1, maxItems: 20, items: PARTY_SCHEMA },
+  changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
+  cost: { type: "string" },
+  trust: { type: "string", enum: [TRUST] }
+};
+function plannedPlan(value, method, shape) {
+  const plan = typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
+  const output = typeof plan["output"] === "object" && plan["output"] !== null && !Array.isArray(plan["output"]) ? plan["output"] : {};
+  const refuse2 = () => new RegisterError(refusal("PLAN_INVALID", `the stored plan is not the preview plan_${method} answered`, `Call plan_${method} again, then commit the new planId.`));
+  if (plan["method"] !== method || !shape(output)) throw refuse2();
+  const reaches = Array.isArray(plan["reaches"]) ? plan["reaches"] : void 0;
+  const changes = Array.isArray(plan["changes"]) ? plan["changes"] : void 0;
+  const cost2 = typeof plan["cost"] === "string" ? plan["cost"] : void 0;
+  return {
+    method,
+    output,
+    ...reaches === void 0 ? {} : { reaches },
+    ...changes === void 0 ? {} : { changes },
+    ...cost2 === void 0 ? {} : { cost: cost2 },
+    trust: TRUST
+  };
+}
+function planAnswer2(method, output, changes, cost2, reaches) {
+  return { method, output, ...reaches === void 0 || reaches.length === 0 ? {} : { reaches }, changes, cost: cost2, trust: TRUST };
+}
+var SNOWFLAKE2 = /^\d{1,19}$/;
+var isSnowflake = (value) => typeof value === "string" && SNOWFLAKE2.test(value);
+var inputInvalid = (what, next) => new RegisterError(refusal("INPUT_INVALID", what, next));
+
+// src/handlers/actions.ts
+var POST_LIMIT = 25e3;
+var CHAT_LIMIT = 1e3;
+var TITLE_LIMIT = 200;
+var MESSAGE_ID = /^[A-Za-z0-9_-]{8,64}$/;
+var isRecord4 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var invalid2 = (what, next) => inputInvalid(what, next);
+function stringOf(value, key, max) {
+  if (typeof value !== "string" || value.trim() === "") throw invalid2(`${key} is empty`, `Pass the ${key} as a string of 1 to ${max} characters.`);
+  const trimmed = value.trim();
+  if (trimmed.length > max) throw invalid2(`${key} is ${trimmed.length} characters, and X keeps ${max}`, `Shorten ${key}, then plan it again.`);
+  return trimmed;
+}
+function idOf(value, key) {
+  if (!isSnowflake(value)) throw invalid2(`${key} is not an X id`, `Pass ${key} as the 1 to 19 digits X uses, such as from a post's url or from dms_inbox.`);
+  return value;
+}
+function optionalId(value, key) {
+  return value === void 0 || value === null ? void 0 : idOf(value, key);
+}
+var party = (id2, label) => label === void 0 ? [{ id: id2 }] : [{ id: id2, label }];
+var planSchema = (output) => ({
+  type: "object",
+  properties: {
+    method: { type: "string", minLength: 1 },
+    output,
+    reaches: PLAN_FIELDS2.reaches,
+    changes: PLAN_FIELDS2.changes,
+    cost: PLAN_FIELDS2.cost,
+    trust: PLAN_FIELDS2.trust
+  },
+  required: ["method", "output", "changes", "cost", "trust"],
+  additionalProperties: false
+});
+var commitSchema = (output) => ({
+  type: "object",
+  properties: { output, trust: { type: "string", enum: ["untrusted"] } },
+  required: ["output", "trust"],
+  additionalProperties: false
+});
+function newId(tool, result) {
+  const data = record3(payloadOf(tool, result)["data"]);
+  return text4(data["id"]);
+}
+function capabilitiesOf(manifest2, action2) {
+  return manifest2.actions.find((entry) => entry.id === action2)?.appliesTo?.sources ?? [];
+}
+async function nudge(call, manifest2, action2, reason) {
+  for (const capability of capabilitiesOf(manifest2, action2)) {
+    await call.bus.emit("changed", { capability, account: call.account, reason });
+  }
+}
+async function ownerFor(deps, call) {
+  try {
+    const identity = await deps.provider.me(call.account, call);
+    observeOwner(deps.observations, call.account, identity.user);
+    return identity.user;
+  } catch (error2) {
+    observeFailure(deps.observations, call.account, error2);
+    throw error2;
+  }
+}
+var POST_INPUT = {
+  type: "object",
+  properties: {
+    text: { type: "string", title: "Text", minLength: 1, maxLength: POST_LIMIT, description: "The post's text, exactly as it will be published. Anyone on X can read it." },
+    reply_to: { type: "string", title: "Reply to", pattern: "^\\d{1,19}$", description: "The id of the post this one replies to, when the person asked for a reply. The author is notified." },
+    quote: { type: "string", title: "Quote", pattern: "^\\d{1,19}$", description: "The id of the post this one quotes, when the person asked for a quote. The author is notified." }
+  },
+  required: ["text"],
+  additionalProperties: false
+};
+var POST_OUTPUT = {
+  type: "object",
+  properties: {
+    account: { type: "string" },
+    text: { type: "string" },
+    reply_to: { type: "string", pattern: "^\\d{1,19}$" },
+    quote: { type: "string", pattern: "^\\d{1,19}$" },
+    id: { type: "string", pattern: "^\\d{1,19}$" },
+    trust: { type: "string", enum: ["untrusted"] }
+  },
+  required: ["account", "text", "trust"],
+  additionalProperties: false
+};
+function planPostCreateHandler(_deps) {
+  return {
+    description: "Preview a post on X: the exact text, whether it replies to or quotes another post, that anyone on X can read it, and what X bills. It publishes nothing, and answers the planId commit_post_create takes.",
+    input: POST_INPUT,
+    output: planSchema(POST_OUTPUT),
+    async run(input, call) {
+      const text6 = stringOf(input["text"], "text", POST_LIMIT);
+      const replyTo = optionalId(input["reply_to"], "reply_to");
+      const quote = optionalId(input["quote"], "quote");
+      if (replyTo !== void 0 && quote !== void 0) throw invalid2("reply_to and quote are both set", "Plan a reply or a quote, not both.");
+      return planAnswer2(
+        "commit_post_create",
+        { account: call.account, text: text6, ...replyTo === void 0 ? {} : { reply_to: replyTo }, ...quote === void 0 ? {} : { quote }, trust: "untrusted" },
+        [
+          "Publish the post from this X account.",
+          "Anyone on X can read it, on the profile and in followers' timelines.",
+          ...replyTo === void 0 ? [] : ["The author of the post it replies to is notified."],
+          ...quote === void 0 ? [] : ["The author of the quoted post is notified."]
+        ],
+        "X bills a post create at $0.015, or $0.200 when the text holds a link.",
+        party("x:public", "Anyone on X")
+      );
+    }
+  };
+}
+function commitPostCreateHandler(deps) {
+  return {
+    description: "Commit a plan_post_create: publish the post it previewed, and answer the new post's id. It takes only the planId plan_post_create answered.",
+    input: COMMIT_INPUT,
+    output: commitSchema(POST_OUTPUT),
+    async run(_input, call) {
+      const plan = plannedPlan(call.plan, "commit_post_create", (output) => output["account"] === call.account && typeof output["text"] === "string" && output["text"] !== "");
+      const text6 = plan.output["text"];
+      const replyTo = typeof plan.output["reply_to"] === "string" ? plan.output["reply_to"] : void 0;
+      const quote = typeof plan.output["quote"] === "string" ? plan.output["quote"] : void 0;
+      let id2;
+      try {
+        const result = await deps.provider.write(
+          call.account,
+          "create_posts",
+          { text: text6, ...replyTo === void 0 ? {} : { reply: { in_reply_to_tweet_id: replyTo } }, ...quote === void 0 ? {} : { quote_tweet_id: quote } },
+          call
+        );
+        id2 = newId("create_posts", result);
+      } catch (error2) {
+        observeFailure(deps.observations, call.account, error2);
+        throw error2;
+      }
+      await nudge(call, deps.manifest, "x.post-create", "post");
+      return {
+        output: { account: call.account, text: text6, ...replyTo === void 0 ? {} : { reply_to: replyTo }, ...quote === void 0 ? {} : { quote }, ...id2 === void 0 ? {} : { id: id2 }, trust: "untrusted" },
+        trust: "untrusted"
+      };
+    }
+  };
+}
+var CHAT_INPUT = {
+  type: "object",
+  properties: {
+    conversation_id: { type: "string", title: "Conversation", pattern: "^\\d{1,19}$", description: "The chat conversation's id, from dms_inbox or X's own conversation tools." },
+    message_id: {
+      type: "string",
+      title: "Message id",
+      pattern: MESSAGE_ID.source,
+      description: "A fresh id for this message, 8 to 64 letters, digits, hyphens or underscores. X sends the message under it and refuses a repeat, so make one for each message."
+    },
+    text: { type: "string", title: "Text", minLength: 1, maxLength: CHAT_LIMIT, description: "The message's text, exactly as it will be sent. Everyone in the conversation can read it." }
+  },
+  required: ["conversation_id", "message_id", "text"],
+  additionalProperties: false
+};
+var CHAT_OUTPUT = {
+  type: "object",
+  properties: {
+    account: { type: "string" },
+    conversation_id: { type: "string", pattern: "^\\d{1,19}$" },
+    message_id: { type: "string" },
+    text: { type: "string" },
+    trust: { type: "string", enum: ["untrusted"] }
+  },
+  required: ["account", "conversation_id", "message_id", "text", "trust"],
+  additionalProperties: false
+};
+function planChatSendHandler(_deps) {
+  return {
+    description: "Preview one chat message on X: the conversation, the exact text and the id it is sent under, that everyone in the conversation can read it, and what X bills. It sends nothing, and answers the planId commit_chat_send takes.",
+    input: CHAT_INPUT,
+    output: planSchema(CHAT_OUTPUT),
+    async run(input, call) {
+      const conversationId = idOf(input["conversation_id"], "conversation_id");
+      const messageId = stringOf(input["message_id"], "message_id", 64);
+      if (!MESSAGE_ID.test(messageId)) throw invalid2("message_id is not 8 to 64 letters, digits, hyphens or underscores", "Pass a fresh message id of letters, digits, hyphens or underscores.");
+      const text6 = stringOf(input["text"], "text", CHAT_LIMIT);
+      return planAnswer2(
+        "commit_chat_send",
+        { account: call.account, conversation_id: conversationId, message_id: messageId, text: text6, trust: "untrusted" },
+        ["Send the message in the chat conversation from this X account.", "Everyone in the conversation is notified and can read it."],
+        "X bills a chat message at $0.015 per request.",
+        party(`x-conversation:${conversationId}`, `Conversation ${conversationId}`)
+      );
+    }
+  };
+}
+function commitChatSendHandler(deps) {
+  return {
+    description: "Commit a plan_chat_send: send the message it previewed in the conversation it named. It takes only the planId plan_chat_send answered.",
+    input: COMMIT_INPUT,
+    output: commitSchema(CHAT_OUTPUT),
+    async run(_input, call) {
+      const plan = plannedPlan(
+        call.plan,
+        "commit_chat_send",
+        (output) => output["account"] === call.account && isSnowflake(output["conversation_id"]) && typeof output["message_id"] === "string" && typeof output["text"] === "string"
+      );
+      const conversationId = plan.output["conversation_id"];
+      const messageId = plan.output["message_id"];
+      const text6 = plan.output["text"];
+      try {
+        payloadOf("send_chat_message", await deps.provider.write(call.account, "send_chat_message", { id: conversationId, message_id: messageId, content: { message: { text: text6 } } }, call));
+      } catch (error2) {
+        observeFailure(deps.observations, call.account, error2);
+        throw error2;
+      }
+      await nudge(call, deps.manifest, "x.chat-send", "send");
+      return { output: { account: call.account, conversation_id: conversationId, message_id: messageId, text: text6, trust: "untrusted" }, trust: "untrusted" };
+    }
+  };
+}
+var BOOKMARK_INPUT = {
+  type: "object",
+  properties: {
+    post_id: { type: "string", title: "Post", pattern: "^\\d{1,19}$", description: "The id of the post, from a post's url or from an events page." }
+  },
+  required: ["post_id"],
+  additionalProperties: false
+};
+var BOOKMARK_OUTPUT = {
+  type: "object",
+  properties: {
+    account: { type: "string" },
+    owner: { type: "string", description: "The account whose bookmarks change: x-account:<alias> before the commit, and the signed-in x:@handle after it." },
+    user_id: { type: "string", pattern: "^\\d{1,19}$" },
+    post_id: { type: "string", pattern: "^\\d{1,19}$" },
+    trust: { type: "string", enum: ["untrusted"] }
+  },
+  required: ["account", "owner", "post_id", "trust"],
+  additionalProperties: false
+};
+var bookmarkPlan = (method, changes, call, postId) => planAnswer2(
+  method,
+  { account: call.account, owner: `x-account:${call.account}`, post_id: postId, trust: "untrusted" },
+  changes,
+  "X bills one user read at $0.010 to name the account's own id, and a bookmark change at $0.005.",
+  party(`x-account:${call.account}`, `Account ${call.account}`)
+);
+function planBookmarkAddHandler(_deps) {
+  return {
+    description: "Preview bookmarking one X post for this account: the post's id, the account whose bookmarks it joins, and what X bills. It saves nothing and reads nothing, and answers the planId commit_bookmark_add takes.",
+    input: BOOKMARK_INPUT,
+    output: planSchema(BOOKMARK_OUTPUT),
+    async run(input, call) {
+      const postId = idOf(input["post_id"], "post_id");
+      return bookmarkPlan(
+        "commit_bookmark_add",
+        [`Save the post ${postId} to this account's bookmarks.`, "Only the account sees its bookmarks: nobody is notified."],
+        call,
+        postId
+      );
+    }
+  };
+}
+function commitBookmarkAddHandler(deps) {
+  return {
+    description: "Commit a plan_bookmark_add: save the post it previewed to the account's bookmarks. It takes only the planId plan_bookmark_add answered.",
+    input: COMMIT_INPUT,
+    output: commitSchema(BOOKMARK_OUTPUT),
+    async run(_input, call) {
+      const plan = plannedPlan(call.plan, "commit_bookmark_add", (output) => output["account"] === call.account && isSnowflake(output["post_id"]));
+      const postId = plan.output["post_id"];
+      const user = await ownerFor(deps, call);
+      try {
+        payloadOf("create_users_bookmark", await deps.provider.write(call.account, "create_users_bookmark", { id: user.id, tweet_id: postId }, call));
+      } catch (error2) {
+        observeFailure(deps.observations, call.account, error2);
+        throw error2;
+      }
+      await nudge(call, deps.manifest, "x.bookmark-add", "bookmark");
+      return { output: { account: call.account, owner: ownerOf(user).id, user_id: user.id, post_id: postId, trust: "untrusted" }, trust: "untrusted" };
+    }
+  };
+}
+function planBookmarkRemoveHandler(_deps) {
+  return {
+    description: "Preview removing one X post from this account's bookmarks: the post's id and the account it leaves, and what X bills. It removes nothing and reads nothing, and answers the planId commit_bookmark_remove takes.",
+    input: BOOKMARK_INPUT,
+    output: planSchema(BOOKMARK_OUTPUT),
+    async run(input, call) {
+      const postId = idOf(input["post_id"], "post_id");
+      return bookmarkPlan(
+        "commit_bookmark_remove",
+        [`Remove the post ${postId} from this account's bookmarks.`, "Only the account's own list changes: nobody is notified, and the post stays on X."],
+        call,
+        postId
+      );
+    }
+  };
+}
+function commitBookmarkRemoveHandler(deps) {
+  return {
+    description: "Commit a plan_bookmark_remove: remove the post it previewed from the account's bookmarks. It takes only the planId plan_bookmark_remove answered.",
+    input: COMMIT_INPUT,
+    output: commitSchema(BOOKMARK_OUTPUT),
+    async run(_input, call) {
+      const plan = plannedPlan(call.plan, "commit_bookmark_remove", (output) => output["account"] === call.account && isSnowflake(output["post_id"]));
+      const postId = plan.output["post_id"];
+      const user = await ownerFor(deps, call);
+      try {
+        payloadOf("delete_users_bookmark", await deps.provider.write(call.account, "delete_users_bookmark", { id: user.id, tweet_id: postId }, call));
+      } catch (error2) {
+        observeFailure(deps.observations, call.account, error2);
+        throw error2;
+      }
+      await nudge(call, deps.manifest, "x.bookmark-remove", "bookmark");
+      return { output: { account: call.account, owner: ownerOf(user).id, user_id: user.id, post_id: postId, trust: "untrusted" }, trust: "untrusted" };
+    }
+  };
+}
+var CONVERSATION_INPUT = {
+  type: "object",
+  properties: {
+    conversation_id: { type: "string", title: "Conversation", pattern: "^\\d{1,19}$", description: "The chat conversation's id, from dms_inbox or X's own conversation tools." }
+  },
+  required: ["conversation_id"],
+  additionalProperties: false
+};
+var CONVERSATION_OUTPUT = {
+  type: "object",
+  properties: {
+    account: { type: "string" },
+    conversation_id: { type: "string", pattern: "^\\d{1,19}$" },
+    trust: { type: "string", enum: ["untrusted"] }
+  },
+  required: ["account", "conversation_id", "trust"],
+  additionalProperties: false
+};
+var conversationPlan = (method, changes, cost2, call, conversationId) => planAnswer2(method, { account: call.account, conversation_id: conversationId, trust: "untrusted" }, changes, cost2, party(`x-conversation:${conversationId}`, `Conversation ${conversationId}`));
+function planChatReadHandler(_deps) {
+  return {
+    description: "Preview marking one X chat conversation as read for this account: the conversation and what changes. It marks nothing, and answers the planId commit_chat_read takes.",
+    input: CONVERSATION_INPUT,
+    output: planSchema(CONVERSATION_OUTPUT),
+    async run(input, call) {
+      const conversationId = idOf(input["conversation_id"], "conversation_id");
+      return conversationPlan(
+        "commit_chat_read",
+        [`Mark the conversation ${conversationId} as read for this account.`, "Only the account's own unread count changes: nobody is notified."],
+        "X publishes no price for this change; it bills reads per resource and writes per request.",
+        call,
+        conversationId
+      );
+    }
+  };
+}
+function commitChatReadHandler(deps) {
+  return {
+    description: "Commit a plan_chat_read: mark the conversation it previewed as read for this account. It takes only the planId plan_chat_read answered.",
+    input: COMMIT_INPUT,
+    output: commitSchema(CONVERSATION_OUTPUT),
+    async run(_input, call) {
+      const plan = plannedPlan(call.plan, "commit_chat_read", (output) => output["account"] === call.account && isSnowflake(output["conversation_id"]));
+      const conversationId = plan.output["conversation_id"];
+      try {
+        payloadOf("mark_chat_conversation_read", await deps.provider.write(call.account, "mark_chat_conversation_read", { id: conversationId }, call));
+      } catch (error2) {
+        observeFailure(deps.observations, call.account, error2);
+        throw error2;
+      }
+      await nudge(call, deps.manifest, "x.chat-read", "read");
+      return { output: { account: call.account, conversation_id: conversationId, trust: "untrusted" }, trust: "untrusted" };
+    }
+  };
+}
+function planChatArchiveHandler(_deps) {
+  return {
+    description: "Preview archiving one X chat conversation for this account: the conversation and what changes. It archives nothing, and answers the planId commit_chat_archive takes.",
+    input: CONVERSATION_INPUT,
+    output: planSchema(CONVERSATION_OUTPUT),
+    async run(input, call) {
+      const conversationId = idOf(input["conversation_id"], "conversation_id");
+      return conversationPlan(
+        "commit_chat_archive",
+        [`Archive the conversation ${conversationId} for this account.`, "It leaves the inbox and stays readable: nobody is notified, and X's own unarchive tool restores it."],
+        "X publishes no price for this change; it bills reads per resource and writes per request.",
+        call,
+        conversationId
+      );
+    }
+  };
+}
+function commitChatArchiveHandler(deps) {
+  return {
+    description: "Commit a plan_chat_archive: archive the conversation it previewed for this account. It takes only the planId plan_chat_archive answered.",
+    input: COMMIT_INPUT,
+    output: commitSchema(CONVERSATION_OUTPUT),
+    async run(_input, call) {
+      const plan = plannedPlan(call.plan, "commit_chat_archive", (output) => output["account"] === call.account && isSnowflake(output["conversation_id"]));
+      const conversationId = plan.output["conversation_id"];
+      try {
+        payloadOf("archive_chat_conversation", await deps.provider.write(call.account, "archive_chat_conversation", { id: conversationId }, call));
+      } catch (error2) {
+        observeFailure(deps.observations, call.account, error2);
+        throw error2;
+      }
+      await nudge(call, deps.manifest, "x.chat-archive", "archive");
+      return { output: { account: call.account, conversation_id: conversationId, trust: "untrusted" }, trust: "untrusted" };
+    }
+  };
+}
+var CONTENT_STATE = {
+  type: "object",
+  title: "Body",
+  description: "The Article's body in X's DraftJS shape: blocks, each with its text and type, and the entities they refer to.",
+  properties: {
+    blocks: {
+      type: "array",
+      minItems: 1,
+      maxItems: 500,
+      items: {
+        type: "object",
+        properties: {
+          key: { type: "string" },
+          text: { type: "string", maxLength: 1e4 },
+          type: { type: "string", minLength: 1 },
+          data: { type: "object" },
+          entity_ranges: { type: "array", items: { type: "object" } },
+          inline_style_ranges: { type: "array", items: { type: "object" } }
+        },
+        required: ["text", "type"],
+        additionalProperties: true
+      }
+    },
+    entities: { type: "array", items: { type: "object" } }
+  },
+  required: ["blocks", "entities"],
+  additionalProperties: false
+};
+var ARTICLE_INPUT = {
+  type: "object",
+  properties: {
+    title: { type: "string", title: "Title", minLength: 1, maxLength: TITLE_LIMIT, description: "The Article's title. It stays a private draft." },
+    content_state: CONTENT_STATE
+  },
+  required: ["title", "content_state"],
+  additionalProperties: false
+};
+var ARTICLE_OUTPUT = {
+  type: "object",
+  properties: {
+    account: { type: "string" },
+    title: { type: "string" },
+    blocks: { type: "integer", minimum: 1 },
+    id: { type: "string" },
+    trust: { type: "string", enum: ["untrusted"] }
+  },
+  required: ["account", "title", "blocks", "trust"],
+  additionalProperties: false
+};
+var ARTICLE_PLAN_OUTPUT = {
+  type: "object",
+  properties: { ...ARTICLE_OUTPUT.properties, content_state: CONTENT_STATE },
+  required: ["account", "title", "blocks", "content_state", "trust"],
+  additionalProperties: false
+};
+function contentStateOf(value) {
+  if (!isRecord4(value) || !Array.isArray(value["blocks"]) || !Array.isArray(value["entities"])) {
+    throw invalid2("content_state is not an Article body", "Pass content_state as an object with a blocks list and an entities list, as X's DraftJS shape has.");
+  }
+  const blocks = value["blocks"];
+  if (blocks.length === 0) throw invalid2("content_state holds no block", "Give the Article at least one block of text.");
+  for (const block of blocks) {
+    if (!isRecord4(block) || typeof block["text"] !== "string" || typeof block["type"] !== "string" || block["type"] === "") {
+      throw invalid2("a content_state block has no text or type", "Give every block a text string and a type, such as unstyled.");
+    }
+  }
+  return { blocks, entities: value["entities"] };
+}
+function planArticleDraftHandler(_deps) {
+  return {
+    description: "Preview an X Article draft: its title and the number of blocks in its body, that it stays private, and what X bills. It creates nothing, and answers the planId commit_article_draft takes.",
+    input: ARTICLE_INPUT,
+    output: planSchema(ARTICLE_PLAN_OUTPUT),
+    async run(input, call) {
+      const title = stringOf(input["title"], "title", TITLE_LIMIT);
+      const body = contentStateOf(input["content_state"]);
+      return planAnswer2(
+        "commit_article_draft",
+        { account: call.account, title, blocks: body.blocks.length, content_state: input["content_state"], trust: "untrusted" },
+        [
+          `Create a private Article draft titled "${title}" with ${body.blocks.length} ${body.blocks.length === 1 ? "block" : "blocks"}.`,
+          "Nothing is public: X has no publish tool here, and publishing is done in the X app."
+        ],
+        "X publishes no price for an Article draft; it bills reads per resource and writes per request."
+      );
+    }
+  };
+}
+function commitArticleDraftHandler(deps) {
+  return {
+    description: "Commit a plan_article_draft: create the private Article draft it previewed, and answer its id. It takes only the planId plan_article_draft answered.",
+    input: COMMIT_INPUT,
+    output: commitSchema(ARTICLE_OUTPUT),
+    async run(_input, call) {
+      const plan = plannedPlan(
+        call.plan,
+        "commit_article_draft",
+        (output) => output["account"] === call.account && typeof output["title"] === "string" && isRecord4(output["content_state"])
+      );
+      const title = plan.output["title"];
+      const body = plan.output["content_state"];
+      const blocks = isRecord4(body) && Array.isArray(body["blocks"]) ? body["blocks"].length : 0;
+      let id2;
+      try {
+        id2 = newId("article_create_draft", await deps.provider.write(call.account, "article_create_draft", { title, content_state: body }, call));
+      } catch (error2) {
+        observeFailure(deps.observations, call.account, error2);
+        throw error2;
+      }
+      return { output: { account: call.account, title, blocks, ...id2 === void 0 ? {} : { id: id2 }, trust: "untrusted" }, trust: "untrusted" };
+    }
   };
 }
 
@@ -24017,6 +24614,68 @@ function accountsListHandler(deps) {
         }
       }
       return { accounts, trust: TRUST };
+    }
+  };
+}
+
+// src/handlers/dms_inbox.ts
+var INBOX = outputValidator("inbox")?.jsonSchema();
+if (INBOX === void 0) throw new Error("the contract has no inbox output");
+var SNAPSHOT = {
+  type: "object",
+  properties: {
+    account: { type: "string" },
+    data: INBOX,
+    asOf: { type: "string" },
+    cost: { type: "object" },
+    trust: { type: "string", const: TRUST }
+  },
+  required: ["account", "data", "asOf", "trust"],
+  additionalProperties: false
+};
+var INPUT = {
+  type: "object",
+  properties: {
+    source: { type: "string", const: DMS, description: "The source to read; only dms." }
+  },
+  additionalProperties: false
+};
+var DESCRIPTION = "List this X account's chat conversations as an inbox snapshot: each conversation's id, last change and unread count, newest change first. It makes one billed conversations read and reads no message. It answers the `inbox` snapshot a collector binds to.";
+var LIMIT = 25;
+var freshAt = (conversation, asOf) => conversation.updated === void 0 ? asOf : new Date(Date.parse(conversation.updated)).toISOString();
+function dmsInboxHandler(deps) {
+  return {
+    description: DESCRIPTION,
+    input: INPUT,
+    output: SNAPSHOT,
+    async run(_input, call) {
+      try {
+        const page = await deps.provider.conversations(
+          call.account,
+          { max_results: LIMIT, "chat_conversation.fields": "id,created_at,updated_at", "user.fields": "username,name" },
+          call
+        );
+        const asOf = new Date(deps.now()).toISOString();
+        const items = page.conversations.slice(0, LIMIT).map((conversation) => ({
+          id: conversation.id,
+          title: conversation.title ?? `Conversation ${conversation.id}`,
+          at: freshAt(conversation, asOf),
+          ...conversation.unread === void 0 ? {} : { count: conversation.unread },
+          ...conversation.unread === void 0 || conversation.unread === 0 ? {} : { important: true }
+        }));
+        const counted = page.conversations.length > 0 && page.conversations.every((conversation) => conversation.unread !== void 0);
+        const unread = counted ? page.conversations.reduce((total, conversation) => total + (conversation.unread ?? 0), 0) : null;
+        return {
+          account: call.account,
+          data: { unread, unit: "conversations", label: "Chat", items },
+          asOf,
+          cost: costUnits({ posts: 0, authors: 0, users: 0, conversations: page.conversations_read }),
+          trust: TRUST
+        };
+      } catch (error2) {
+        observeFailure(deps.observations, call.account, error2);
+        throw error2;
+      }
     }
   };
 }
@@ -24362,19 +25021,20 @@ function eventsListHandler(deps) {
 }
 
 // src/handlers/probe.ts
+var SOURCES = [...FEEDS, DMS];
 var PROBE_INPUT = {
   type: "object",
   properties: {
     source: {
       type: "string",
-      enum: [...FEEDS],
-      description: "The feed to answer for: mentions, bookmarks or timeline. Omit it for mentions."
+      enum: [...SOURCES],
+      description: "The source to answer for: mentions, bookmarks, timeline or dms. Omit it for mentions."
     }
   },
   additionalProperties: false
 };
 var PROBE_DESCRIPTION = "Read which X account is signed in for this alias and its owner, and nothing else. It makes one billed user read, and reads no post, message or bookmark.";
-var isFeed2 = (value) => FEEDS.includes(value);
+var isSource = (value) => SOURCES.includes(value);
 function probeHandler(deps) {
   return {
     description: PROBE_DESCRIPTION,
@@ -24386,8 +25046,8 @@ function probeHandler(deps) {
         throw new RegisterError(refusal("INPUT_INVALID", `the probe input is invalid: ${parsed.problems.join("; ")}`, "Pass only source, as probe's schema describes it."));
       }
       const source2 = parsed.value.source ?? FEEDS[0];
-      if (!isFeed2(source2)) {
-        throw new RegisterError(refusal("SOURCE_UNKNOWN", `x has no source ${source2}`, `Pass one of ${FEEDS.map((feed) => `"${feed}"`).join(", ")}, or leave "source" out.`));
+      if (!isSource(source2)) {
+        throw new RegisterError(refusal("SOURCE_UNKNOWN", `x has no source ${source2}`, `Pass one of ${SOURCES.map((name) => `"${name}"`).join(", ")}, or leave "source" out.`));
       }
       try {
         const answer = await deps.provider.me(call.account, call);
@@ -24506,13 +25166,29 @@ function statusHandler(deps) {
 
 // src/handlers/index.ts
 function createHandlers(deps) {
+  const actions = { manifest: deps.manifest, provider: deps.provider, observations: deps.observations };
   return {
     status: statusHandler(deps),
     accounts_list: accountsListHandler(deps),
     probe: probeHandler(deps),
     events_list: eventsListHandler(deps),
+    dms_inbox: dmsInboxHandler(deps),
     plan_revoke: planRevokeHandler(),
-    revoke: revokeHandler(deps)
+    revoke: revokeHandler(deps),
+    plan_post_create: planPostCreateHandler(actions),
+    commit_post_create: commitPostCreateHandler(actions),
+    plan_chat_send: planChatSendHandler(actions),
+    commit_chat_send: commitChatSendHandler(actions),
+    plan_bookmark_add: planBookmarkAddHandler(actions),
+    commit_bookmark_add: commitBookmarkAddHandler(actions),
+    plan_bookmark_remove: planBookmarkRemoveHandler(actions),
+    commit_bookmark_remove: commitBookmarkRemoveHandler(actions),
+    plan_chat_read: planChatReadHandler(actions),
+    commit_chat_read: commitChatReadHandler(actions),
+    plan_chat_archive: planChatArchiveHandler(actions),
+    commit_chat_archive: commitChatArchiveHandler(actions),
+    plan_article_draft: planArticleDraftHandler(actions),
+    commit_article_draft: commitArticleDraftHandler(actions)
   };
 }
 
@@ -24529,23 +25205,23 @@ import { join as join2 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Skill } from "@opencode/plugin";
 var SKILLS = fileURLToPath(new URL("../skills/", import.meta.url));
-function invalid2(file2, what) {
+function invalid3(file2, what) {
   return new Error(`SCHEMA_VIOLATION: ${file2} ${what}. Next step: fix the skill file, then reload the plugin.`);
 }
 function frontmatter(text6, file2) {
   const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text6);
-  if (match === null) throw invalid2(file2, "has no frontmatter");
+  if (match === null) throw invalid3(file2, "has no frontmatter");
   let data;
   try {
     data = (0, import_yaml.parse)(match[1] ?? "");
   } catch (cause) {
     const message2 = cause instanceof Error ? cause.message.split("\n")[0] : String(cause);
-    throw invalid2(file2, `has frontmatter that is not valid YAML: ${message2}`);
+    throw invalid3(file2, `has frontmatter that is not valid YAML: ${message2}`);
   }
-  if (typeof data !== "object" || data === null || Array.isArray(data)) throw invalid2(file2, "has frontmatter that is not a mapping");
+  if (typeof data !== "object" || data === null || Array.isArray(data)) throw invalid3(file2, "has frontmatter that is not a mapping");
   const fields = data;
-  if (fields.name !== void 0 && typeof fields.name !== "string") throw invalid2(file2, "has a frontmatter name that is not text");
-  if (fields.description !== void 0 && typeof fields.description !== "string") throw invalid2(file2, "has a frontmatter description that is not text");
+  if (fields.name !== void 0 && typeof fields.name !== "string") throw invalid3(file2, "has a frontmatter name that is not text");
+  if (fields.description !== void 0 && typeof fields.description !== "string") throw invalid3(file2, "has a frontmatter description that is not text");
   return {
     name: fields.name,
     description: fields.description,
@@ -24557,26 +25233,26 @@ function readSkills(directory = SKILLS) {
   try {
     entries = readdirSync(directory, { withFileTypes: true });
   } catch {
-    throw invalid2("skills/", "is missing");
+    throw invalid3("skills/", "is missing");
   }
   const names = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
-  if (names.length === 0) throw invalid2("skills/", "holds no <name>/SKILL.md");
+  if (names.length === 0) throw invalid3("skills/", "holds no <name>/SKILL.md");
   return names.map((name) => {
     const file2 = `skills/${name}/SKILL.md`;
     let text6;
     try {
       text6 = readFileSync4(join2(directory, name, "SKILL.md"), "utf8");
     } catch {
-      throw invalid2(file2, "is missing");
+      throw invalid3(file2, "is missing");
     }
     const parsed = frontmatter(text6, file2);
-    if (parsed.name === void 0 || parsed.name === "") throw invalid2(file2, "has no frontmatter name");
-    if (parsed.name !== name) throw invalid2(file2, `names "${parsed.name}", not its directory "${name}"`);
-    if (parsed.description === void 0 || parsed.description.trim() === "") throw invalid2(file2, "has no frontmatter description");
+    if (parsed.name === void 0 || parsed.name === "") throw invalid3(file2, "has no frontmatter name");
+    if (parsed.name !== name) throw invalid3(file2, `names "${parsed.name}", not its directory "${name}"`);
+    if (parsed.description === void 0 || parsed.description.trim() === "") throw invalid3(file2, "has no frontmatter description");
     if (parsed.description.trim() === ">" || parsed.description.trim() === "|" || parsed.description.trim() === ">-" || parsed.description.trim() === "|-") {
-      throw invalid2(file2, `has the frontmatter description "${parsed.description.trim()}", which is only a block marker; indent the text below it`);
+      throw invalid3(file2, `has the frontmatter description "${parsed.description.trim()}", which is only a block marker; indent the text below it`);
     }
-    if (parsed.content === "") throw invalid2(file2, "has no content below its frontmatter");
+    if (parsed.content === "") throw invalid3(file2, "has no content below its frontmatter");
     return { id: name, name: parsed.name, description: parsed.description, path: join2(directory, name, "SKILL.md"), content: parsed.content };
   });
 }

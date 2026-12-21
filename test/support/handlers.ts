@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { accountsOf, type AccountProfile } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import type { Bus, BusEventData, BusEventName } from "@we-the-rebel-alliance/plugin-contract/bus"
 import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
 import { createObservations } from "../../src/accounts.js"
 import { createHandlers } from "../../src/handlers/index.js"
@@ -17,15 +18,33 @@ process.on("exit", () => rmSync(data, { recursive: true, force: true }))
 /** Every page this suite records is read at this fixed moment. */
 const NOW = Date.parse("2026-11-25T12:00:00.000Z")
 
+/** One bus event a handler emitted. */
+interface Sent {
+  readonly event: BusEventName
+  readonly data: BusEventData[BusEventName]
+}
+
+/** A bus that records what a handler emits, so a test can read the nudges a commit made. */
+function recordingBus(sent: Sent[] = []): Bus {
+  return {
+    name: "x",
+    async emit(event, data) {
+      sent.push({ event, data })
+      return { ok: true }
+    },
+  }
+}
+
 interface Harness {
   readonly handlers: ReturnType<typeof createHandlers>
   readonly fake: FakeX
   readonly observations: ReturnType<typeof createObservations>
   readonly profiles: readonly AccountProfile[]
+  readonly sent: Sent[]
   call(account?: string, extra?: Partial<MethodCall>): MethodCall
 }
 
-/** The handler table for the two invented aliases, with a fixed clock. */
+/** The handler table for the two invented aliases, with a fixed clock and a recording bus. */
 export function harness(options: { readonly accounts?: Record<string, Record<string, unknown>>; readonly maxCalls?: number } = {}): Harness {
   const settings = { accounts: options.accounts ?? { work: {}, personal: {} } }
   const plan = accountsOf(manifest, settings)
@@ -43,11 +62,13 @@ export function harness(options: { readonly accounts?: Record<string, Record<str
     now: () => NOW,
     problems: () => [],
   })
+  const sent: Sent[] = []
   return {
     handlers,
     fake,
     observations,
     profiles: plan.value.accounts,
+    sent,
     call(account = "work", extra = {}) {
       return {
         sessionID: "ses_fixture",
@@ -57,7 +78,7 @@ export function harness(options: { readonly accounts?: Record<string, Record<str
         signal: new AbortController().signal,
         progress: async () => undefined,
         account,
-        bus: {} as MethodCall["bus"],
+        bus: recordingBus(sent),
         unguardedAgents: async () => ({ ok: true, agents: [] }),
         door: "tool",
         traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",

@@ -4,8 +4,8 @@
 // invented; no request leaves the test.
 import type { Feed, Provider, ReadCounts } from "../../src/provider/index.js"
 import type { ServerState } from "../../src/provider/errors.js"
-import type { PostsPage, XResult, XUser } from "../../src/provider/parse.js"
-import { postsPage } from "../../src/provider/parse.js"
+import type { ConversationsPage, PostsPage, XResult, XUser } from "../../src/provider/parse.js"
+import { conversationsPage, postsPage } from "../../src/provider/parse.js"
 
 interface FakePost {
   readonly id: string
@@ -15,12 +15,20 @@ interface FakePost {
   readonly author: { readonly id: string; readonly username: string; readonly name?: string }
 }
 
+interface FakeConversation {
+  readonly id: string
+  readonly updated: string
+  readonly unread?: number
+}
+
 interface Account {
   readonly user: XUser
   readonly feeds: Readonly<Record<Feed, readonly FakePost[]>>
+  readonly conversations: readonly FakeConversation[]
 }
 
 const author = (id: string, username: string) => ({ id, username })
+const fakeConversation = (id: string, updated: string, unread?: number): FakeConversation => ({ id, updated, ...(unread === undefined ? {} : { unread }) })
 
 const WORK = author("2001", "anawork")
 const KAI = author("2002", "kaim")
@@ -50,6 +58,10 @@ const ACCOUNTS: Readonly<Record<string, Account>> = {
         post("9202", "2026-11-20T09:20:00.000Z", "A second timeline post, with a link.", "7202", WORK),
       ],
     },
+    conversations: [
+      fakeConversation("8001", "2026-11-20T09:30:00.000Z", 2),
+      fakeConversation("8002", "2026-11-19T16:05:00.000Z", 0),
+    ],
   },
   personal: {
     user: { id: "1002", username: "AnaPersonal" },
@@ -58,6 +70,7 @@ const ACCOUNTS: Readonly<Record<string, Account>> = {
       bookmarks: [post("9401", "2026-11-17T20:10:00.000Z", "A personal bookmark.", "7401", PERSONAL)],
       timeline: [post("9501", "2026-11-17T21:15:00.000Z", "A personal timeline post.", "7501", ROWAN)],
     },
+    conversations: [fakeConversation("8101", "2026-11-17T18:00:00.000Z", 1)],
   },
   // Two posts share a timestamp, on purpose: a page boundary between them must not lose the second.
   same: {
@@ -70,6 +83,7 @@ const ACCOUNTS: Readonly<Record<string, Account>> = {
         post("9602", "2026-11-21T09:00:00.000Z", "The later post of the same shared second.", "7602", KAI),
       ],
     },
+    conversations: [],
   },
   // X lists bookmarks newest first; this account's two bookmarks prove the plugin lists them oldest first.
   pair: {
@@ -82,6 +96,7 @@ const ACCOUNTS: Readonly<Record<string, Account>> = {
       ],
       timeline: [],
     },
+    conversations: [],
   },
 }
 
@@ -149,6 +164,63 @@ function answer(account: string, feed: Feed, input: Readonly<Record<string, unkn
   return { result, page: postsPage(feed === "bookmarks" ? "get_users_bookmarks" : `get_users_${feed}`, result) }
 }
 
+/** X's answer for one conversations read: the account's conversations, newest change first, in the asked order. */
+function conversationsAnswer(account: string, input: Readonly<Record<string, unknown>>): XResult {
+  const held = ACCOUNTS[account]
+  if (held === undefined) throw new Error(`the fake X has no account ${account}`)
+  const sorted = [...held.conversations].sort((left, right) => Date.parse(right.updated) - Date.parse(left.updated))
+  const size = typeof input["max_results"] === "number" ? input["max_results"] : 20
+  const page = sorted.slice(0, size)
+  return {
+    content: [
+      {
+        type: "text",
+        text: JSON.stringify({
+          data: page.map((conversation) => ({
+            id: conversation.id,
+            created_at: conversation.updated,
+            updated_at: conversation.updated,
+            ...(conversation.unread === undefined ? {} : { unread_count: conversation.unread }),
+          })),
+          meta: { result_count: page.length },
+        }),
+      },
+    ],
+  }
+}
+
+/** The ids X answers for one of its writes, so a commit can answer a new post's or draft's id. */
+const WRITE_IDS: Readonly<Record<string, string>> = {
+  create_posts: "9901",
+  article_create_draft: "article_9601",
+  create_users_bookmark: "8001",
+  delete_users_bookmark: "8001",
+  mark_chat_conversation_read: "8001",
+  archive_chat_conversation: "8001",
+  send_chat_message: "8501",
+}
+
+/** X's own answer for one write, as the vendor's MCP server would return it: the new id in `data`. */
+function writeAnswer(account: string, tool: string, input: Readonly<Record<string, unknown>>): XResult {
+  const held = ACCOUNTS[account]
+  if (held === undefined) throw new Error(`the fake X has no account ${account}`)
+  const id = WRITE_IDS[tool] ?? "8801"
+  return {
+    content: [
+      {
+        type: "text",
+        text: JSON.stringify({
+          data: {
+            id,
+            ...(tool === "create_users_bookmark" || tool === "delete_users_bookmark" ? { bookmarked: tool === "create_users_bookmark" } : {}),
+            ...(tool === "send_chat_message" ? { message_id: input["message_id"] } : {}),
+          },
+        }),
+      },
+    ],
+  }
+}
+
 /** A fresh fake with both accounts connected. */
 export function createFakeX(): FakeX {
   const calls: FakeCall[] = []
@@ -172,6 +244,14 @@ export function createFakeX(): FakeX {
     async page(account: string, feed: Feed, input: Readonly<Record<string, unknown>>): Promise<PostsPage> {
       calls.push({ account, tool: `get_users_${feed}`, input })
       return answer(account, feed, input).page
+    },
+    async conversations(account: string, input: Readonly<Record<string, unknown>>): Promise<ConversationsPage> {
+      calls.push({ account, tool: "get_chat_conversations", input })
+      return conversationsPage("get_chat_conversations", conversationsAnswer(account, input))
+    },
+    async write(account: string, tool: string, input: Readonly<Record<string, unknown>>): Promise<XResult> {
+      calls.push({ account, tool, input })
+      return writeAnswer(account, tool, input)
     },
     async servers(): Promise<readonly ServerState[]> {
       return servers

@@ -1,15 +1,16 @@
 ---
 name: x
-description: "Read-only X (Twitter): posts, profiles, handles, x.com links, mentions, timelines, bookmarks, counts, trends, news, credit balance, sign-in. Not for a bare 'what are people saying' with no X named (use a web-search plugin). For any change, load x-write."
+description: "X: posts, profiles, handles, x.com links, mentions, timelines, bookmarks, the chat inbox, counts, trends, news, credit balance, sign-in. Not for a bare 'what are people saying' with no X named (use a web-search plugin). For any change, load x-write."
 ---
 # X
 
 Use X when the person asks about X: a post, a profile, a handle, an x.com link, mentions, their timeline, their
-bookmarks, news or trends on X, or which account the plugin is signed in to. Not for a general web question with no X
-named.
+bookmarks, their chat inbox, news or trends on X, or which account the plugin is signed in to. Not for a general web
+question with no X named.
 
 X's own tools are the vendor's MCP tools, passed through per account: `tools.x.<tool>` for the `default` alias and
-`tools["x-work"].<tool>` for `work`. The plugin adds `tools.x.status`, `tools.x.probe` and `tools.x.events_list`.
+`tools["x-work"].<tool>` for `work`. The plugin adds `tools.x.status`, `tools.x.probe`, `tools.x.events_list`,
+`tools.x.dms_inbox`, and the seven `plan_*` / `commit_*` pairs in the x-write skill.
 
 ## Accounts
 
@@ -41,7 +42,9 @@ $0.15." Never mention an estimate.
 - `get_users_mentions` and `get_users_timeline`: `id` from one `get_users_me` per session (reuse it, never guess),
   `start_time`, `end_time`, `max_results`.
 - `get_posts_counts_recent`: counts only, `query`, `granularity` "hour", `start_time`, `end_time`; recent posts only.
-- `get_usage_credits`: the payer's remaining credit in USD.
+- `get_chat_conversations` lists the chat inbox; `tools.x.dms_inbox` reads the same conversations as an `inbox` snapshot,
+  each with its id, last change and unread count, and reads no message text. A conversation's content is another call,
+  billed per message. `get_usage_credits`: the payer's remaining credit in USD.
 
 ## Search windows and operators
 

@@ -5,8 +5,11 @@
 import { parseProbeInput, probeResult, PROBE_SCHEMA } from "@we-the-rebel-alliance/plugin-contract/events"
 import { refusal, RegisterError } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { Observations } from "../accounts.js"
-import { FEEDS, type Feed, type Provider } from "../provider/index.js"
+import { DMS, FEEDS, type Feed, type Provider } from "../provider/index.js"
 import { costUnits, observeFailure, observeOwner, ownerOf } from "./shared.js"
+
+/** Every source a probe names: the three feeds and the direct-message inbox. */
+const SOURCES = [...FEEDS, DMS] as const
 
 /** The probe's input: the source whose page name it answers. The register adds `account`. */
 const PROBE_INPUT = {
@@ -14,8 +17,8 @@ const PROBE_INPUT = {
   properties: {
     source: {
       type: "string",
-      enum: [...FEEDS],
-      description: "The feed to answer for: mentions, bookmarks or timeline. Omit it for mentions.",
+      enum: [...SOURCES],
+      description: "The source to answer for: mentions, bookmarks, timeline or dms. Omit it for mentions.",
     },
   },
   additionalProperties: false,
@@ -25,7 +28,7 @@ const PROBE_DESCRIPTION =
   "Read which X account is signed in for this alias and its owner, and nothing else. It makes one billed user read, and " +
   "reads no post, message or bookmark."
 
-const isFeed = (value: string): value is Feed => (FEEDS as readonly string[]).includes(value)
+const isSource = (value: string): value is Feed | typeof DMS => (SOURCES as readonly string[]).includes(value)
 
 /** The `probe` handler. */
 export function probeHandler(deps: { readonly provider: Provider; readonly observations: Observations }) {
@@ -39,8 +42,8 @@ export function probeHandler(deps: { readonly provider: Provider; readonly obser
         throw new RegisterError(refusal("INPUT_INVALID", `the probe input is invalid: ${parsed.problems.join("; ")}`, "Pass only source, as probe's schema describes it."))
       }
       const source = parsed.value.source ?? FEEDS[0]
-      if (!isFeed(source)) {
-        throw new RegisterError(refusal("SOURCE_UNKNOWN", `x has no source ${source}`, `Pass one of ${FEEDS.map((feed) => `"${feed}"`).join(", ")}, or leave "source" out.`))
+      if (!isSource(source)) {
+        throw new RegisterError(refusal("SOURCE_UNKNOWN", `x has no source ${source}`, `Pass one of ${SOURCES.map((name) => `"${name}"`).join(", ")}, or leave "source" out.`))
       }
       try {
         const answer = await deps.provider.me(call.account, call)
