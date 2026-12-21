@@ -31,7 +31,7 @@ const npm = (...args: string[]) =>
 describe("the package", () => {
   test("is the standard's name, version, exports and files, with devDependencies only", () => {
     expect(pkg.name).toBe("@we-the-rebel-alliance/x-plugin")
-    expect(pkg.version).toBe("0.0.9")
+    expect(pkg.version).toBe("0.0.8")
     expect(pkg.exports).toEqual({
       "./server": "./dist/index.js",
       "./package.json": "./package.json",
@@ -239,7 +239,8 @@ describe("the manifest", () => {
     for (const [plan, commit] of Object.entries(pairs)) {
       expect(manifest.methods[plan]).toMatchObject({ class: "read", accounts: "optional", plans: true })
       const item = manifest.methods[commit]!
-      expect(item).toMatchObject({ accounts: "optional", commits: plan })
+      // A commit takes only its planId, so it names no account: the stored plan carries the alias.
+      expect(item).toMatchObject({ accounts: "none", commits: plan })
       expect(item.class).not.toBe("read")
       expect(item.effect).toBeUndefined()
       expect(item.operations?.length).toBeGreaterThan(0)

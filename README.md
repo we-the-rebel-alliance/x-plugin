@@ -73,8 +73,8 @@ another alias's posts. Every X call is billed to that app's developer account, a
 - **Not for:** a general-purpose X client, a credential store, X's own tools or their billing, or the plugin standard
   itself. `plugin-contract` holds the standard and its registration; X's hosted MCP server at
   `https://api.x.com/mcp` owns the 101 tools, and OpenCode holds each alias's OAuth token.
-- **Publishes:** a GitHub Release on tag `v0.0.9`, with the packed plugin
-  `we-the-rebel-alliance-x-plugin-0.0.9.tgz` for the `./server` entry and contract wire version 1,
+- **Publishes:** a GitHub Release on tag `v0.0.8`, with the packed plugin
+  `we-the-rebel-alliance-x-plugin-0.0.8.tgz` for the `./server` entry and contract wire version 1,
   `conformance.json` as the `plugin-kit` conformance report for plugin-contract `v0.10.0`, and `SHA256SUMS` as the
   SHA-256 digest of each.
 - **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.10.0`, pinned by tag in `package.json` and by commit
@@ -120,7 +120,7 @@ client id, and the callback URL `http://127.0.0.1:8766/callback` in the app's Us
 
 ```sh
 # Name the app's client id in the plugin's accounts option first; installation has the JSON block.
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.9
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.8
 opencode mcp auth x
 opencode
 ```
@@ -168,7 +168,7 @@ A release is a tag, not an npm package. The Release workflow runs on a `v*` tag,
 and bare-filename `SHA256SUMS`. A second job downloads the published files and runs `sha256sum -c SHA256SUMS` over them.
 The owner pushes the tag; an agent never does.
 
-A host installs the release tag, `github:we-the-rebel-alliance/x-plugin#v0.0.9`;
+A host installs the release tag, `github:we-the-rebel-alliance/x-plugin#v0.0.8`;
 [Release](docs/development/release.md) has the steps.
 
 ## Licence
@@ -190,19 +190,19 @@ MIT. See [LICENSE](LICENSE).
 | `revoke` | write | optional | none |
 | `dms_inbox` | read | optional | `get_chat_conversations` |
 | `plan_post_create` | read | optional | none |
-| `commit_post_create` | send | optional | `create_posts` |
+| `commit_post_create` | send | none | `create_posts` |
 | `plan_chat_send` | read | optional | none |
-| `commit_chat_send` | send | optional | `send_chat_message` |
+| `commit_chat_send` | send | none | `send_chat_message` |
 | `plan_bookmark_add` | read | optional | none |
-| `commit_bookmark_add` | write | optional | `get_users_me`, `create_users_bookmark` |
+| `commit_bookmark_add` | write | none | `get_users_me`, `create_users_bookmark` |
 | `plan_bookmark_remove` | read | optional | none |
-| `commit_bookmark_remove` | delete | optional | `get_users_me`, `delete_users_bookmark` |
+| `commit_bookmark_remove` | delete | none | `get_users_me`, `delete_users_bookmark` |
 | `plan_chat_read` | read | optional | none |
-| `commit_chat_read` | write | optional | `mark_chat_conversation_read` |
+| `commit_chat_read` | write | none | `mark_chat_conversation_read` |
 | `plan_chat_archive` | read | optional | none |
-| `commit_chat_archive` | write | optional | `archive_chat_conversation` |
+| `commit_chat_archive` | write | none | `archive_chat_conversation` |
 | `plan_article_draft` | read | optional | none |
-| `commit_article_draft` | write | optional | `article_create_draft` |
+| `commit_article_draft` | write | none | `article_create_draft` |
 | `mcp:get_broadcast` | read | optional | `get_broadcast` |
 | `mcp:get_broadcast_chat` | read | optional | `get_broadcast_chat` |
 | `mcp:get_chat_conversation` | read | optional | `get_chat_conversation` |

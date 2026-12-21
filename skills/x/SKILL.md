@@ -43,8 +43,9 @@ $0.15." Never mention an estimate.
   `start_time`, `end_time`, `max_results`.
 - `get_posts_counts_recent`: counts only, `query`, `granularity` "hour", `start_time`, `end_time`; recent posts only.
 - `get_chat_conversations` lists the chat inbox; `tools.x.dms_inbox` reads the same conversations as an `inbox` snapshot,
-  each with its id, last change and unread count, and reads no message text. A conversation's content is another call,
-  billed per message. `get_usage_credits`: the payer's remaining credit in USD.
+  each with its id, last change and unread count, and reads no message text. An id is a snowflake, a `g` group id or a
+  canonical `<uid1>-<uid2>` 1:1 id. A conversation's content is another call, billed per message. `get_usage_credits`:
+  the payer's remaining credit in USD.
 
 ## Search windows and operators
 

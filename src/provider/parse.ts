@@ -98,13 +98,22 @@ export interface Post {
   readonly author?: { readonly id: string; readonly username?: string; readonly name?: string }
 }
 
-/** One chat conversation X listed: its id, when it last changed, and how many messages it holds unread. */
+/** One chat conversation X listed: its id, when it last changed, its name and how many messages it holds unread. */
 interface Conversation {
   readonly id: string
   readonly updated?: string
   readonly title?: string
   readonly unread?: number
 }
+
+/**
+ * A chat conversation's id, in the three forms X uses: a numeric snowflake, a group id (`g` then its body), or a
+ * canonical 1:1 id, its two user ids joined by a hyphen.
+ */
+const CONVERSATION_ID = /^(?:\d{1,19}|g[A-Za-z0-9_-]{1,63}|\d{1,19}-\d{1,19})$/
+
+/** Whether `value` is a chat conversation id in one of the three forms X uses. */
+const isConversationId = (value: unknown): value is string => typeof value === "string" && CONVERSATION_ID.test(value)
 
 /** One page of conversations: the conversations, the next page's token, and how many X returned for the bill. */
 export interface ConversationsPage {
@@ -121,13 +130,37 @@ export function conversationsPage(tool: string, response: XResult): Conversation
   if (failure) throw failure
   const data = value["data"]
   if (data !== undefined && !Array.isArray(data)) throw unreadable(tool)
+  // `expansions: ["participant_ids"]` puts the participants' users in `includes`, so a group names its members.
+  const includes = record(value["includes"])
+  const users = new Map(
+    (Array.isArray(includes["users"]) ? includes["users"] : []).flatMap((entry) => {
+      const user = record(entry)
+      const id = text(user["id"])
+      const username = text(user["username"])
+      const name = text(user["name"])
+      if (id === undefined || (username === undefined && name === undefined)) return []
+      return [[id, { ...(username === undefined ? {} : { username }), ...(name === undefined ? {} : { name }) }] as const]
+    }),
+  )
+  /** The participants' labels, in the order X listed them, for a group that returns no `group_name`. */
+  const participantLabel = (entry: Record<string, unknown>): string | undefined => {
+    const ids = Array.isArray(entry["participant_ids"]) ? entry["participant_ids"] : []
+    const labels = ids.flatMap((id) => {
+      const user = users.get(String(id))
+      if (user === undefined) return []
+      if (user.name !== undefined) return [user.name]
+      if (user.username !== undefined) return [`@${user.username}`]
+      return []
+    })
+    return labels.length === 0 ? undefined : labels.join(", ")
+  }
   const conversations = ((data as unknown[] | undefined) ?? []).flatMap((entry): Conversation[] => {
     const conversation = record(entry)
     const id = text(conversation["id"])
-    if (id === undefined || !SNOWFLAKE.test(id)) return []
+    if (id === undefined || !isConversationId(id)) return []
     const updated = text(conversation["updated_at"]) ?? text(conversation["created_at"])
-    const title = text(conversation["title"]) ?? text(conversation["name"])
-    const unread = typeof conversation["unread_count"] === "number" && Number.isSafeInteger(conversation["unread_count"]) && conversation["unread_count"] >= 0 ? conversation["unread_count"] : undefined
+    const title = text(conversation["group_name"]) ?? participantLabel(conversation) ?? text(conversation["title"]) ?? text(conversation["name"])
+    const unread = typeof conversation["unread"] === "number" && Number.isSafeInteger(conversation["unread"]) && conversation["unread"] >= 0 ? conversation["unread"] : undefined
     return [
       {
         id,
@@ -137,7 +170,8 @@ export function conversationsPage(tool: string, response: XResult): Conversation
       },
     ]
   })
-  const next = text(record(value["meta"])["next_token"])
+  const meta = record(value["meta"])
+  const next = text(meta["next_token"])
   return { conversations, ...(next === undefined ? {} : { next }), conversations_read: Array.isArray(data) ? data.length : 0 }
 }
 

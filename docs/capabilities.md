@@ -16,19 +16,19 @@ this page adds the notes a person needs to read it.
 | `revoke` | write | optional | none |
 | `dms_inbox` | read | optional | `get_chat_conversations` |
 | `plan_post_create` | read | optional | none |
-| `commit_post_create` | send | optional | `create_posts` |
+| `commit_post_create` | send | none | `create_posts` |
 | `plan_chat_send` | read | optional | none |
-| `commit_chat_send` | send | optional | `send_chat_message` |
+| `commit_chat_send` | send | none | `send_chat_message` |
 | `plan_bookmark_add` | read | optional | none |
-| `commit_bookmark_add` | write | optional | `get_users_me`, `create_users_bookmark` |
+| `commit_bookmark_add` | write | none | `get_users_me`, `create_users_bookmark` |
 | `plan_bookmark_remove` | read | optional | none |
-| `commit_bookmark_remove` | delete | optional | `get_users_me`, `delete_users_bookmark` |
+| `commit_bookmark_remove` | delete | none | `get_users_me`, `delete_users_bookmark` |
 | `plan_chat_read` | read | optional | none |
-| `commit_chat_read` | write | optional | `mark_chat_conversation_read` |
+| `commit_chat_read` | write | none | `mark_chat_conversation_read` |
 | `plan_chat_archive` | read | optional | none |
-| `commit_chat_archive` | write | optional | `archive_chat_conversation` |
+| `commit_chat_archive` | write | none | `archive_chat_conversation` |
 | `plan_article_draft` | read | optional | none |
-| `commit_article_draft` | write | optional | `article_create_draft` |
+| `commit_article_draft` | write | none | `article_create_draft` |
 | `mcp:get_broadcast` | read | optional | `get_broadcast` |
 | `mcp:get_broadcast_chat` | read | optional | `get_broadcast_chat` |
 | `mcp:get_chat_conversation` | read | optional | `get_chat_conversation` |
@@ -210,11 +210,14 @@ needs the account's own id.
 
 `x.dms` is `kind: snapshot`, read by `dms_inbox`, in the same service as the feeds. It answers the contract's `inbox`
 output inside a snapshot envelope: `unread` is the sum the read reported or `null` when X reported none, and each item
-is one conversation with its id, last change and unread count. It is private, and the contract derives its category
-`chat` from its id, as it does for no other source here. Its signal is `bus`, because a commit that changes a
-conversation nudges `rpc.x.changed`. Its `maxBytes` is 64 KB, and one answer lists at most 25 conversations, so it
-stays inside the cap. X publishes one rate for a direct message read, $0.010 per resource, which the manifest declares
-per conversation.
+is one conversation with its id, last change and unread count, named by its group name, its participants or its id. A
+1:1 chat is named by its participants, because X sends no group name for it. It is private, and the contract derives
+its category `chat` from its id, as it does for no other source here. Its signal is `bus`, because a commit that
+changes a conversation nudges `rpc.x.changed`. Its `maxBytes` is 64 KB, and one answer lists at most 25 conversations,
+so it stays inside the cap: a title is flattened to one line of at most 120 characters, an item whose title or id holds
+a credential is dropped, `unread` is `null` when anything was dropped, and the whole serialized envelope is measured
+rather than only its `data`. X publishes one rate for a direct message read, $0.010 per resource, which the manifest
+declares per conversation.
 
 ## The seven actions
 
@@ -240,4 +243,14 @@ and `x.bookmark-remove` nudges `x.bookmarks`.
 
 A commit runs X's own tool through the provider shim, so the vendor's server still performs the write and the session's
 rules still apply to it. X's answer is untrusted data: a commit takes a new post's or draft's id from the answer, and no
-answer text reaches a preview.
+answer text reaches a preview. A commit declares `accounts: "none"`: it takes only the `planId` its preview answered,
+and the stored plan names the account. Before it runs X's tool it re-validates every field of the stored plan, so a plan
+the register holds is still the shape X reads: the trimmed text and its length, the id forms, the reply/quote
+exclusion, the message id, and the Article's title and its `content_state` with at least one block.
+
+A chat conversation id is any of the three forms X uses: a numeric snowflake, a `g`-prefixed group id, or a canonical
+`<uid1>-<uid2>` 1:1 id. `x.chat-read` and `x.chat-archive` take a `g` id for a group or the recipient's user id for a
+1:1 chat, and `x.chat-send`'s plaintext `content` applies to an unencrypted 1:1 chat.
+
+An Article body's serialized JSON is bounded at 40,000 bytes at its preview, with at most 500 blocks of 10,000
+characters each, so a valid plan never overflows the register's 65,536-byte plan.

@@ -42,7 +42,7 @@ a runner needs no SSH key. Never copy a contract module into this repository.
 Published installs use a release tag only:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.9
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.8
 ```
 
 During development, point a local OpenCode configuration at the checkout instead:

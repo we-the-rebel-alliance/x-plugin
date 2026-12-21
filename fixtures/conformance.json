@@ -403,15 +403,15 @@
             "label": "Chat",
             "items": [
               {
-                "id": "8001",
-                "title": "Conversation 8001",
+                "id": "g1w2x3y4z5",
+                "title": "Runbook review",
                 "at": "2026-11-20T09:30:00.000Z",
                 "count": 2,
                 "important": true
               },
               {
-                "id": "8002",
-                "title": "Conversation 8002",
+                "id": "1001-1002",
+                "title": "@AnaWork, @AnaPersonal",
                 "at": "2026-11-19T16:05:00.000Z",
                 "count": 0
               }
@@ -457,7 +457,7 @@
   "events": {
     "status": {
       "name": "x",
-      "version": "0.0.9",
+      "version": "0.0.8",
       "host": {
         "version": "2.6.4",
         "range": ">=2.5.1 <2.7.0",

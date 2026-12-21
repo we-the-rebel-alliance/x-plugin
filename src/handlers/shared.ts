@@ -12,7 +12,7 @@ import type { XUser } from "../provider/parse.js"
 export const EMPTY = { type: "object", properties: {}, additionalProperties: false } as const
 
 /** One line of at most `max` characters, ending in `…`, never splitting a surrogate pair. */
-function oneLine(text: string, max: number): string {
+export function oneLine(text: string, max: number): string {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: a provider's text is untrusted, and its control characters are what this flattens
   const clean = text.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim()
   if (clean.length <= max) return clean
@@ -118,6 +118,14 @@ export function planAnswer(
 const SNOWFLAKE = /^\d{1,19}$/
 /** Whether `value` is an X snowflake id. */
 export const isSnowflake = (value: unknown): value is string => typeof value === "string" && SNOWFLAKE.test(value)
+
+/**
+ * A chat conversation id, in the three forms X uses: a numeric snowflake, a group id (`g` then its body), or a
+ * canonical 1:1 id, its two user ids joined by a hyphen.
+ */
+const CONVERSATION_ID = /^(?:\d{1,19}|g[A-Za-z0-9_-]{1,63}|\d{1,19}-\d{1,19})$/
+/** Whether `value` is a chat conversation id in one of the three forms X uses. */
+export const isConversationId = (value: unknown): value is string => typeof value === "string" && CONVERSATION_ID.test(value)
 
 /** A refusal for an input this plugin will not pass to X. */
 export const inputInvalid = (what: string, next: string): RegisterError => new RegisterError(refusal("INPUT_INVALID", what, next))

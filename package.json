@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/x-plugin",
-  "version": "0.0.9",
+  "version": "0.0.8",
   "private": true,
   "description": "X for OpenCode: X's MCP tools per account, and one events read each for mentions, bookmarks and the timeline",
   "license": "MIT",
@@ -249,7 +249,7 @@
       },
       "commit_post_create": {
         "class": "send",
-        "accounts": "optional",
+        "accounts": "none",
         "operations": [
           "create_posts"
         ],
@@ -262,7 +262,7 @@
       },
       "commit_chat_send": {
         "class": "send",
-        "accounts": "optional",
+        "accounts": "none",
         "operations": [
           "send_chat_message"
         ],
@@ -275,7 +275,7 @@
       },
       "commit_bookmark_add": {
         "class": "write",
-        "accounts": "optional",
+        "accounts": "none",
         "operations": [
           "get_users_me",
           "create_users_bookmark"
@@ -289,7 +289,7 @@
       },
       "commit_bookmark_remove": {
         "class": "delete",
-        "accounts": "optional",
+        "accounts": "none",
         "operations": [
           "get_users_me",
           "delete_users_bookmark"
@@ -303,7 +303,7 @@
       },
       "commit_chat_read": {
         "class": "write",
-        "accounts": "optional",
+        "accounts": "none",
         "operations": [
           "mark_chat_conversation_read"
         ],
@@ -316,7 +316,7 @@
       },
       "commit_chat_archive": {
         "class": "write",
-        "accounts": "optional",
+        "accounts": "none",
         "operations": [
           "archive_chat_conversation"
         ],
@@ -329,7 +329,7 @@
       },
       "commit_article_draft": {
         "class": "write",
-        "accounts": "optional",
+        "accounts": "none",
         "operations": [
           "article_create_draft"
         ],
@@ -1328,43 +1328,24 @@
             },
             {
               "type": "object",
-              "title": "Commit",
               "properties": {
-                "output": {
-                  "type": "object",
-                  "title": "Preview",
-                  "properties": {
-                    "account": {
-                      "type": "string"
-                    },
-                    "text": {
-                      "type": "string"
-                    },
-                    "reply_to": {
-                      "type": "string",
-                      "pattern": "^\\d{1,19}$"
-                    },
-                    "quote": {
-                      "type": "string",
-                      "pattern": "^\\d{1,19}$"
-                    },
-                    "id": {
-                      "type": "string",
-                      "pattern": "^\\d{1,19}$"
-                    },
-                    "trust": {
-                      "type": "string",
-                      "enum": [
-                        "untrusted"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "account",
-                    "text",
-                    "trust"
-                  ],
-                  "additionalProperties": false
+                "account": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "reply_to": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "quote": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
                 },
                 "trust": {
                   "type": "string",
@@ -1374,10 +1355,12 @@
                 }
               },
               "required": [
-                "output",
+                "account",
+                "text",
                 "trust"
               ],
-              "additionalProperties": false
+              "additionalProperties": false,
+              "title": "Commit"
             }
           ]
         }
@@ -1401,8 +1384,8 @@
             "conversation_id": {
               "type": "string",
               "title": "Conversation",
-              "pattern": "^\\d{1,19}$",
-              "description": "The chat conversation's id, from dms_inbox or X's own conversation tools."
+              "pattern": "^(?:\\d{1,19}|g[A-Za-z0-9_-]{1,63}|\\d{1,19}-\\d{1,19})$",
+              "description": "The conversation's id from dms_inbox: digits for a numbered chat, a g-prefixed id for a group, or the recipient's user ID for a 1:1 chat."
             },
             "message_id": {
               "type": "string",
@@ -1415,7 +1398,7 @@
               "title": "Text",
               "minLength": 1,
               "maxLength": 1000,
-              "description": "The message's text, exactly as it will be sent. Everyone in the conversation can read it."
+              "description": "The message's text, exactly as it will be sent. Everyone in the conversation can read it. X's plaintext content applies to an unencrypted 1:1 chat."
             }
           },
           "required": [
@@ -1437,7 +1420,7 @@
                 },
                 "conversation_id": {
                   "type": "string",
-                  "pattern": "^\\d{1,19}$"
+                  "pattern": "^(?:\\d{1,19}|g[A-Za-z0-9_-]{1,63}|\\d{1,19}-\\d{1,19})$"
                 },
                 "message_id": {
                   "type": "string"
@@ -1463,40 +1446,19 @@
             },
             {
               "type": "object",
-              "title": "Commit",
               "properties": {
-                "output": {
-                  "type": "object",
-                  "title": "Preview",
-                  "properties": {
-                    "account": {
-                      "type": "string"
-                    },
-                    "conversation_id": {
-                      "type": "string",
-                      "pattern": "^\\d{1,19}$"
-                    },
-                    "message_id": {
-                      "type": "string"
-                    },
-                    "text": {
-                      "type": "string"
-                    },
-                    "trust": {
-                      "type": "string",
-                      "enum": [
-                        "untrusted"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "account",
-                    "conversation_id",
-                    "message_id",
-                    "text",
-                    "trust"
-                  ],
-                  "additionalProperties": false
+                "account": {
+                  "type": "string"
+                },
+                "conversation_id": {
+                  "type": "string",
+                  "pattern": "^(?:\\d{1,19}|g[A-Za-z0-9_-]{1,63}|\\d{1,19}-\\d{1,19})$"
+                },
+                "message_id": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
                 },
                 "trust": {
                   "type": "string",
@@ -1506,10 +1468,14 @@
                 }
               },
               "required": [
-                "output",
+                "account",
+                "conversation_id",
+                "message_id",
+                "text",
                 "trust"
               ],
-              "additionalProperties": false
+              "additionalProperties": false,
+              "title": "Commit"
             }
           ]
         }
@@ -1582,40 +1548,20 @@
             },
             {
               "type": "object",
-              "title": "Commit",
               "properties": {
-                "output": {
-                  "type": "object",
-                  "title": "Preview",
-                  "properties": {
-                    "account": {
-                      "type": "string"
-                    },
-                    "owner": {
-                      "type": "string"
-                    },
-                    "user_id": {
-                      "type": "string",
-                      "pattern": "^\\d{1,19}$"
-                    },
-                    "post_id": {
-                      "type": "string",
-                      "pattern": "^\\d{1,19}$"
-                    },
-                    "trust": {
-                      "type": "string",
-                      "enum": [
-                        "untrusted"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "account",
-                    "owner",
-                    "post_id",
-                    "trust"
-                  ],
-                  "additionalProperties": false
+                "account": {
+                  "type": "string"
+                },
+                "owner": {
+                  "type": "string"
+                },
+                "user_id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "post_id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
                 },
                 "trust": {
                   "type": "string",
@@ -1625,10 +1571,13 @@
                 }
               },
               "required": [
-                "output",
+                "account",
+                "owner",
+                "post_id",
                 "trust"
               ],
-              "additionalProperties": false
+              "additionalProperties": false,
+              "title": "Commit"
             }
           ]
         }
@@ -1699,40 +1648,20 @@
             },
             {
               "type": "object",
-              "title": "Commit",
               "properties": {
-                "output": {
-                  "type": "object",
-                  "title": "Preview",
-                  "properties": {
-                    "account": {
-                      "type": "string"
-                    },
-                    "owner": {
-                      "type": "string"
-                    },
-                    "user_id": {
-                      "type": "string",
-                      "pattern": "^\\d{1,19}$"
-                    },
-                    "post_id": {
-                      "type": "string",
-                      "pattern": "^\\d{1,19}$"
-                    },
-                    "trust": {
-                      "type": "string",
-                      "enum": [
-                        "untrusted"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "account",
-                    "owner",
-                    "post_id",
-                    "trust"
-                  ],
-                  "additionalProperties": false
+                "account": {
+                  "type": "string"
+                },
+                "owner": {
+                  "type": "string"
+                },
+                "user_id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "post_id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
                 },
                 "trust": {
                   "type": "string",
@@ -1742,10 +1671,13 @@
                 }
               },
               "required": [
-                "output",
+                "account",
+                "owner",
+                "post_id",
                 "trust"
               ],
-              "additionalProperties": false
+              "additionalProperties": false,
+              "title": "Commit"
             }
           ]
         }
@@ -1769,8 +1701,8 @@
             "conversation_id": {
               "type": "string",
               "title": "Conversation",
-              "pattern": "^\\d{1,19}$",
-              "description": "The chat conversation's id, from dms_inbox or X's own conversation tools."
+              "pattern": "^(?:\\d{1,19}|g[A-Za-z0-9_-]{1,63}|\\d{1,19}-\\d{1,19})$",
+              "description": "The conversation's id from dms_inbox: a g-prefixed id for a group, or the recipient's user ID for a 1:1 chat."
             }
           },
           "required": [
@@ -1790,7 +1722,7 @@
                 },
                 "conversation_id": {
                   "type": "string",
-                  "pattern": "^\\d{1,19}$"
+                  "pattern": "^(?:\\d{1,19}|g[A-Za-z0-9_-]{1,63}|\\d{1,19}-\\d{1,19})$"
                 },
                 "trust": {
                   "type": "string",
@@ -1808,32 +1740,13 @@
             },
             {
               "type": "object",
-              "title": "Commit",
               "properties": {
-                "output": {
-                  "type": "object",
-                  "title": "Preview",
-                  "properties": {
-                    "account": {
-                      "type": "string"
-                    },
-                    "conversation_id": {
-                      "type": "string",
-                      "pattern": "^\\d{1,19}$"
-                    },
-                    "trust": {
-                      "type": "string",
-                      "enum": [
-                        "untrusted"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "account",
-                    "conversation_id",
-                    "trust"
-                  ],
-                  "additionalProperties": false
+                "account": {
+                  "type": "string"
+                },
+                "conversation_id": {
+                  "type": "string",
+                  "pattern": "^(?:\\d{1,19}|g[A-Za-z0-9_-]{1,63}|\\d{1,19}-\\d{1,19})$"
                 },
                 "trust": {
                   "type": "string",
@@ -1843,10 +1756,12 @@
                 }
               },
               "required": [
-                "output",
+                "account",
+                "conversation_id",
                 "trust"
               ],
-              "additionalProperties": false
+              "additionalProperties": false,
+              "title": "Commit"
             }
           ]
         }
@@ -1870,8 +1785,8 @@
             "conversation_id": {
               "type": "string",
               "title": "Conversation",
-              "pattern": "^\\d{1,19}$",
-              "description": "The chat conversation's id, from dms_inbox or X's own conversation tools."
+              "pattern": "^(?:\\d{1,19}|g[A-Za-z0-9_-]{1,63}|\\d{1,19}-\\d{1,19})$",
+              "description": "The conversation's id from dms_inbox: a g-prefixed id for a group, or the recipient's user ID for a 1:1 chat."
             }
           },
           "required": [
@@ -1891,7 +1806,7 @@
                 },
                 "conversation_id": {
                   "type": "string",
-                  "pattern": "^\\d{1,19}$"
+                  "pattern": "^(?:\\d{1,19}|g[A-Za-z0-9_-]{1,63}|\\d{1,19}-\\d{1,19})$"
                 },
                 "trust": {
                   "type": "string",
@@ -1909,32 +1824,13 @@
             },
             {
               "type": "object",
-              "title": "Commit",
               "properties": {
-                "output": {
-                  "type": "object",
-                  "title": "Preview",
-                  "properties": {
-                    "account": {
-                      "type": "string"
-                    },
-                    "conversation_id": {
-                      "type": "string",
-                      "pattern": "^\\d{1,19}$"
-                    },
-                    "trust": {
-                      "type": "string",
-                      "enum": [
-                        "untrusted"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "account",
-                    "conversation_id",
-                    "trust"
-                  ],
-                  "additionalProperties": false
+                "account": {
+                  "type": "string"
+                },
+                "conversation_id": {
+                  "type": "string",
+                  "pattern": "^(?:\\d{1,19}|g[A-Za-z0-9_-]{1,63}|\\d{1,19}-\\d{1,19})$"
                 },
                 "trust": {
                   "type": "string",
@@ -1944,10 +1840,12 @@
                 }
               },
               "required": [
-                "output",
+                "account",
+                "conversation_id",
                 "trust"
               ],
-              "additionalProperties": false
+              "additionalProperties": false,
+              "title": "Commit"
             }
           ]
         }
@@ -1973,7 +1871,7 @@
             "content_state": {
               "type": "object",
               "title": "Body",
-              "description": "The Article's body in X's DraftJS shape: blocks, each with its text and type, and the entities they refer to.",
+              "description": "The Article's body in X's DraftJS shape: blocks, each with its text and type, and the entities they refer to. Its serialized JSON is at most 40,000 bytes.",
               "properties": {
                 "blocks": {
                   "type": "array",
@@ -2056,7 +1954,7 @@
                 "content_state": {
                   "type": "object",
                   "title": "Body",
-                  "description": "The Article's body in X's DraftJS shape: blocks, each with its text and type, and the entities they refer to.",
+                  "description": "The Article's body in X's DraftJS shape: blocks, each with its text and type, and the entities they refer to. Its serialized JSON is at most 40,000 bytes.",
                   "properties": {
                     "blocks": {
                       "type": "array",
@@ -2130,52 +2028,36 @@
             },
             {
               "type": "object",
-              "title": "Commit",
               "properties": {
-                "output": {
-                  "type": "object",
-                  "title": "Draft",
-                  "properties": {
-                    "account": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "blocks": {
-                      "type": "integer",
-                      "minimum": 1
-                    },
-                    "id": {
-                      "type": "string"
-                    },
-                    "trust": {
-                      "type": "string",
-                      "enum": [
-                        "untrusted"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "account",
-                    "title",
-                    "blocks",
-                    "trust"
-                  ],
-                  "additionalProperties": false
+                "account": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "blocks": {
+                  "type": "integer",
+                  "minimum": 1
                 },
                 "trust": {
                   "type": "string",
                   "enum": [
                     "untrusted"
                   ]
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
                 }
               },
               "required": [
-                "output",
+                "account",
+                "title",
+                "blocks",
                 "trust"
               ],
-              "additionalProperties": false
+              "additionalProperties": false,
+              "title": "Commit"
             }
           ]
         }

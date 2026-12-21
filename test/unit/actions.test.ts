@@ -8,14 +8,20 @@ import { describe, expect, test } from "vitest"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import * as z from "zod"
+import { act, type ActHost } from "@we-the-rebel-alliance/plugin-contract/act"
 import { verifyGrant } from "@we-the-rebel-alliance/plugin-contract/grant"
+import { manifestHash, type Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { COMMIT_INPUT, methodEntries, PLAN_OUTPUT } from "@we-the-rebel-alliance/plugin-contract/register"
-import { manifest } from "../../src/manifest.js"
+import { createObservations } from "../../src/accounts.js"
+import { dmsInboxHandler } from "../../src/handlers/dms_inbox.js"
+import { manifest, VERSION } from "../../src/manifest.js"
+import type { Provider } from "../../src/provider/index.js"
 import { harness } from "../support/handlers.js"
 
 const root = fileURLToPath(new URL("../..", import.meta.url))
 const POST = "9101"
-const CONVERSATION = "8001"
+const CONVERSATION = "g1w2x3y4z5"
 const MESSAGE = "message_test_1"
 const ARTICLE = { blocks: [{ key: "block_one", text: "Why evals matter.", type: "unstyled" }], entities: [] }
 
@@ -40,15 +46,25 @@ describe("dms_inbox", () => {
       trust: string
     }
     expect(fake.calls.slice(before)).toEqual([
-      { account: "work", tool: "get_chat_conversations", input: { max_results: 25, "chat_conversation.fields": "id,created_at,updated_at", "user.fields": "username,name" } },
+      {
+        account: "work",
+        tool: "get_chat_conversations",
+        input: {
+          max_results: 25,
+          "chat_conversation.fields": ["id", "created_at", "updated_at", "unread", "group_name", "type"],
+          "user.fields": ["username", "name"],
+          expansions: ["participant_ids"],
+        },
+      },
     ])
     expect(answer.account).toBe("work")
     expect(answer.data.unread).toBe(2)
     expect(answer.data.unit).toBe("conversations")
     expect(answer.data.label).toBe("Chat")
-    expect(answer.data.items.map((item) => [item.id, item.at, item.count, item.important])).toEqual([
-      ["8001", "2026-11-20T09:30:00.000Z", 2, true],
-      ["8002", "2026-11-19T16:05:00.000Z", 0, undefined],
+    expect(answer.data.items.map((item) => [item.id, item.title, item.at, item.count, item.important])).toEqual([
+      ["g1w2x3y4z5", "Runbook review", "2026-11-20T09:30:00.000Z", 2, true],
+      // A 1:1 chat names its participants when the group name is absent.
+      ["1001-1002", "@AnaWork, @AnaPersonal", "2026-11-19T16:05:00.000Z", 0, undefined],
     ])
     expect(answer.asOf).toBe("2026-11-25T12:00:00.000Z")
     expect(answer.cost.units).toEqual([{ per: "conversation", count: 2 }])
@@ -59,7 +75,58 @@ describe("dms_inbox", () => {
     const { handlers, call } = harness()
     const answer = (await handlers.dms_inbox!.run({ source: "dms" }, call("personal"))) as { account: string; data: { items: { id: string }[] } }
     expect(answer.account).toBe("personal")
-    expect(answer.data.items.map((item) => item.id)).toEqual(["8101"])
+    expect(answer.data.items.map((item) => item.id)).toEqual(["g9a8b7c6d5"])
+  })
+})
+
+describe("dms_inbox bounds", () => {
+  /** A provider whose conversations read answers whatever the test hands it, and nothing else. */
+  const stub = (conversations: { id: string; updated?: string; title?: string; unread?: number }[]) =>
+    ({
+      async conversations() {
+        return { conversations, conversations_read: conversations.length }
+      },
+    }) as unknown as Provider
+
+  const inboxOf = async (conversations: { id: string; updated?: string; title?: string; unread?: number }[]) => {
+    const handler = dmsInboxHandler({ provider: stub(conversations), observations: createObservations(), now: () => Date.parse("2026-11-25T12:00:00.000Z") })
+    return (await handler.run(
+      { source: "dms" },
+      { account: "work", signal: new AbortController().signal },
+    )) as unknown as { data: { unread: number | null; items: { id: string; title: string; at: string; count?: number; important?: boolean }[] } }
+  }
+
+  test("a title is flattened to one line of at most 120 characters, and never splits a pair", async () => {
+    const answer = await inboxOf([
+      { id: "g1", updated: "2026-11-20T09:30:00.000Z", title: `  a\n\nb\tc${"😀".repeat(200)}`, unread: 0 },
+    ])
+    const [item] = answer.data.items
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: the test proves the flattened title holds no control character
+    expect(item?.title).not.toMatch(/[\u0000-\u001f\u007f]/)
+    expect(item?.title.length).toBeLessThanOrEqual(120)
+    expect(item?.title.startsWith("a b c")).toBe(true)
+  })
+
+  test("an item whose title or id holds a credential is dropped, and unread becomes null", async () => {
+    const answer = await inboxOf([
+      { id: "g1", updated: "2026-11-20T09:30:00.000Z", title: "token: abcdefghijklmnopqrstuvwxyz123456", unread: 3 },
+      { id: "g2", updated: "2026-11-20T09:30:00.000Z", title: "password = hunter2hunter2", unread: 1 },
+      { id: "g3", updated: "2026-11-20T09:30:00.000Z", title: "Runbook review", unread: 2 },
+    ])
+    expect(answer.data.items.map((item) => item.id)).toEqual(["g3"])
+    expect(answer.data.unread).toBeNull()
+  })
+
+  test("one snapshot lists at most 25 conversations inside the source's 65,536 bytes", async () => {
+    const page = Array.from({ length: 40 }, (_, index) => ({
+      id: `g${String(index).padStart(3, "0")}${"x".repeat(50)}`,
+      updated: "2026-11-20T09:30:00.000Z",
+      title: "😀".repeat(60),
+      unread: 1,
+    }))
+    const answer = await inboxOf(page)
+    expect(answer.data.items.length).toBe(25)
+    expect(new TextEncoder().encode(JSON.stringify(answer)).length).toBeLessThanOrEqual(65_536)
   })
 })
 
@@ -229,6 +296,70 @@ describe("x.article-draft", () => {
       expect(refused).toMatchObject({ refusal: { code: "INPUT_INVALID" } })
     }
   })
+
+  test("a body over 40,000 bytes is refused, so a stored plan never overflows the register's 65,536", async () => {
+    const { handlers, call } = harness()
+    const huge = { blocks: Array.from({ length: 5 }, (_, index) => ({ key: `b${index}`, text: "x".repeat(9_000), type: "unstyled" })), entities: [] }
+    expect(new TextEncoder().encode(JSON.stringify(huge)).length).toBeGreaterThan(40_000)
+    const refused = await handlers.plan_article_draft!.run({ title: "A long article", content_state: huge }, call("work")).catch((error: unknown) => error)
+    expect(refused).toMatchObject({ refusal: { code: "INPUT_INVALID" } })
+    // A block's own text beyond X's 10,000 characters is refused too.
+    const longBlock = { blocks: [{ text: "x".repeat(10_001), type: "unstyled" }], entities: [] }
+    expect(await handlers.plan_article_draft!.run({ title: "A block", content_state: longBlock }, call("work")).catch((error: unknown) => error)).toMatchObject({ refusal: { code: "INPUT_INVALID" } })
+  })
+})
+
+describe("a commit re-validates its stored plan", () => {
+  /** The plan a preview answered, as the register hands it to the commit, with fields the test overwrites. */
+  const planOf = async (name: string, input: Record<string, unknown>, overrides: Record<string, unknown> = {}) => {
+    const run = harness()
+    const preview = (await run.handlers[name]!.run(input, run.call("work"))) as unknown as Record<string, unknown>
+    return { ...run, plan: { ...preview, output: { ...(preview["output"] as object), ...overrides }, planId: "plan_revalidated_1" } }
+  }
+
+  test("a post plan with empty text, an over-long body or a malformed id never reaches X", async () => {
+    for (const overrides of [{ text: "   " }, { text: "A".repeat(25_001) }, { reply_to: "not-an-id" }]) {
+      const { handlers, fake, call, plan } = await planOf("plan_post_create", { text: "A release note." }, overrides)
+      const before = fake.calls.length
+      const refused = await handlers.commit_post_create!.run({ planId: "plan_revalidated_1" }, call("work", { plan: plan as never })).catch((error: unknown) => error)
+      expect(refused, JSON.stringify(overrides)).toMatchObject({ refusal: { code: "PLAN_INVALID" } })
+      expect(fake.calls.length).toBe(before)
+    }
+  })
+
+  test("a chat plan with a malformed id, message id or empty text never reaches X", async () => {
+    for (const overrides of [{ conversation_id: "not-a-conversation" }, { message_id: "short" }, { text: "  " }]) {
+      const { handlers, fake, call, plan } = await planOf("plan_chat_send", { conversation_id: CONVERSATION, message_id: MESSAGE, text: "Hello." }, overrides)
+      const before = fake.calls.length
+      const refused = await handlers.commit_chat_send!.run({ planId: "plan_revalidated_1" }, call("work", { plan: plan as never })).catch((error: unknown) => error)
+      expect(refused, JSON.stringify(overrides)).toMatchObject({ refusal: { code: "PLAN_INVALID" } })
+      expect(fake.calls.length).toBe(before)
+    }
+  })
+
+  test("an Article plan with an empty title or a body of no block never reaches X", async () => {
+    for (const [overrides, code] of [
+      [{ title: "   " }, "PLAN_INVALID"],
+      [{ title: "A".repeat(201) }, "PLAN_INVALID"],
+      [{ content_state: { blocks: [], entities: [] } }, "PLAN_INVALID"],
+      // A stored body that is not a list of blocks still has to be X's shape, and the commit re-checks it.
+      [{ content_state: { blocks: [{ text: "No type." }], entities: [] } }, "INPUT_INVALID"],
+    ] as const) {
+      const { handlers, fake, call, plan } = await planOf("plan_article_draft", { title: "A title", content_state: ARTICLE }, overrides)
+      const before = fake.calls.length
+      const refused = await handlers.commit_article_draft!.run({ planId: "plan_revalidated_1" }, call("work", { plan: plan as never })).catch((error: unknown) => error)
+      expect(refused, JSON.stringify(overrides)).toMatchObject({ refusal: { code } })
+      expect(fake.calls.length).toBe(before)
+    }
+  })
+
+  test("a chat plan in a group id and a 1:1 id is committed as the plan says", async () => {
+    for (const conversation of ["g1w2x3y4z5", "1001-1002", "8001"]) {
+      const { handlers, fake, call, plan } = await planOf("plan_chat_read", { conversation_id: CONVERSATION }, { conversation_id: conversation })
+      await handlers.commit_chat_read!.run({ planId: "plan_revalidated_1" }, call("work", { plan: plan as never }))
+      expect(fake.calls.at(-1)).toEqual({ account: "work", tool: "mark_chat_conversation_read", input: { id: conversation } })
+    }
+  })
 })
 
 describe("the recorded grants", () => {
@@ -277,10 +408,102 @@ describe("every action through the register", () => {
     }
   })
 
+  test("a commit declares no account, because its plan already names one", () => {
+    for (const action of manifest.actions.filter((entry) => entry.commit !== "revoke")) {
+      expect(`${action.commit}: ${manifest.methods[action.commit]?.accounts ?? "none"}`).toBe(`${action.commit}: none`)
+    }
+  })
+
   test("the handler table declares exactly the manifest's non-MCP methods", () => {
     const table = Object.keys(harness().handlers).sort()
     const declared = Object.keys(manifest.methods).filter((name) => !name.startsWith("mcp:")).sort()
     expect(table).toEqual(declared)
     for (const [name, handler] of Object.entries(harness().handlers)) expect(`${name}: ${handler.description.length > 40}`).toBe(`${name}: true`)
+  })
+})
+
+/** The input each of the seven actions' previews takes, so an end-to-end `act` call can preview every one. */
+const ACTION_INPUT: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+  "x.post-create": { text: "A release note from the fixture." },
+  "x.chat-send": { conversation_id: CONVERSATION, message_id: MESSAGE, text: "The rollout is on for Thursday." },
+  "x.bookmark-add": { post_id: POST },
+  "x.bookmark-remove": { post_id: POST },
+  "x.chat-read": { conversation_id: CONVERSATION },
+  "x.chat-archive": { conversation_id: CONVERSATION },
+  "x.article-draft": { title: "Why evals matter", content_state: ARTICLE },
+}
+
+/** An `act` host over the real handlers: the preview runs the plan, the commit runs the commit it answered. */
+function actHost(): { readonly host: ActHost } {
+  const run = harness()
+  let plan: unknown
+  const host: ActHost = {
+    async openSession() {
+      return { sessionID: "ses_act_fixture", async close() {} }
+    },
+    async status() {
+      return { accounts: [{ alias: "work", state: "ready" }] }
+    },
+    async call(request) {
+      const handler = run.handlers[request.method]
+      if (handler === undefined) throw new Error(`no handler ${request.method}`)
+      if (!request.method.startsWith("commit_")) {
+        const preview = (await handler.run(request.input, run.call("work"))) as Record<string, unknown>
+        plan = { ...preview, planId: "plan_act_fixture", method: preview["method"] }
+        return plan
+      }
+      return await handler.run(request.input, run.call("work", { plan: plan as never }))
+    },
+  }
+  return { host }
+}
+
+describe("every new action through act", () => {
+  test("each action's schema accepts the answer its commit gives act", async () => {
+    const run = harness()
+    for (const action of manifest.actions.filter((entry) => entry.commit !== "revoke")) {
+      const input = ACTION_INPUT[action.id]
+      expect(input, action.id).toBeDefined()
+      if (input === undefined) continue
+      const preview = (await run.handlers[action.preview]!.run(input, run.call("work"))) as { output: unknown }
+      const plan = { ...(preview as unknown as Record<string, unknown>), planId: `plan_${action.id}`, method: action.commit }
+      const commitAnswer = (await run.handlers[action.commit]!.run({ planId: `plan_${action.id}` }, run.call("work", { plan: plan as never }))) as {
+        output: unknown
+        trust: string
+      }
+      // The schema `act` checks: the action's declared output, read exactly as the contract reads it.
+      const schema = z.fromJSONSchema(action.output as never)
+      expect(schema.safeParse(preview.output).success, `${action.id} preview output`).toBe(true)
+      expect(commitAnswer.trust).toBe("untrusted")
+      expect(schema.safeParse(commitAnswer.output).success, `${action.id} commit output`).toBe(true)
+    }
+  })
+
+  test("act previews and commits every one of the seven, and the commit's own output passes the action schema", async () => {
+    const { host } = actHost()
+    const installed = { package: "@we-the-rebel-alliance/x-plugin", version: VERSION, directory: process.cwd(), manifest: manifest as Manifest, hash: manifestHash(manifest) }
+    for (const action of manifest.actions.filter((entry) => entry.commit !== "revoke")) {
+      const input = ACTION_INPUT[action.id]
+      if (input === undefined) continue
+      const grant = { consumer: "consumer:test", action: action.id, account: "work", manifestHash: installed.hash }
+      const preview = await act(host, { installed, action: action.id, grant, consumer: "consumer:test", phase: "preview", input })
+      expect(preview.ok, `${action.id}: ${preview.ok ? "" : preview.failure.message}`).toBe(true)
+      if (!preview.ok || preview.phase !== "preview") continue
+      expect(preview.preview.method).toBe(action.commit)
+      const commit = await act(host, {
+        installed,
+        action: action.id,
+        grant,
+        consumer: "consumer:test",
+        phase: "commit",
+        planId: preview.preview.planId,
+        grantToken: "fixture",
+      })
+      expect(commit.ok, `${action.id}: ${commit.ok ? "" : commit.failure.message}`).toBe(true)
+      if (commit.ok && commit.phase === "commit") {
+        const schema = z.fromJSONSchema(action.output as never)
+        expect(schema.safeParse(commit.result.output).success, `${action.id} commit output`).toBe(true)
+      }
+    }
   })
 })

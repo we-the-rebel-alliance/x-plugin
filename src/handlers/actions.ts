@@ -15,7 +15,7 @@ import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register
 import type { Observations } from "../accounts.js"
 import type { Provider } from "../provider/index.js"
 import { payloadOf, record, text, type XResult, type XUser } from "../provider/parse.js"
-import { inputInvalid, isSnowflake, observeFailure, observeOwner, ownerOf, PLAN_FIELDS, plannedPlan, planAnswer } from "./shared.js"
+import { inputInvalid, isConversationId, isSnowflake, observeFailure, observeOwner, ownerOf, PLAN_FIELDS, plannedPlan, planAnswer } from "./shared.js"
 
 /** The most characters a post holds. */
 const POST_LIMIT = 25_000
@@ -23,6 +23,12 @@ const POST_LIMIT = 25_000
 const CHAT_LIMIT = 1_000
 /** The most characters an Article title holds. */
 const TITLE_LIMIT = 200
+/** The most bytes an Article body's serialized JSON takes, so a preview never overflows the register's 64 KB plan. */
+const ARTICLE_BODY_LIMIT = 40_000
+/** The most characters an Article block's text holds. */
+const BLOCK_LIMIT = 10_000
+/** The most blocks one Article body holds. */
+const BLOCK_LIMIT_COUNT = 500
 /** A message id: the value X sends one message under, and refuses to send twice. */
 const MESSAGE_ID = /^[A-Za-z0-9_-]{8,64}$/
 
@@ -48,6 +54,12 @@ function idOf(value: unknown, key: string): string {
 /** An optional X id, or a refusal naming it. */
 function optionalId(value: unknown, key: string): string | undefined {
   return value === undefined || value === null ? undefined : idOf(value, key)
+}
+
+/** One chat conversation id (a snowflake, a `g...` group id or a `<uid1>-<uid2>` 1:1 id), or a refusal naming it. */
+function conversationIdOf(value: unknown, key: string): string {
+  if (!isConversationId(value)) throw invalid(`${key} is not an X chat conversation id`, `Pass ${key} as X's conversation id from dms_inbox: digits, a g-prefixed group id, or two user ids joined by a hyphen.`)
+  return value
 }
 
 // ── Shared plan and commit shapes ───────────────────────────────────────
@@ -78,11 +90,15 @@ const commitSchema = (output: JsonSchema): JsonSchema => ({
   additionalProperties: false,
 })
 
-/** The new id X answered for a write, or undefined when its answer holds none. */
-function newId(tool: string, result: XResult): string | undefined {
+/** The new id X answered for a write, when its `data.id` is one `accept` takes, or undefined when it is not. */
+function newId(tool: string, result: XResult, accept: (value: unknown) => boolean): string | undefined {
   const data = record(payloadOf(tool, result)["data"])
-  return text(data["id"])
+  const id = text(data["id"])
+  return id !== undefined && accept(id) ? id : undefined
 }
+
+/** X's own id forms: a post's snowflake, and an Article draft's opaque key. */
+const isArticleId = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(value)
 
 /** The capabilities a commit of `action` nudges: the sources the action declares it applies to. */
 function capabilitiesOf(manifest: Manifest, action: string): readonly string[] {
@@ -169,6 +185,21 @@ export function planPostCreateHandler(_deps: ActionDeps) {
   }
 }
 
+/**
+ * A post's answer fields, re-validated: the trimmed text of 1 to `POST_LIMIT` characters, and the reply and quote when
+ * they are X ids and never both. Undefined: the stored plan is not the post plan_post_create answers.
+ */
+function postOf(output: Record<string, unknown>): { readonly text: string; readonly replyTo?: string; readonly quote?: string } | undefined {
+  const raw = output["text"]
+  const trimmed = typeof raw === "string" ? raw.trim() : ""
+  if (trimmed === "" || trimmed.length > POST_LIMIT) return undefined
+  const replyTo = output["reply_to"] === undefined ? undefined : isSnowflake(output["reply_to"]) ? output["reply_to"] : null
+  const quote = output["quote"] === undefined ? undefined : isSnowflake(output["quote"]) ? output["quote"] : null
+  if (replyTo === null || quote === null) return undefined
+  if (replyTo !== undefined && quote !== undefined) return undefined
+  return { text: trimmed, ...(replyTo === undefined ? {} : { replyTo }), ...(quote === undefined ? {} : { quote }) }
+}
+
 /** `commit_post_create`: publish the planned post through X's own create tool. */
 export function commitPostCreateHandler(deps: ActionDeps) {
   return {
@@ -176,10 +207,10 @@ export function commitPostCreateHandler(deps: ActionDeps) {
     input: COMMIT_INPUT,
     output: commitSchema(POST_OUTPUT),
     async run(_input: Readonly<Record<string, unknown>>, call: MethodCall) {
-      const plan = plannedPlan(call.plan, "commit_post_create", (output) => output["account"] === call.account && typeof output["text"] === "string" && output["text"] !== "")
-      const text = plan.output["text"] as string
-      const replyTo = typeof plan.output["reply_to"] === "string" ? plan.output["reply_to"] : undefined
-      const quote = typeof plan.output["quote"] === "string" ? plan.output["quote"] : undefined
+      const plan = plannedPlan(call.plan, "commit_post_create", (output) => output["account"] === call.account && postOf(output) !== undefined)
+      const held = postOf(plan.output)
+      if (held === undefined) throw invalid("the stored plan is not the post plan_post_create answers", "Call plan_post_create again, then commit the new planId.")
+      const { text, replyTo, quote } = held
       let id: string | undefined
       try {
         const result = await deps.provider.write(
@@ -188,7 +219,7 @@ export function commitPostCreateHandler(deps: ActionDeps) {
           { text, ...(replyTo === undefined ? {} : { reply: { in_reply_to_tweet_id: replyTo } }), ...(quote === undefined ? {} : { quote_tweet_id: quote }) },
           call,
         )
-        id = newId("create_posts", result)
+        id = newId("create_posts", result, isSnowflake)
       } catch (error) {
         observeFailure(deps.observations, call.account, error)
         throw error
@@ -204,17 +235,32 @@ export function commitPostCreateHandler(deps: ActionDeps) {
 
 // ── x.chat-send ─────────────────────────────────────────────────────────
 
+/** A chat conversation's id as X states it: a snowflake, a `g` group id, or a canonical `<uid1>-<uid2>` 1:1 id. */
+const CONVERSATION_PATTERN = "^(?:\\d{1,19}|g[A-Za-z0-9_-]{1,63}|\\d{1,19}-\\d{1,19})$"
+
 const CHAT_INPUT = {
   type: "object",
   properties: {
-    conversation_id: { type: "string", title: "Conversation", pattern: "^\\d{1,19}$", description: "The chat conversation's id, from dms_inbox or X's own conversation tools." },
+    conversation_id: {
+      type: "string",
+      title: "Conversation",
+      pattern: CONVERSATION_PATTERN,
+      description:
+        "The conversation's id from dms_inbox: digits for a numbered chat, a g-prefixed id for a group, or the recipient's user ID for a 1:1 chat.",
+    },
     message_id: {
       type: "string",
       title: "Message id",
       pattern: MESSAGE_ID.source,
       description: "A fresh id for this message, 8 to 64 letters, digits, hyphens or underscores. X sends the message under it and refuses a repeat, so make one for each message.",
     },
-    text: { type: "string", title: "Text", minLength: 1, maxLength: CHAT_LIMIT, description: "The message's text, exactly as it will be sent. Everyone in the conversation can read it." },
+    text: {
+      type: "string",
+      title: "Text",
+      minLength: 1,
+      maxLength: CHAT_LIMIT,
+      description: "The message's text, exactly as it will be sent. Everyone in the conversation can read it. X's plaintext content applies to an unencrypted 1:1 chat.",
+    },
   },
   required: ["conversation_id", "message_id", "text"],
   additionalProperties: false,
@@ -224,7 +270,7 @@ const CHAT_OUTPUT = {
   type: "object",
   properties: {
     account: { type: "string" },
-    conversation_id: { type: "string", pattern: "^\\d{1,19}$" },
+    conversation_id: { type: "string", pattern: CONVERSATION_PATTERN },
     message_id: { type: "string" },
     text: { type: "string" },
     trust: { type: "string", enum: ["untrusted"] },
@@ -241,7 +287,7 @@ export function planChatSendHandler(_deps: ActionDeps) {
     input: CHAT_INPUT,
     output: planSchema(CHAT_OUTPUT),
     async run(input: Readonly<Record<string, unknown>>, call: Pick<MethodCall, "account">) {
-      const conversationId = idOf(input["conversation_id"], "conversation_id")
+      const conversationId = conversationIdOf(input["conversation_id"], "conversation_id")
       const messageId = stringOf(input["message_id"], "message_id", 64)
       if (!MESSAGE_ID.test(messageId)) throw invalid("message_id is not 8 to 64 letters, digits, hyphens or underscores", "Pass a fresh message id of letters, digits, hyphens or underscores.")
       const text = stringOf(input["text"], "text", CHAT_LIMIT)
@@ -256,6 +302,19 @@ export function planChatSendHandler(_deps: ActionDeps) {
   }
 }
 
+/**
+ * A chat message's plan fields, re-validated: the conversation, the message id and the trimmed text of 1 to
+ * `CHAT_LIMIT` characters. Undefined: the stored plan is not the chat plan_chat_send answers.
+ */
+function chatOf(output: Record<string, unknown>): { readonly conversationId: string; readonly messageId: string; readonly text: string } | undefined {
+  const conversationId = isConversationId(output["conversation_id"]) ? output["conversation_id"] : undefined
+  const messageId = typeof output["message_id"] === "string" && MESSAGE_ID.test(output["message_id"]) ? output["message_id"] : undefined
+  const raw = output["text"]
+  const trimmed = typeof raw === "string" ? raw.trim() : ""
+  if (conversationId === undefined || messageId === undefined || trimmed === "" || trimmed.length > CHAT_LIMIT) return undefined
+  return { conversationId, messageId, text: trimmed }
+}
+
 /** `commit_chat_send`: send the planned chat message through X's own chat tool. */
 export function commitChatSendHandler(deps: ActionDeps) {
   return {
@@ -263,14 +322,10 @@ export function commitChatSendHandler(deps: ActionDeps) {
     input: COMMIT_INPUT,
     output: commitSchema(CHAT_OUTPUT),
     async run(_input: Readonly<Record<string, unknown>>, call: MethodCall) {
-      const plan = plannedPlan(
-        call.plan,
-        "commit_chat_send",
-        (output) => output["account"] === call.account && isSnowflake(output["conversation_id"]) && typeof output["message_id"] === "string" && typeof output["text"] === "string",
-      )
-      const conversationId = plan.output["conversation_id"] as string
-      const messageId = plan.output["message_id"] as string
-      const text = plan.output["text"] as string
+      const plan = plannedPlan(call.plan, "commit_chat_send", (output) => output["account"] === call.account && chatOf(output) !== undefined)
+      const held = chatOf(plan.output)
+      if (held === undefined) throw invalid("the stored plan is not the chat plan_chat_send answers", "Call plan_chat_send again, then commit the new planId.")
+      const { conversationId, messageId, text } = held
       try {
         payloadOf("send_chat_message", await deps.provider.write(call.account, "send_chat_message", { id: conversationId, message_id: messageId, content: { message: { text } } }, call))
       } catch (error) {
@@ -404,7 +459,13 @@ export function commitBookmarkRemoveHandler(deps: ActionDeps) {
 const CONVERSATION_INPUT = {
   type: "object",
   properties: {
-    conversation_id: { type: "string", title: "Conversation", pattern: "^\\d{1,19}$", description: "The chat conversation's id, from dms_inbox or X's own conversation tools." },
+    conversation_id: {
+      type: "string",
+      title: "Conversation",
+      pattern: CONVERSATION_PATTERN,
+      description:
+        "The conversation's id from dms_inbox: a g-prefixed id for a group, or the recipient's user ID for a 1:1 chat.",
+    },
   },
   required: ["conversation_id"],
   additionalProperties: false,
@@ -414,7 +475,7 @@ const CONVERSATION_OUTPUT = {
   type: "object",
   properties: {
     account: { type: "string" },
-    conversation_id: { type: "string", pattern: "^\\d{1,19}$" },
+    conversation_id: { type: "string", pattern: CONVERSATION_PATTERN },
     trust: { type: "string", enum: ["untrusted"] },
   },
   required: ["account", "conversation_id", "trust"],
@@ -433,7 +494,7 @@ export function planChatReadHandler(_deps: ActionDeps) {
     input: CONVERSATION_INPUT,
     output: planSchema(CONVERSATION_OUTPUT),
     async run(input: Readonly<Record<string, unknown>>, call: Pick<MethodCall, "account">) {
-      const conversationId = idOf(input["conversation_id"], "conversation_id")
+      const conversationId = conversationIdOf(input["conversation_id"], "conversation_id")
       return conversationPlan(
         "commit_chat_read",
         [`Mark the conversation ${conversationId} as read for this account.`, "Only the account's own unread count changes: nobody is notified."],
@@ -452,8 +513,8 @@ export function commitChatReadHandler(deps: ActionDeps) {
     input: COMMIT_INPUT,
     output: commitSchema(CONVERSATION_OUTPUT),
     async run(_input: Readonly<Record<string, unknown>>, call: MethodCall) {
-      const plan = plannedPlan(call.plan, "commit_chat_read", (output) => output["account"] === call.account && isSnowflake(output["conversation_id"]))
-      const conversationId = plan.output["conversation_id"] as string
+      const plan = plannedPlan(call.plan, "commit_chat_read", (output) => output["account"] === call.account && isConversationId(output["conversation_id"]))
+      const conversationId = conversationIdOf(plan.output["conversation_id"], "conversation_id")
       try {
         payloadOf("mark_chat_conversation_read", await deps.provider.write(call.account, "mark_chat_conversation_read", { id: conversationId }, call))
       } catch (error) {
@@ -474,7 +535,7 @@ export function planChatArchiveHandler(_deps: ActionDeps) {
     input: CONVERSATION_INPUT,
     output: planSchema(CONVERSATION_OUTPUT),
     async run(input: Readonly<Record<string, unknown>>, call: Pick<MethodCall, "account">) {
-      const conversationId = idOf(input["conversation_id"], "conversation_id")
+      const conversationId = conversationIdOf(input["conversation_id"], "conversation_id")
       return conversationPlan(
         "commit_chat_archive",
         [`Archive the conversation ${conversationId} for this account.`, "It leaves the inbox and stays readable: nobody is notified, and X's own unarchive tool restores it."],
@@ -493,8 +554,8 @@ export function commitChatArchiveHandler(deps: ActionDeps) {
     input: COMMIT_INPUT,
     output: commitSchema(CONVERSATION_OUTPUT),
     async run(_input: Readonly<Record<string, unknown>>, call: MethodCall) {
-      const plan = plannedPlan(call.plan, "commit_chat_archive", (output) => output["account"] === call.account && isSnowflake(output["conversation_id"]))
-      const conversationId = plan.output["conversation_id"] as string
+      const plan = plannedPlan(call.plan, "commit_chat_archive", (output) => output["account"] === call.account && isConversationId(output["conversation_id"]))
+      const conversationId = conversationIdOf(plan.output["conversation_id"], "conversation_id")
       try {
         payloadOf("archive_chat_conversation", await deps.provider.write(call.account, "archive_chat_conversation", { id: conversationId }, call))
       } catch (error) {
@@ -570,19 +631,34 @@ const ARTICLE_PLAN_OUTPUT = {
   additionalProperties: false,
 } as const
 
-/** The body's blocks, or a refusal when the shape is not one X reads. */
+/** The body's blocks, or a refusal when the shape is not one X reads or would overflow the register's plan cap. */
 function contentStateOf(value: unknown): { readonly blocks: readonly Record<string, unknown>[]; readonly entities: readonly unknown[] } {
   if (!isRecord(value) || !Array.isArray(value["blocks"]) || !Array.isArray(value["entities"])) {
     throw invalid("content_state is not an Article body", "Pass content_state as an object with a blocks list and an entities list, as X's DraftJS shape has.")
   }
   const blocks = value["blocks"]
+  const entities = value["entities"]
   if (blocks.length === 0) throw invalid("content_state holds no block", "Give the Article at least one block of text.")
+  if (blocks.length > BLOCK_LIMIT_COUNT) throw invalid(`content_state holds ${blocks.length} blocks, and X keeps ${BLOCK_LIMIT_COUNT}`, `Shorten the Article to ${BLOCK_LIMIT_COUNT} blocks or fewer, then plan it again.`)
   for (const block of blocks) {
     if (!isRecord(block) || typeof block["text"] !== "string" || typeof block["type"] !== "string" || block["type"] === "") {
       throw invalid("a content_state block has no text or type", "Give every block a text string and a type, such as unstyled.")
     }
+    if (block["text"].length > BLOCK_LIMIT) throw invalid(`a content_state block is ${block["text"].length} characters, and X keeps ${BLOCK_LIMIT}`, `Shorten the block to ${BLOCK_LIMIT} characters or fewer, then plan it again.`)
   }
-  return { blocks: blocks as readonly Record<string, unknown>[], entities: value["entities"] }
+  let size: number
+  try {
+    size = new TextEncoder().encode(JSON.stringify(value)).length
+  } catch {
+    throw invalid("content_state is not JSON", "Pass content_state as plain JSON: no cycles and no values JSON cannot hold.")
+  }
+  if (size > ARTICLE_BODY_LIMIT) {
+    throw invalid(
+      `content_state is ${size} bytes, and a plan stores at most ${ARTICLE_BODY_LIMIT}`,
+      "Shorten the Article's body, or split it, then plan it again.",
+    )
+  }
+  return { blocks: blocks as readonly Record<string, unknown>[], entities }
 }
 
 /** `plan_article_draft`: preview an Article draft without creating it. */
@@ -608,6 +684,20 @@ export function planArticleDraftHandler(_deps: ActionDeps) {
   }
 }
 
+/**
+ * An Article plan's fields, re-validated: the trimmed title of 1 to `TITLE_LIMIT` characters, and the body when it is a
+ * shape this plugin reads. Undefined: the stored plan is not the Article plan_article_draft answers.
+ */
+function articleOf(output: Record<string, unknown>): { readonly title: string; readonly body: Record<string, unknown> } | undefined {
+  const raw = output["title"]
+  const trimmed = typeof raw === "string" ? raw.trim() : ""
+  if (trimmed === "" || trimmed.length > TITLE_LIMIT) return undefined
+  const body = isRecord(output["content_state"]) ? output["content_state"] : undefined
+  if (body === undefined) return undefined
+  if (!Array.isArray(body["blocks"]) || !Array.isArray(body["entities"]) || body["blocks"].length === 0) return undefined
+  return { title: trimmed, body }
+}
+
 /** `commit_article_draft`: create the planned Article draft through X's own Article tool. */
 export function commitArticleDraftHandler(deps: ActionDeps) {
   return {
@@ -618,14 +708,17 @@ export function commitArticleDraftHandler(deps: ActionDeps) {
       const plan = plannedPlan(
         call.plan,
         "commit_article_draft",
-        (output) => output["account"] === call.account && typeof output["title"] === "string" && isRecord(output["content_state"]),
+        (output) => output["account"] === call.account && articleOf(output) !== undefined,
       )
-      const title = plan.output["title"] as string
-      const body = plan.output["content_state"]
-      const blocks = isRecord(body) && Array.isArray(body["blocks"]) ? body["blocks"].length : 0
+      const rechecked = articleOf(plan.output)
+      if (rechecked === undefined) throw invalid("the stored plan is not the Article plan_article_draft answers", "Call plan_article_draft again, then commit the new planId.")
+      const { title, body } = rechecked
+      // The stored body is re-checked the way the preview checked it, so a plan the register holds is still X's shape.
+      const held = contentStateOf(body)
+      const blocks = held.blocks.length
       let id: string | undefined
       try {
-        id = newId("article_create_draft", await deps.provider.write(call.account, "article_create_draft", { title, content_state: body }, call))
+        id = newId("article_create_draft", await deps.provider.write(call.account, "article_create_draft", { title, content_state: body }, call), isArticleId)
       } catch (error) {
         observeFailure(deps.observations, call.account, error)
         throw error

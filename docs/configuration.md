@@ -19,7 +19,7 @@ The options and their defaults, generated from `capabilities.options`.
 ## Install
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.9
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.8
 ```
 
 ## One account
@@ -32,7 +32,7 @@ the app's OAuth 2.0 client id.
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/x-plugin#v0.0.9",
+      "package": "github:we-the-rebel-alliance/x-plugin#v0.0.8",
       "options": {
         "access": "ask-changes",
         "accounts": {

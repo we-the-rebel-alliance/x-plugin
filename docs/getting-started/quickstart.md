@@ -58,7 +58,8 @@ dearest feed; leave it off an automation unless the person wants it.
 ## The inbox, and the first change
 
 `tools.x.dms_inbox` reads the account's chat conversations as an `inbox` snapshot: each conversation's id, last change
-and unread count, and no message text. A collector binds to that read as its `x.dms` source.
+and unread count, and no message text. An id is a snowflake, a `g` group id or a canonical `<uid1>-<uid2>` 1:1 id. A
+collector binds to that read as its `x.dms` source.
 
 A change is two calls. The first previews it and writes nothing:
 
