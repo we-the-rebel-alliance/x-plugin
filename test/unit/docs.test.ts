@@ -49,7 +49,8 @@ describe("install paths", () => {
     const packageFile = JSON.parse(read("package.json")) as { devDependencies?: Record<string, string> }
     const pin = packageFile.devDependencies?.["@we-the-rebel-alliance/plugin-contract"] ?? ""
     const tag = pin.split("#")[1] ?? ""
-    expect(tag).toMatch(/^v\d+\.\d+\.\d+$/)
+    // A release tag may carry a prerelease suffix, such as v0.0.0-beta, beside a plain v1.2.3.
+    expect(tag).toMatch(/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/)
     const lock = JSON.parse(read("package-lock.json")) as {
       packages?: Record<string, { resolved?: string }>
     }
