@@ -1,5 +1,12 @@
 # Changelog
 
+**Pending changes**
+
+- Move the `@we-the-rebel-alliance/plugin-contract` pin from `v0.10.0` to `v0.0.0-beta`, at commit
+  `06404083bb6a9f201e05c95410afefcbee0ca570`. The pin assertion in `test/unit/docs.test.ts` accepts an optional
+  prerelease suffix, so a later tag such as `v0.1.0` or `v1.0.0-rc.1` needs no test change; `NOTICE`, `README.md`,
+  `docs/reference/contract.md` and `CONTRIBUTING.md` name the new pin, and the plugin version is unchanged.
+
 ## 0.0.9 (2026-12-21)
 
 Wave 4 (`#71`) adds seven preview-then-commit actions over X's own write tools, a direct-message inbox snapshot, and

@@ -24,8 +24,8 @@ Never skip a test to get a green run: fix it, or delete it with the reason in th
 ## The contract pin
 
 `package.json` pins the contract to a release tag,
-`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.10.0`, and moves the pin with the contract's
-release. `package-lock.json` resolves it to commit `2b82d278d07186852382fba26b51f974f3529466` over `git+https://`, so
+`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta`, and moves the pin with the contract's
+release. `package-lock.json` resolves it to commit `06404083bb6a9f201e05c95410afefcbee0ca570` over `git+https://`, so
 a runner needs no SSH key. Never copy a contract module into this repository.
 
 ## A change to a method or source
