@@ -132,7 +132,7 @@ describe("no dead code", () => {
     if (!plan.ok) throw new Error(plan.problems.join("; "))
     const handlers = createHandlers({
       manifest,
-      version: "0.0.8",
+      version: "0.0.9",
       hostVersion: "2.6.4",
       profiles: plan.value.accounts,
       provider,

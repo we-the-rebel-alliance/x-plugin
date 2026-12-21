@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.0.9 (2026-12-21)
 
-Seven preview-then-commit actions over X's own write tools, a direct-message inbox snapshot, and the one bus event a
-commit emits:
+Wave 4 (`#71`) adds seven preview-then-commit actions over X's own write tools, a direct-message inbox snapshot, and
+the one bus event a commit emits:
 
 - **`x.dms` snapshot source.** `dms_inbox` makes one billed `get_chat_conversations` read and answers the contract's
   `inbox` output inside a snapshot envelope: each conversation's id, last change and unread count, newest change first,

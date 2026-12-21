@@ -92,19 +92,17 @@ describe("generated sections", () => {
     }
   })
 
-  test("the changelog carries the unreleased work above one section per release, newest first", () => {
+  test("the changelog carries one section per release, newest first", () => {
     const changelog = read("CHANGELOG.md")
-    // The unreleased work sits above the newest released version, which is the version the package publishes.
-    expect(changelog.startsWith("# Changelog\n\n## Unreleased\n")).toBe(true)
     const sections = changelog.match(/^## .+$/gm) ?? []
-    expect(sections[0]).toBe("## Unreleased")
-    expect(sections[1]).toBe(`## ${pkg.version} (2026-12-20)`)
+    // The newest section is the version the package publishes; every earlier release keeps its own section below it.
+    expect(sections[0]).toBe(`## ${pkg.version} (2026-12-21)`)
     expect(sections.at(-1)).toBe("## 0.0.0 (2026-12-06)")
-    for (let index = 2; index < sections.length; index += 1) {
+    for (let index = 1; index < sections.length; index += 1) {
       expect(releaseNumber(sections[index - 1]!)).toBeGreaterThan(releaseNumber(sections[index]!))
     }
     expect(changelog).not.toContain("### Removed since")
-    expect(changelog).not.toContain("v0.0.8")
+    expect(changelog).not.toContain("v0.0.9")
   })
 })
 
