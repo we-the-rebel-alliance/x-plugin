@@ -54,4 +54,5 @@ caller's context, so the session's permission rules apply and the plugin holds n
   no index and no cache.
 - **Not a credential store.** OpenCode holds each alias's OAuth; the plugin stores no token and offers no API key.
 - **Not a writer of its own.** X's writes are X's own MCP tools, run by OpenCode under the session's permission rules.
-  The plugin has no action or bus event of its own; its three events sources are reads through `events_list`.
+  Its three feeds are reads through `events_list`, its inbox is a snapshot through `dms_inbox`, and its seven actions
+  preview and commit through X's own tools. A commit nudges `rpc.x.changed`.

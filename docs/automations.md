@@ -39,3 +39,10 @@ Every call is billed, and one call makes at most `maxCalls` reads (4 by default)
 carries `cost.units`: price it from the manifest's published rates, and never quote an estimate as a charge.
 
 `probe` is not needed before a read: `events_list` resolves the alias and names the signed-in owner on every page.
+
+## The inbox and the bus
+
+`x.dms` is a snapshot, not an events source: an automation reads it with `tools.x.dms_inbox` and no cursor, and it
+carries no provider floor. It is the one source that signals `bus`, because the plugin's three chat actions change it: when
+`rpc.x.changed` names `x.dms`, re-read the inbox. The same event names any other source a commit changed, so one
+automation may watch `rpc.x.changed` and re-read only the sources it names.

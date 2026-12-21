@@ -22,8 +22,9 @@ A general-purpose X client, a credential store, X's own tools or their billing, 
 - OpenCode holds each alias's OAuth token. The plugin stores no token, adds no HTTP client, index or cache, and prints
   no provider body.
 
-X's writes are the vendor's MCP tools, run by OpenCode under the session's permission rules. The plugin has no action
-or bus event of its own.
+X's writes are the vendor's MCP tools. The plugin's seven actions run those same tools through the provider shim, so
+OpenCode's session rules still decide each inner call; a person confirms each change first through its `plan_*` method,
+and a commit nudges `rpc.x.changed` for each source it changed.
 
 ## Publishes
 

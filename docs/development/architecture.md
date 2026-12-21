@@ -5,8 +5,8 @@ Four layers, each with one job:
 | Layer | Files | Job |
 |---|---|---|
 | Server entry | `src/index.ts` | `assertHost`, the accounts plan, `registerAccounts`, the handler table, one `register` call |
-| Handlers | `src/handlers/` | `status`, `probe`, `events_list`, the feed walk and the cursor state; no door code |
-| Provider | `src/provider/` | X's endpoint, scopes and tool names; the host executor per alias; X's answer parsing; failures |
+| Handlers | `src/handlers/` | `status`, `probe`, `events_list` with its feed walk and cursor state, `dms_inbox`, the seven actions, and `x.revoke`; no door code |
+| Provider | `src/provider/` | X's endpoint, scopes and tool names; the host executor per alias; the reads, the conversations read and the write; X's answer parsing; failures |
 | Accounts | `src/accounts.ts` | the profile schema's values, the MCP server config per alias, the per-alias observations status reads |
 
 `src/manifest.ts` reads `package.json` beside the bundle, so the installed manifest and the kit read one file.

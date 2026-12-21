@@ -47,6 +47,15 @@ function payload(result: XResult): XPayload | undefined {
   return undefined
 }
 
+/** X's answer payload for one tool call, or a ProviderError when the answer carries none. */
+export function payloadOf(tool: string, response: XResult): XPayload {
+  const value = payload(response)
+  if (value === undefined) throw unreadable(tool)
+  const failure = upstreamFailure(tool, value)
+  if (failure) throw failure
+  return value
+}
+
 /** X's own failure in an answer that holds only `errors`, as a refusal naming the tool and its first line. */
 function upstreamFailure(tool: string, value: XPayload): ProviderError | undefined {
   const errors = Array.isArray(value["errors"]) ? value["errors"].map(record) : []
@@ -87,6 +96,83 @@ export interface Post {
   readonly created: number
   readonly conversation?: string
   readonly author?: { readonly id: string; readonly username?: string; readonly name?: string }
+}
+
+/** One chat conversation X listed: its id, when it last changed, its name and whether it is unread. */
+interface Conversation {
+  readonly id: string
+  readonly updated?: string
+  readonly title?: string
+  readonly unread?: boolean
+}
+
+/**
+ * A chat conversation's id, in the three forms X uses: a numeric snowflake, a group id (`g` then its body), or a
+ * canonical 1:1 id, its two user ids joined by a hyphen.
+ */
+const CONVERSATION_ID = /^(?:\d{1,19}|g[A-Za-z0-9_-]{1,63}|\d{1,19}-\d{1,19})$/
+
+/** Whether `value` is a chat conversation id in one of the three forms X uses. */
+const isConversationId = (value: unknown): value is string => typeof value === "string" && CONVERSATION_ID.test(value)
+
+/** One page of conversations: the conversations, the next page's token, and how many X returned for the bill. */
+export interface ConversationsPage {
+  readonly conversations: readonly Conversation[]
+  readonly next?: string
+  readonly conversations_read: number
+}
+
+/** One page of X's `get_chat_conversations` answer, or a ProviderError when the answer is not one. */
+export function conversationsPage(tool: string, response: XResult): ConversationsPage {
+  const value = payload(response)
+  if (value === undefined) throw unreadable(tool)
+  const failure = upstreamFailure(tool, value)
+  if (failure) throw failure
+  const data = value["data"]
+  if (data !== undefined && !Array.isArray(data)) throw unreadable(tool)
+  // `expansions: ["participant_ids"]` puts the participants' users in `includes`, so a group names its members.
+  const includes = record(value["includes"])
+  const users = new Map(
+    (Array.isArray(includes["users"]) ? includes["users"] : []).flatMap((entry) => {
+      const user = record(entry)
+      const id = text(user["id"])
+      const username = text(user["username"])
+      const name = text(user["name"])
+      if (id === undefined || (username === undefined && name === undefined)) return []
+      return [[id, { ...(username === undefined ? {} : { username }), ...(name === undefined ? {} : { name }) }] as const]
+    }),
+  )
+  /** The participants' labels, in the order X listed them, for a group that returns no `group_name`. */
+  const participantLabel = (entry: Record<string, unknown>): string | undefined => {
+    const ids = Array.isArray(entry["participant_ids"]) ? entry["participant_ids"] : []
+    const labels = ids.flatMap((id) => {
+      const user = users.get(String(id))
+      if (user === undefined) return []
+      if (user.name !== undefined) return [user.name]
+      if (user.username !== undefined) return [`@${user.username}`]
+      return []
+    })
+    return labels.length === 0 ? undefined : labels.join(", ")
+  }
+  const conversations = ((data as unknown[] | undefined) ?? []).flatMap((entry): Conversation[] => {
+    const conversation = record(entry)
+    const id = text(conversation["id"])
+    if (id === undefined || !isConversationId(id)) return []
+    const updated = text(conversation["updated_at"]) ?? text(conversation["created_at"])
+    const title = text(conversation["group_name"]) ?? participantLabel(conversation) ?? text(conversation["title"]) ?? text(conversation["name"])
+    const unread = typeof conversation["unread"] === "boolean" ? conversation["unread"] : undefined
+    return [
+      {
+        id,
+        ...(updated === undefined || !Number.isFinite(Date.parse(updated)) ? {} : { updated }),
+        ...(title === undefined ? {} : { title }),
+        ...(unread === undefined ? {} : { unread }),
+      },
+    ]
+  })
+  const meta = record(value["meta"])
+  const next = text(meta["next_token"])
+  return { conversations, ...(next === undefined ? {} : { next }), conversations_read: Array.isArray(data) ? data.length : 0 }
 }
 
 /** One page of a read: its posts, the next page's token, and how many posts and users X returned for the bill. */

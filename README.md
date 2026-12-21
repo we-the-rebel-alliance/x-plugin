@@ -37,11 +37,12 @@ plugin-contract · MCP · OpenMono docs
 
 X for OpenCode, on [plugin-contract](https://github.com/we-the-rebel-alliance/plugin-contract). X's hosted MCP server
 holds each account's OAuth credential and owns its 101 tools, and this plugin passes those tools through per account
-alias. It adds six methods of its own: `events_list` lists mentions, bookmarks or the home timeline as contract events
-with a cursor, `probe` names the account signed in to an alias, `status` reports the plugin and every alias,
-`accounts_list` lists connected aliases with their user identity, and `plan_revoke` / `revoke` revoke one alias's
-sign-in state. It is for a person who reads X through an agent, and for a team that keeps a work account and a personal
-one apart.
+alias. It adds reads and actions of its own: `events_list` lists mentions, bookmarks or the home timeline as contract
+events with a cursor, `dms_inbox` lists chat conversations as an inbox snapshot, `probe` names the account signed in to
+an alias, `status` reports the plugin and every alias, `accounts_list` lists connected aliases with their user identity,
+`plan_revoke` / `revoke` revoke one alias's sign-in state, and seven `plan_*` / `commit_*` pairs preview and commit a
+post, a chat message, a bookmark, a conversation's read or archive state, and an Article draft. It is for a person who
+reads and writes X through an agent, and for a team that keeps a work account and a personal one apart.
 
 Each alias signs in to X's hosted MCP server with the person's own X developer app, so one alias's token never reads
 another alias's posts. Every X call is billed to that app's developer account, and each page says what it cost.
@@ -50,6 +51,10 @@ another alias's posts. Every X call is billed to that app's developer account, a
 
 - **Reads three feeds.** `events_list` lists mentions, bookmarks or the home timeline, oldest first, with a cursor bound
   to the feed and the account.
+- **Reads the inbox.** `dms_inbox` lists the account's chat conversations as the contract's `inbox` snapshot, with each
+  conversation's last change and unread state.
+- **Previews every change.** Seven actions pair a `plan_*` method that writes nothing with a `commit_*` method that
+  takes only the single-use `planId` the preview answered, so a person confirms the exact change first.
 - **Names the account.** `probe` reads which X account is signed in to an alias with one billed user read, and `status`
   reports every alias without any X read.
 - **Passes X's tools through.** The 101 tools of X's hosted MCP server keep their own names, schemas, classes and
@@ -102,9 +107,9 @@ Show only the scopes the current connection requests, then the scopes the provid
   provider body.
 - **Billed reads, counted.** A page reports the posts, authors and users X returned; the manifest declares the rates,
   and the plugin leaves `usd` out because X reports no price of its own.
-- **No action of its own.** The plugin declares no actions, because X's write tools are the vendor's and the plugin has
-  no preview or commit handler to name. The manifest still classifies every write, send, delete and admin tool, so the
-  access rules cover it.
+- **Its own actions, over X's own tools.** Seven preview-then-commit pairs write through the vendor's own tools, so the
+  session's rules still apply to each inner call. The manifest also classifies every write, send, delete and admin tool
+  on its own, and a commit nudges `rpc.x.changed` for each source it changed.
 - **A tested host range.** The contract's range, `>=2.5.1 <2.7.0`, checked before anything registers, with
   `HOST_UNTESTED` outside it. CI proves it on OpenCode 2.6.4.
 
@@ -183,6 +188,21 @@ MIT. See [LICENSE](LICENSE).
 | `events_list` | read | optional | `get_users_me`, `get_users_mentions`, `get_users_timeline`, `get_users_bookmarks` |
 | `plan_revoke` | read | optional | none |
 | `revoke` | write | optional | none |
+| `dms_inbox` | read | optional | `get_chat_conversations` |
+| `plan_post_create` | read | optional | none |
+| `commit_post_create` | send | none | `create_posts` |
+| `plan_chat_send` | read | optional | none |
+| `commit_chat_send` | send | none | `send_chat_message` |
+| `plan_bookmark_add` | read | optional | none |
+| `commit_bookmark_add` | write | none | `get_users_me`, `create_users_bookmark` |
+| `plan_bookmark_remove` | read | optional | none |
+| `commit_bookmark_remove` | delete | none | `get_users_me`, `delete_users_bookmark` |
+| `plan_chat_read` | read | optional | none |
+| `commit_chat_read` | write | none | `mark_chat_conversation_read` |
+| `plan_chat_archive` | read | optional | none |
+| `commit_chat_archive` | write | none | `archive_chat_conversation` |
+| `plan_article_draft` | read | optional | none |
+| `commit_article_draft` | write | none | `article_create_draft` |
 | `mcp:get_broadcast` | read | optional | `get_broadcast` |
 | `mcp:get_broadcast_chat` | read | optional | `get_broadcast_chat` |
 | `mcp:get_chat_conversation` | read | optional | `get_chat_conversation` |
@@ -292,16 +312,24 @@ MIT. See [LICENSE](LICENSE).
 | `x.mentions` | events | `message` | `events_list` | billed |
 | `x.bookmarks` | events | `bookmark` | `events_list` | billed |
 | `x.timeline` | events | `message` | `events_list` | billed |
+| `x.dms` | snapshot | `inbox` | `dms_inbox` | billed |
 
 ### Actions
 
 | Action | Effect | Preview | Commit |
 |---|---|---|---|
 | `x.revoke` | local | `plan_revoke` | `revoke` |
+| `x.post-create` | notify | `plan_post_create` | `commit_post_create` |
+| `x.chat-send` | notify | `plan_chat_send` | `commit_chat_send` |
+| `x.bookmark-add` | local | `plan_bookmark_add` | `commit_bookmark_add` |
+| `x.bookmark-remove` | local | `plan_bookmark_remove` | `commit_bookmark_remove` |
+| `x.chat-read` | local | `plan_chat_read` | `commit_chat_read` |
+| `x.chat-archive` | local | `plan_chat_archive` | `commit_chat_archive` |
+| `x.article-draft` | local | `plan_article_draft` | `commit_article_draft` |
 
 ### Bus events
 
-None.
+`rpc.x.changed`
 <!-- /generated:capabilities -->
 
 ## Errors

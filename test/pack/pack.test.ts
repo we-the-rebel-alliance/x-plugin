@@ -61,10 +61,33 @@ describe("package tarball", () => {
       expect(host.refusal).toBeUndefined()
       expect(host.definition?.id).toBe("x")
       expect(host.namespace).toEqual({ name: "x", description: expect.any(String) })
-      expect(host.tools.map((tool) => tool.permission).sort()).toEqual(["x.accounts_list", "x.events_list", "x.plan_revoke", "x.probe", "x.revoke", "x.status"])
+      const own = [
+        "accounts_list",
+        "commit_article_draft",
+        "commit_bookmark_add",
+        "commit_bookmark_remove",
+        "commit_chat_archive",
+        "commit_chat_read",
+        "commit_chat_send",
+        "commit_post_create",
+        "dms_inbox",
+        "events_list",
+        "plan_article_draft",
+        "plan_bookmark_add",
+        "plan_bookmark_remove",
+        "plan_chat_archive",
+        "plan_chat_read",
+        "plan_chat_send",
+        "plan_post_create",
+        "plan_revoke",
+        "probe",
+        "revoke",
+        "status",
+      ]
+      expect(host.tools.map((tool) => tool.permission).sort()).toEqual(own.map((method) => `x.${method}`).sort())
       expect(host.rpc?.id).toBe("x")
-      expect([...(host.rpc?.methods ?? [])].sort()).toEqual(["accounts_list", "events_list", "plan_revoke", "probe", "revoke", "status"])
-      expect(host.rpc?.events).toEqual([])
+      expect([...(host.rpc?.methods ?? [])].sort()).toEqual(own.sort())
+      expect(host.rpc?.events).toEqual(["changed"])
     } finally {
       await host.close()
     }

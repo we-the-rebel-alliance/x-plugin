@@ -1,12 +1,30 @@
 // The plugin's one handler table. `src/index.ts` passes it to `contract.register`, which wires every door from it.
 //
-// Three methods are the plugin's own: `status`, `probe` and `events_list`. X's 101 MCP tools are declared in the
+// The plugin's own methods are the reads `status`, `accounts_list`, `probe`, `events_list` and `dms_inbox`, the
+// `x.revoke` pair, and the seven preview-then-commit actions in `./actions.ts`. X's 101 MCP tools are declared in the
 // manifest as `mcp:<tool>` and have no handler: the vendor's server owns them.
 import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { Observations } from "../accounts.js"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { Provider } from "../provider/index.js"
+import {
+  commitArticleDraftHandler,
+  commitBookmarkAddHandler,
+  commitBookmarkRemoveHandler,
+  commitChatArchiveHandler,
+  commitChatReadHandler,
+  commitChatSendHandler,
+  commitPostCreateHandler,
+  planArticleDraftHandler,
+  planBookmarkAddHandler,
+  planBookmarkRemoveHandler,
+  planChatArchiveHandler,
+  planChatReadHandler,
+  planChatSendHandler,
+  planPostCreateHandler,
+} from "./actions.js"
 import { accountsListHandler } from "./accounts_list.js"
+import { dmsInboxHandler } from "./dms_inbox.js"
 import { eventsListHandler } from "./events_list.js"
 import { probeHandler } from "./probe.js"
 import { planRevokeHandler, revokeHandler } from "./revoke.js"
@@ -27,12 +45,28 @@ interface HandlerDeps {
 
 /** Every handler, by the method name the manifest declares. */
 export function createHandlers(deps: HandlerDeps): HandlerTable {
+  const actions = { manifest: deps.manifest, provider: deps.provider, observations: deps.observations }
   return {
     status: statusHandler(deps),
     accounts_list: accountsListHandler(deps),
     probe: probeHandler(deps),
     events_list: eventsListHandler(deps),
+    dms_inbox: dmsInboxHandler(deps),
     plan_revoke: planRevokeHandler(),
     revoke: revokeHandler(deps),
+    plan_post_create: planPostCreateHandler(actions),
+    commit_post_create: commitPostCreateHandler(actions),
+    plan_chat_send: planChatSendHandler(actions),
+    commit_chat_send: commitChatSendHandler(actions),
+    plan_bookmark_add: planBookmarkAddHandler(actions),
+    commit_bookmark_add: commitBookmarkAddHandler(actions),
+    plan_bookmark_remove: planBookmarkRemoveHandler(actions),
+    commit_bookmark_remove: commitBookmarkRemoveHandler(actions),
+    plan_chat_read: planChatReadHandler(actions),
+    commit_chat_read: commitChatReadHandler(actions),
+    plan_chat_archive: planChatArchiveHandler(actions),
+    commit_chat_archive: commitChatArchiveHandler(actions),
+    plan_article_draft: planArticleDraftHandler(actions),
+    commit_article_draft: commitArticleDraftHandler(actions),
   }
 }

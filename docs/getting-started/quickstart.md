@@ -55,16 +55,32 @@ const home = await tools.x.events_list({ source: "timeline", account: "work", li
 `bookmarks` is private: it lists what the person saved, not what anyone else can see. `timeline` is the busiest and
 dearest feed; leave it off an automation unless the person wants it.
 
+## The inbox, and the first change
+
+`tools.x.dms_inbox` reads the account's chat conversations as an `inbox` snapshot: each conversation's id, last change
+and unread state, and no message text. An id is a snowflake, a `g` group id or a canonical `<uid1>-<uid2>` 1:1 id. A
+collector binds to that read as its `x.dms` source.
+
+A change is two calls. The first previews it and writes nothing:
+
+```js
+const plan = await tools.x.plan_chat_send({ conversation_id: "8001", message_id: "msg_run_1", text: "Running late." })
+```
+
+Read `plan.changes` and `plan.cost` back to the person, then commit the same change with the `planId` the preview
+answered: `tools.x.commit_chat_send({ planId: plan.planId })`. The commit takes only that `planId`, so the account and
+the text are the ones the person confirmed, and a second commit of the same id is refused.
+
 ## What a page costs
 
 Every X read is billed to the alias's developer app at X's pay-per-use rates: $0.005 per post, $0.010 per author X
-includes and $0.010 per user an identity read returns. `cost.units` holds the counts the call actually returned. The
-plugin leaves `usd` out because X reports no price of its own; price the page from the manifest's rates, and never quote
-an estimate as a charge.
+includes, $0.010 per user an identity read returns and $0.010 per direct message a chat read returns. `cost.units`
+holds the counts the call actually returned. The plugin leaves `usd` out because X reports no price of its own; price
+the page from the manifest's rates, and never quote an estimate as a charge.
 
 One call makes at most `maxCalls` X reads, the account lookup included. The default is 4.
 
 ## Next
 
 [Automations](../automations.md) keeps a feed's cursor in automation state. [Capabilities](../capabilities.md) lists
-every method and every pass-through tool. [Troubleshooting](../guides/troubleshooting.md) covers a refused call.
+every method, every source, every action and every pass-through tool. [Troubleshooting](../guides/troubleshooting.md) covers a refused call.

@@ -7,7 +7,7 @@
 import { accountName, redactReason } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { ErrorCode } from "@we-the-rebel-alliance/plugin-contract/events"
 import { ProviderError, signInNext, type ServerState, type ServerStatus } from "./errors.js"
-import { postsPage, record, text, userOf, type PostsPage, type XResult, type XUser } from "./parse.js"
+import { conversationsPage, postsPage, record, text, userOf, type ConversationsPage, type PostsPage, type XResult, type XUser } from "./parse.js"
 
 /** The plugin's name, which derives every server and tool name. */
 export const PLUGIN = "x"
@@ -22,7 +22,7 @@ export const X_REDIRECT_URI = `http://127.0.0.1:${X_CALLBACK_PORT}/callback`
 /** Derive a distinct loopback callback URI per alias index so multiple aliases do not collide on one port. */
 export function redirectUriFor(alias: string, aliases: readonly string[] = [alias], basePort = X_CALLBACK_PORT): string {
   const index = aliases.indexOf(alias)
-  const port = basePort + (index >= 0 ? index : 0)
+  const port = basePort + Math.max(index, 0)
   return `http://127.0.0.1:${port}/callback`
 }
 /**
@@ -50,6 +50,11 @@ export const X_SCOPES: readonly string[] = [
 /** The events feeds, in the order a call without a source falls back to. */
 export const FEEDS = ["mentions", "bookmarks", "timeline"] as const
 export type Feed = (typeof FEEDS)[number]
+
+/** The snapshot source: the account's chat conversations, one page at a time. */
+export const DMS = "dms"
+/** The X read behind the direct-message inbox. Named once. */
+const DMS_TOOL = "get_chat_conversations"
 
 /** The X read behind each feed. Named once; every handler and manifest operation uses these names. */
 const FEED_TOOL: Readonly<Record<Feed, string>> = {
@@ -83,6 +88,10 @@ export interface Provider {
   me(account: string, call: unknown): Promise<{ readonly user: XUser; readonly cost: ReadCounts }>
   /** One page of a feed. */
   page(account: string, feed: Feed, input: Readonly<Record<string, unknown>>, call: unknown): Promise<PostsPage>
+  /** One page of the account's chat conversations. */
+  conversations(account: string, input: Readonly<Record<string, unknown>>, call: unknown): Promise<ConversationsPage>
+  /** Run one X tool that writes, and answer X's own result for the handler to read. */
+  write(account: string, tool: string, input: Readonly<Record<string, unknown>>, call: unknown): Promise<XResult>
   /** OpenCode's MCP servers, or an empty list when the host has none to read. */
   servers(): Promise<readonly ServerState[]>
 }
@@ -191,6 +200,14 @@ export function createProvider(host: ProviderHost): Provider {
     async page(account, feed, input, call) {
       const tool = FEED_TOOL[feed]
       return postsPage(tool, await execute(account, tool, input, call))
+    },
+
+    async conversations(account, input, call) {
+      return conversationsPage(DMS_TOOL, await execute(account, DMS_TOOL, input, call))
+    },
+
+    async write(account, tool, input, call) {
+      return execute(account, tool, input, call)
     },
 
     servers: states,
