@@ -177,7 +177,7 @@ describe("status", () => {
     }
     expect(fake.calls.length).toBe(before)
     expect(answer.name).toBe("x")
-    expect(answer.version).toBe("0.0.0-beta.2")
+    expect(answer.version).toBe("0.0.0-beta.3")
     expect(answer.host).toEqual({ version: "2.6.7", range: "2.6.7", tested: [], note: "OpenCode 2.6.7 is the supported target for x, and has not been recorded as tested yet." })
     expect(answer.state).toBe("ready")
     expect(answer.accounts.map((account) => [account.alias, account.state, account.owner?.id])).toEqual([
@@ -241,7 +241,7 @@ describe("status", () => {
     expect(answer.accounts[1]).toMatchObject({ alias: "personal", state: "ready" })
     expect(answer.accounts[0]!.reason).toBeDefined()
     expect(answer.accounts[0]!.reason).not.toContain("eyJhbGciOiJIUzI1NiJ9")
-    expect(answer.nextStep).toContain("Sign in to the account that needs it")
+    expect(answer.nextStep).toBe("Open /mcps, choose x-work and sign in, or run: opencode mcp auth x-work")
   })
 
   test("a failed provider read is a needs_sign_in or error state until a read succeeds", async () => {
