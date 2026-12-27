@@ -38,9 +38,9 @@ synthetic. No test calls a real provider or model.
 
 ## Scope of tests
 
-These tests run against `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.2, at commit `e6eb2d0715665d27fbe5f921171c5de224d2c3bd`, and the local synthetic X. The manifest is capabilities wire version 2 for OpenCode `2.6.7`, with `tested: []`.
+These tests run against `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.3, at commit `adf52f959f68bab604d8a28c457f7d60a1517986`, and the local synthetic X. The manifest is capabilities wire version 2 for OpenCode `2.6.7`, with `tested: []`.
 
-- The package pins `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.2 in `package.json` and commit `e6eb2d0715665d27fbe5f921171c5de224d2c3bd` in `package-lock.json`.
+- The package pins `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.3 in `package.json` and commit `adf52f959f68bab604d8a28c457f7d60a1517986` in `package-lock.json`.
 - Source tests cover exact method mapping, private mixed-source handling, metered read `effect: "ask"`, whole-source refusal of `scope`, cursor binding and handler-boundary refusals.
 - Action tests cover effect-free previews, synthetic host-signed grants through `register` and `act`, single-use replay, declined asks, cancellation and uncertain writes. On plain OpenCode, commits run after the person approves the forced confirmation question and ask once in total. The seven vendor tools that belong to a declared action ask every time (the action shows more before you decide), `read-only` refuses every mutating call, and the per-call classifier forces a fresh question for every restored metered tool.
 - Host and conformance tests check the bundle in embedded OpenCode `2.6.7`. On plain OpenCode, metered reads ask freshly before running and succeed after approval.
