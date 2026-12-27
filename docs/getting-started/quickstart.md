@@ -142,8 +142,9 @@ bound is set. The message is private to its conversation, unlike a public post.
 
 ## What a page costs
 
-Every X read is metered. X's unit prices are not evidenced in this repository: no pricing document URL, retrieval date
-or price revision is recorded, so the sources declare `cost: { class: "metered" }` with no price units. Every paid call
+Every X read is metered. Documented X unit rates are recorded in `fixtures/pricing.json` (retrieved `2026-12-27` from
+`https://docs.x.com/x-api/getting-started/pricing`), while effective per-call USD depends on app type and 24-hour UTC
+deduplication, so the sources declare `cost: { class: "metered" }` with no price units. Every paid call
 asks the host even under `access: all`; a missing price is no reason to refuse, and the question states the price is
 unknown. When a host cost authority is configured, it enforces its finite microdollar bound and ceiling. `cost.units`
 holds the measured counts the call actually returned. The plugin leaves `usd` and `usd_micros` out because it may not

@@ -14,10 +14,10 @@ In your X developer app's User authentication settings, add the callback URL. Th
 ## Install a release
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.3
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.4
 ```
 
-`v0.0.0-beta.3` is a beta release for OpenCode 2.6.7 on capabilities wire version 2. A Git install does not update by
+`v0.0.0-beta.4` is a beta release for OpenCode 2.6.7 on capabilities wire version 2. A Git install does not update by
 itself: remove the exact tag you installed and add the next one. Start a new OpenCode session after the install.
 
 Name the app's client id in the plugin's options:
@@ -26,7 +26,7 @@ Name the app's client id in the plugin's options:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.3",
+      "package": "github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.4",
       "options": {
         "accounts": {
           "default": { "clientId": "your-x-app-client-id" }
@@ -63,7 +63,8 @@ A refused token refresh leaves only that alias in `needs_sign_in`, with a redact
 Ask the agent to call `tools.x.status`. It reports the plugin and OpenCode versions, one entry for each alias with
 `ready`, `needs_sign_in` or `error`, and one next step, and costs nothing. On plain OpenCode, metered plugin methods
 (`accounts_list` when connected, `probe`, `events_list`, `dms_inbox` and every `commit_*`) ask freshly before running
-and succeed after the person's approval; X's unit prices are not evidenced in this repository, so previews disclose
+and succeed after the person's approval; documented X unit rates are recorded in `fixtures/pricing.json` (retrieved
+`2026-12-27`), while effective per-call USD depends on app type and 24-hour UTC deduplication, so previews disclose
 the unknown price and USD bound. `status`, `plan_revoke`, the seven `plan_*` previews and an empty `accounts_list`
 read and write nothing. Raw pass-through read tools ask once at the host boundary, and restored raw writes and
 action-backed vendor tools ask every time.

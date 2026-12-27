@@ -6,6 +6,8 @@ import { parseProbeInput, probeResult, PROBE_SCHEMA } from "@we-the-rebel-allian
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { refusal, RegisterError, type MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { Observations } from "../accounts.js"
+import type { ReadCache } from "../provider/cache.js"
+import { ProviderError } from "../provider/errors.js"
 import { DMS, FEEDS, type Feed, type Provider } from "../provider/index.js"
 import { beginPaidRead, costRequestOf, settleReadCounts, type CostAuthority, type CostUnitCount } from "./paid.js"
 import { createCostMeter, meteredProvider, observeFailure, observeOwner, ownerOf, withCostEvidence } from "./shared.js"
@@ -37,6 +39,7 @@ export function probeHandler(deps: {
   readonly manifest: Manifest
   readonly provider: Provider
   readonly observations: Observations
+  readonly readCache?: ReadCache | undefined
   readonly cost?: CostAuthority | undefined
   readonly now: () => number
 }) {
@@ -62,6 +65,7 @@ export function probeHandler(deps: {
       const provider = meteredProvider(deps.provider, meter)
       try {
         const answer = await provider.me(call.account, call)
+        deps.readCache?.setMe(call.account, answer.user)
         observeOwner(deps.observations, call.account, answer.user)
         const measured = settleReadCounts(meter.counts(), units, "probe")
         return probeResult(
@@ -69,6 +73,7 @@ export function probeHandler(deps: {
           { cost: { units: measured } },
         )
       } catch (error) {
+        if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account)
         observeFailure(deps.observations, call.account, error)
         throw withCostEvidence(error, meter.counts())
       }

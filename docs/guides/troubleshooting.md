@@ -75,8 +75,9 @@ A refused credential is `NEEDS_SIGN_IN` for that alias, not an older transport's
 
 ## A page costs more than expected
 
-Every page, probe and connected `accounts_list` carries `cost.units` with the measured counts X returned. X's unit
-prices are not evidenced in this repository, so the plugin never attaches a USD amount to those counts. Lower
+Every page, probe and connected `accounts_list` carries `cost.units` with the measured counts X returned. Documented X
+unit rates are recorded in `fixtures/pricing.json` (retrieved `2026-12-27`), while effective per-call USD depends on app
+type and 24-hour UTC deduplication, so the plugin never attaches a USD amount to those counts. Lower
 `maxCalls`, the page's `limit` or any configured ceiling. Every metered call asks even under `access: all`. Each change
 preview states its structured host-verified bound, ceiling and price provenance when configured, or discloses the
 unknown unit price and USD bound. When a host configures a `CostAuthority`, a commit revalidates that bound against the

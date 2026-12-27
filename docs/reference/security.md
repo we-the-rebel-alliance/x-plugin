@@ -56,8 +56,9 @@ On plain OpenCode, metered own methods (`accounts_list` when connected, `probe`,
 `commit_*`) run after the person approves OpenCode's forced confirmation question, even under `access: all`. A commit
 asks once in total through its fresh inner call id.
 
-X's unit prices are not evidenced in this repository: no pricing document URL, retrieval date or price revision is
-recorded. The sources therefore declare `cost: { class: "metered" }` with no price units, and the plugin never converts
+Documented X unit rates are recorded in `fixtures/pricing.json` (retrieved `2026-12-27` from
+`https://docs.x.com/x-api/getting-started/pricing`), while effective per-call USD depends on app type and 24-hour UTC
+deduplication. The sources therefore declare `cost: { class: "metered" }` with no price units, and the plugin never converts
 an unpriced count to dollars or uses a zero-dollar placeholder. A missing price is no reason to refuse: when no host
 cost authority is configured, previews return `{ kind: "unknown", unit, limit, note }` and the question states the
 price is unknown. When a host supplies a `CostAuthority` in `src/handlers/paid.ts`, it checks the reviewed pricing

@@ -82,10 +82,12 @@ describe("events_list", () => {
       account: string
       owner: { id: string }
       events: { external_id: string }[]
+      gap?: { reason: string; since: string }
     }
     expect(page.account).toBe("personal")
     expect(page.owner.id).toBe("x:@anapersonal")
-    expect(page.events.map((event) => event.external_id)).toEqual(["9501"])
+    expect(page.events.map((event) => event.external_id)).toEqual([])
+    expect(page.gap).toEqual({ reason: "expired", since: SINCE })
   })
 
   test("refuses a cursor issued to another account", async () => {
@@ -119,16 +121,18 @@ describe("events_list", () => {
     expect(fake.calls.length).toBe(before)
   })
 
-  test("reusing a cursor is safe: it lists only what follows and never duplicates an event", async () => {
+  test("reusing a cursor is safe: it lists only what follows, reuses cached me, and never duplicates an event", async () => {
     const { handlers, fake, call } = harness()
-    const first = (await handlers.events_list!.run({ source: "mentions", since: SINCE }, call("work"))) as { events: { external_id: string }[]; cursor: string }
+    const first = (await handlers.events_list!.run({ source: "mentions", since: SINCE }, call("work"))) as { events: { external_id: string }[]; cursor: string; cost: { units: { per: string; count: number }[] } }
     expect(first.events.map((event) => event.external_id)).toEqual(["9001", "9002"])
+    expect(first.cost.units).toContainEqual({ per: "user", count: 1 })
+    const beforeMe = fake.calls.filter((entry) => entry.tool === "get_users_me").length
     const before = fake.calls.length
     const again = (await handlers.events_list!.run({ source: "mentions", cursor: first.cursor }, call("work"))) as { events: unknown[]; cost: { units: { per: string; count: number }[] } }
     expect(again.events).toEqual([])
-    expect(again.cost.units).toContainEqual({ per: "user", count: 1 })
+    expect(again.cost.units.some((entry) => entry.per === "user")).toBe(false)
+    expect(fake.calls.filter((entry) => entry.tool === "get_users_me").length).toBe(beforeMe)
     expect(fake.calls.length).toBeGreaterThan(before)
-    expect(fake.billed("work").length).toBeGreaterThan(0)
   })
 })
 
@@ -177,7 +181,7 @@ describe("status", () => {
     }
     expect(fake.calls.length).toBe(before)
     expect(answer.name).toBe("x")
-    expect(answer.version).toBe("0.0.0-beta.3")
+    expect(answer.version).toBe("0.0.0-beta.4")
     expect(answer.host).toEqual({ version: "2.6.7", range: "2.6.7", tested: [], note: "OpenCode 2.6.7 is the supported target for x, and has not been recorded as tested yet." })
     expect(answer.state).toBe("ready")
     expect(answer.accounts.map((account) => [account.alias, account.state, account.owner?.id])).toEqual([

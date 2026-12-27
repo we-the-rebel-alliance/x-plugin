@@ -112,7 +112,7 @@ describe("the feed walk", () => {
     }
     expect(first.events.map((event) => event.external_id)).toEqual(["9601"])
     expect(first.more).toBe(true)
-    expect(first.gap).toBeUndefined()
+    expect(first.gap).toEqual({ reason: "expired", since: SINCE })
     const second = (await run.handlers.events_list!.run({ source: "timeline", limit: 1, cursor: first.cursor }, run.call("same"))) as {
       events: { external_id: string; occurred_at: string }[]
       cursor: string
@@ -309,5 +309,443 @@ describe("the feed walk", () => {
       "bookmark:9809",
     ])
     expect(new Set(collected).size).toBe(collected.length)
+  })
+
+  test("steady-state polls skip the until_id gap check, use page size <= 10 without expansions, and reuse cached authors and identity", async () => {
+    const run = harness()
+    const first = (await run.handlers.events_list!.run({ source: "mentions", since: SINCE }, run.call("work"))) as {
+      cursor: string
+      events: { actors: { name?: string; id: string }[] }[]
+      cost: { units: { per: string; count: number }[] }
+    }
+    expect(first.cost.units).toContainEqual({ per: "user", count: 1 })
+    const knownActor = first.events[0]?.actors[0]
+    expect(knownActor?.id).toMatch(/^x:@/)
+    const beforeCalls = run.fake.calls.length
+    run.fake.savePost("work", "mentions", { id: "9009", created: "2026-11-22T09:00:00.000Z", text: "Follow-up mention.", conversation: "7009" })
+    const second = (await run.handlers.events_list!.run({ source: "mentions", cursor: first.cursor }, run.call("work"))) as {
+      events: { external_id: string; actors: { id: string; name?: string }[] }[]
+      cost: { units: { per: string; count: number }[] }
+    }
+    expect(second.events.map((event) => event.external_id)).toEqual(["9009"])
+    expect(second.events[0]?.actors[0]?.id).toBe(knownActor!.id)
+    const followUpCalls = run.fake.calls.slice(beforeCalls)
+    expect(followUpCalls.some((entry) => entry.tool === "get_users_me")).toBe(false)
+    expect(followUpCalls.some((entry) => entry.input["until_id"] !== undefined)).toBe(false)
+    const feedCall = followUpCalls.find((entry) => entry.tool === "get_users_mentions")
+    expect(feedCall?.input["max_results"]).toBeLessThanOrEqual(10)
+    expect(feedCall?.input["expansions"]).toBeUndefined()
+    expect(second.cost.units.some((entry) => entry.per === "user")).toBe(false)
+  })
+
+  test("follow-up polls paginate >10 new posts without dropping any", async () => {
+    const run = harness()
+    const first = (await run.handlers.events_list!.run({ source: "mentions", since: SINCE }, run.call("work"))) as {
+      cursor: string
+    }
+    for (let i = 1; i <= 15; i += 1) {
+      run.fake.savePost("work", "mentions", {
+        id: String(9100 + i),
+        created: `2026-11-23T09:${String(i).padStart(2, "0")}:00.000Z`,
+        text: `Burst mention ${i}.`,
+        conversation: String(7100 + i),
+      })
+    }
+    const second = (await run.handlers.events_list!.run({ source: "mentions", cursor: first.cursor }, run.call("work"))) as {
+      events: { external_id: string }[]
+      more: boolean
+    }
+    expect(second.more).toBe(false)
+    expect(second.events.map((event) => event.external_id)).toEqual(Array.from({ length: 15 }, (_, i) => String(9101 + i)))
+  })
+
+  test("home timeline clips initial catch-up to 7 days with an expired gap, rejects swapped or ownerless cursors, and does not repeat the gap", async () => {
+    const run = harness()
+    const oldSince = "2026-11-01T00:00:00.000Z"
+    const first = (await run.handlers.events_list!.run({ source: "timeline", since: oldSince }, run.call("work"))) as {
+      cursor: string
+      gap?: { reason: string }
+    }
+    expect(first.gap?.reason).toBe("expired")
+
+    // Mutate cursor's `oh` owner hash to simulate a swapped X account under the same alias.
+    const raw = JSON.parse(Buffer.from(first.cursor, "base64url").toString("utf8")) as Record<string, unknown>
+    const payload = (raw["state"] ?? raw["d"] ?? raw) as Record<string, unknown>
+    payload["oh"] = "0000000000000000"
+    const swapped = Buffer.from(JSON.stringify(raw)).toString("base64url")
+    await expect(run.handlers.events_list!.run({ source: "timeline", cursor: swapped }, run.call("work"))).rejects.toThrow(/CURSOR_INVALID/)
+
+    // Strip `oh` completely to simulate a tampered/ownerless cursor.
+    delete payload["oh"]
+    const ownerless = Buffer.from(JSON.stringify(raw)).toString("base64url")
+    await expect(run.handlers.events_list!.run({ source: "timeline", cursor: ownerless }, run.call("work"))).rejects.toThrow(/CURSOR_INVALID/)
+
+    // Following up with the valid cursor after clipping does not repeat the expired gap.
+    const followUp = (await run.handlers.events_list!.run({ source: "timeline", cursor: first.cursor }, run.call("work"))) as {
+      gap?: { reason: string }
+    }
+    expect(followUp.gap).toBeUndefined()
+  })
+
+  test("empty clipped initial timeline and idle >7-day polls report expired gap only once", async () => {
+    const { createHandlers } = await import("../../src/handlers/index.js")
+    const { VERSION } = await import("../../src/manifest.js")
+    const run = harness()
+    let clock = Date.parse("2026-12-20T00:00:00.000Z")
+    const emptyProvider = {
+      ...run.fake,
+      async page() {
+        return { posts: [], next: undefined, posts_read: 0, authors_read: 0 }
+      },
+    }
+    const handlers = createHandlers({
+      manifest,
+      version: VERSION,
+      hostVersion: "2.6.7",
+      profiles: run.profiles,
+      provider: emptyProvider,
+      observations: run.observations,
+      cost: undefined,
+      maxCalls: 4,
+      now: () => clock,
+      problems: () => [],
+    })
+    const first = (await handlers.events_list!.run({ source: "timeline", since: "2026-11-01T00:00:00.000Z" }, run.call("work"))) as {
+      cursor: string
+      gap?: { reason: string }
+    }
+    expect(first.gap?.reason).toBe("expired")
+    clock += 60 * 60 * 1000
+    const second = (await handlers.events_list!.run({ source: "timeline", cursor: first.cursor }, run.call("work"))) as {
+      cursor: string
+      gap?: { reason: string }
+    }
+    expect(second.gap).toBeUndefined()
+
+    // Simulate >7d idle poll with a live `p` and stale `w`.
+    const raw = JSON.parse(Buffer.from(second.cursor, "base64url").toString("utf8")) as Record<string, unknown>
+    const payload = (raw["state"] ?? raw["d"] ?? raw) as Record<string, unknown>
+    payload["p"] = "100"
+    payload["w"] = clock - 8 * 24 * 60 * 60 * 1000
+    const staleCursor = Buffer.from(JSON.stringify(raw)).toString("base64url")
+    const idle1 = (await handlers.events_list!.run({ source: "timeline", cursor: staleCursor }, run.call("work"))) as {
+      cursor: string
+      gap?: { reason: string }
+    }
+    expect(idle1.gap?.reason).toBe("expired")
+    clock += 5 * 60 * 1000
+    const idle2 = (await handlers.events_list!.run({ source: "timeline", cursor: idle1.cursor }, run.call("work"))) as {
+      gap?: { reason: string }
+    }
+    expect(idle2.gap).toBeUndefined()
+  })
+
+  test("quiet timeline whose newest post ages past 7 days does not emit a false expired gap", async () => {
+    const { createHandlers } = await import("../../src/handlers/index.js")
+    const { VERSION } = await import("../../src/manifest.js")
+    const run = harness()
+    let clock = Date.parse("2026-12-27T12:00:00.000Z")
+    const quietPost = {
+      id: "500",
+      text: "Old post",
+      created: clock - (6 * 24 + 23) * 60 * 60 * 1000,
+      conversation: "500",
+      author: { id: "2002", username: "kai" },
+    }
+    let calledOnce = false
+    const quietProvider = {
+      ...run.fake,
+      async page() {
+        if (calledOnce) return { posts: [], next: undefined, posts_read: 0, authors_read: 0 }
+        calledOnce = true
+        return { posts: [quietPost], next: undefined, posts_read: 1, authors_read: 1 }
+      },
+    }
+    const handlers = createHandlers({
+      manifest,
+      version: VERSION,
+      hostVersion: "2.6.7",
+      profiles: run.profiles,
+      provider: quietProvider,
+      observations: run.observations,
+      cost: undefined,
+      maxCalls: 4,
+      now: () => clock,
+      problems: () => [],
+    })
+    const first = (await handlers.events_list!.run({ source: "timeline", since: "2026-12-20T12:00:00.000Z" }, run.call("work"))) as {
+      cursor: string
+      gap?: { reason: string }
+    }
+    expect(first.gap).toBeUndefined()
+    // Advance 2 hours so the post is 7d 1h old while the last poll was only 2h ago.
+    clock += 2 * 60 * 60 * 1000
+    const second = (await handlers.events_list!.run({ source: "timeline", cursor: first.cursor }, run.call("work"))) as {
+      cursor: string
+      gap?: { reason: string }
+    }
+    expect(second.gap).toBeUndefined()
+    // Continue polling empty past 7 days: w advances on every empty read-to-tip poll.
+    clock += 4 * 24 * 60 * 60 * 1000
+    const third = (await handlers.events_list!.run({ source: "timeline", cursor: second.cursor }, run.call("work"))) as {
+      cursor: string
+      gap?: { reason: string }
+    }
+    expect(third.gap).toBeUndefined()
+    clock += 4 * 24 * 60 * 60 * 1000
+    const fourth = (await handlers.events_list!.run({ source: "timeline", cursor: third.cursor }, run.call("work"))) as {
+      gap?: { reason: string }
+    }
+    expect(fourth.gap).toBeUndefined()
+  })
+
+  test("narrowed limit:1 timeline split finishing at tip advances w so next poll has no false expired gap", async () => {
+    const { createHandlers } = await import("../../src/handlers/index.js")
+    const { VERSION } = await import("../../src/manifest.js")
+    const run = harness()
+    let clock = Date.parse("2026-12-27T12:00:00.000Z")
+    const oldCreated = clock - (6 * 24 + 23) * 60 * 60 * 1000
+    const posts = [
+      { id: "501", text: "Older", created: oldCreated, conversation: "501", author: { id: "2002", username: "kai" } },
+      { id: "502", text: "Newer", created: oldCreated + 1000, conversation: "502", author: { id: "2002", username: "kai" } },
+    ]
+    const splitProvider = {
+      ...run.fake,
+      async page(_account: string, _feed: "mentions" | "bookmarks" | "timeline", input: Readonly<Record<string, unknown>>) {
+        const sinceId = typeof input["since_id"] === "string" ? input["since_id"] : undefined
+        const untilId = typeof input["until_id"] === "string" ? input["until_id"] : undefined
+        const filtered = posts.filter((post) => {
+          if (sinceId !== undefined && BigInt(post.id) <= BigInt(sinceId)) return false
+          if (untilId !== undefined && BigInt(post.id) >= BigInt(untilId)) return false
+          return true
+        })
+        return { posts: filtered, next: undefined, posts_read: filtered.length, authors_read: filtered.length > 0 ? 1 : 0 }
+      },
+    }
+    const handlers = createHandlers({
+      manifest,
+      version: VERSION,
+      hostVersion: "2.6.7",
+      profiles: run.profiles,
+      provider: splitProvider,
+      observations: run.observations,
+      cost: undefined,
+      maxCalls: 4,
+      now: () => clock,
+      problems: () => [],
+    })
+    const first = (await handlers.events_list!.run({ source: "timeline", since: "2026-12-20T12:00:00.000Z", limit: 1 }, run.call("work"))) as {
+      cursor: string
+      more: boolean
+      events: Array<{ external_id: string }>
+      gap?: { reason: string }
+    }
+    expect(first.more).toBe(true)
+    expect(first.events.map((e) => e.external_id)).toEqual(["501"])
+    expect(first.gap).toBeUndefined()
+    const second = (await handlers.events_list!.run({ source: "timeline", cursor: first.cursor, limit: 1 }, run.call("work"))) as {
+      cursor: string
+      more: boolean
+      events: Array<{ external_id: string }>
+      gap?: { reason: string }
+    }
+    expect(second.more).toBe(false)
+    expect(second.events.map((e) => e.external_id)).toEqual(["502"])
+    expect(second.gap).toBeUndefined()
+    // 2h later the posts are 7d 1h old, but the split completed at tip 2h ago.
+    clock += 2 * 60 * 60 * 1000
+    const third = (await handlers.events_list!.run({ source: "timeline", cursor: second.cursor, limit: 1 }, run.call("work"))) as {
+      gap?: { reason: string }
+    }
+    expect(third.gap).toBeUndefined()
+  })
+
+  test("empty final narrowed timeline split advances w so next poll has no false expired gap", async () => {
+    const { createHandlers } = await import("../../src/handlers/index.js")
+    const { VERSION } = await import("../../src/manifest.js")
+    const run = harness()
+    let clock = Date.parse("2026-12-27T12:00:00.000Z")
+    const oldCreated = clock - (6 * 24 + 23) * 60 * 60 * 1000
+    let posts = [
+      { id: "601", text: "Older", created: oldCreated, conversation: "601", author: { id: "2002", username: "kai" } },
+      { id: "602", text: "Deleted later", created: oldCreated + 1000, conversation: "602", author: { id: "2002", username: "kai" } },
+    ]
+    const splitProvider = {
+      ...run.fake,
+      async page(_account: string, _feed: "mentions" | "bookmarks" | "timeline", input: Readonly<Record<string, unknown>>) {
+        const sinceId = typeof input["since_id"] === "string" ? input["since_id"] : undefined
+        const untilId = typeof input["until_id"] === "string" ? input["until_id"] : undefined
+        const filtered = posts.filter((post) => {
+          if (sinceId !== undefined && BigInt(post.id) <= BigInt(sinceId)) return false
+          if (untilId !== undefined && BigInt(post.id) >= BigInt(untilId)) return false
+          return true
+        })
+        return { posts: filtered, next: undefined, posts_read: filtered.length, authors_read: filtered.length > 0 ? 1 : 0 }
+      },
+    }
+    const handlers = createHandlers({
+      manifest,
+      version: VERSION,
+      hostVersion: "2.6.7",
+      profiles: run.profiles,
+      provider: splitProvider,
+      observations: run.observations,
+      cost: undefined,
+      maxCalls: 4,
+      now: () => clock,
+      problems: () => [],
+    })
+    const first = (await handlers.events_list!.run({ source: "timeline", since: "2026-12-20T12:00:00.000Z", limit: 1 }, run.call("work"))) as {
+      cursor: string
+      more: boolean
+    }
+    expect(first.more).toBe(true)
+    posts = []
+    const second = (await handlers.events_list!.run({ source: "timeline", cursor: first.cursor, limit: 1 }, run.call("work"))) as {
+      cursor: string
+      more: boolean
+      gap?: { reason: string }
+    }
+    expect(second.more).toBe(false)
+    expect(second.gap).toBeUndefined()
+    clock += 2 * 60 * 60 * 1000
+    const third = (await handlers.events_list!.run({ source: "timeline", cursor: second.cursor, limit: 1 }, run.call("work"))) as {
+      gap?: { reason: string }
+    }
+    expect(third.gap).toBeUndefined()
+  })
+
+  test("empty initial timeline going idle past 7 days emits expired once and clamps start_time", async () => {
+    const { createHandlers } = await import("../../src/handlers/index.js")
+    const { VERSION } = await import("../../src/manifest.js")
+    const run = harness()
+    let clock = Date.parse("2026-12-20T12:00:00.000Z")
+    const startTimes: string[] = []
+    const emptyProvider = {
+      ...run.fake,
+      async page(_account: string, _feed: "mentions" | "bookmarks" | "timeline", input: Readonly<Record<string, unknown>>) {
+        if (typeof input["start_time"] === "string") startTimes.push(input["start_time"])
+        return { posts: [], next: undefined, posts_read: 0, authors_read: 0 }
+      },
+    }
+    const handlers = createHandlers({
+      manifest,
+      version: VERSION,
+      hostVersion: "2.6.7",
+      profiles: run.profiles,
+      provider: emptyProvider,
+      observations: run.observations,
+      cost: undefined,
+      maxCalls: 4,
+      now: () => clock,
+      problems: () => [],
+    })
+    const first = (await handlers.events_list!.run({ source: "timeline", since: "2026-12-20T10:00:00.000Z" }, run.call("work"))) as {
+      cursor: string
+      gap?: { reason: string; since?: string }
+    }
+    expect(first.gap).toBeUndefined()
+    // Advance 8 days with no posts and no manual p mutation.
+    clock += 8 * 24 * 60 * 60 * 1000
+    const second = (await handlers.events_list!.run({ source: "timeline", cursor: first.cursor }, run.call("work"))) as {
+      cursor: string
+      gap?: { reason: string; since?: string }
+    }
+    expect(second.gap).toEqual({ reason: "expired", since: "2026-12-20T12:00:00.000Z" })
+    expect(startTimes.at(-1)).toBe("2026-12-21T12:00:00.000Z")
+    // Immediate follow-up poll must not repeat the expired gap.
+    clock += 5 * 60 * 1000
+    const third = (await handlers.events_list!.run({ source: "timeline", cursor: second.cursor }, run.call("work"))) as {
+      gap?: { reason: string }
+    }
+    expect(third.gap).toBeUndefined()
+  })
+
+  test("timeline follow-up poll bursts >30 posts finish cleanly with no spurious gap and no leaked state", async () => {
+    const run = harness()
+    const first = (await run.handlers.events_list!.run({ source: "timeline", since: "2026-11-24T00:00:00.000Z" }, run.call("work"))) as {
+      cursor: string
+    }
+    // Add 40 new posts (> default 3 reads * POLL_PAGE_SIZE 10 = 30) to force a narrowed poll continuation.
+    for (let i = 1; i <= 40; i += 1) {
+      run.fake.savePost("work", "timeline", {
+        id: String(9500 + i),
+        created: `2026-11-25T10:${String(i).padStart(2, "0")}:00.000Z`,
+        text: `Timeline burst ${i}.`,
+        conversation: String(7500 + i),
+      })
+    }
+    const collected: string[] = []
+    let cursor = first.cursor
+    let more = true
+    let calls = 0
+    while (more && calls < 10) {
+      const page = (await run.handlers.events_list!.run({ source: "timeline", cursor }, run.call("work"))) as {
+        events: { external_id: string }[]
+        cursor: string
+        more: boolean
+        gap?: { reason: string }
+      }
+      expect(page.gap).toBeUndefined()
+      collected.push(...page.events.map((event) => event.external_id))
+      cursor = page.cursor
+      more = page.more
+      calls += 1
+    }
+    expect(more).toBe(false)
+    expect(collected).toEqual(Array.from({ length: 40 }, (_, i) => String(9501 + i)))
+    const finalRaw = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as Record<string, unknown>
+    const finalState = (finalRaw["state"] ?? finalRaw["d"] ?? finalRaw) as Record<string, unknown>
+    expect(finalState["c"]).toBeUndefined()
+  })
+
+  test("read cache clears cached authors when user id changes after me TTL expires", async () => {
+    const { createReadCache } = await import("../../src/provider/cache.js")
+    let clock = 1_000_000
+    const cache = createReadCache({ meTtlMs: 1_000, now: () => clock })
+    cache.setMe("work", { id: "1001", username: "AnaWork" })
+    cache.rememberAuthors("work", [
+      { id: "1", text: "hi", created: clock, author: { id: "2002", username: "kai", name: "Kai" } },
+    ])
+    expect(cache.getAuthor("work", "2002")?.username).toBe("kai")
+    clock += 2_000
+    expect(cache.getMe("work")).toBeUndefined()
+    // Same user after TTL expiry keeps cached authors.
+    cache.setMe("work", { id: "1001", username: "AnaWork" })
+    expect(cache.getAuthor("work", "2002")?.username).toBe("kai")
+    // Different user after TTL expiry clears cached authors.
+    clock += 2_000
+    expect(cache.getMe("work")).toBeUndefined()
+    cache.setMe("work", { id: "9999", username: "OtherUser" })
+    expect(cache.getAuthor("work", "2002")).toBeUndefined()
+  })
+
+  test("probe refreshes cached identity so a same-alias account swap refuses the old cursor", async () => {
+    const run = harness()
+    let currentUser = { id: "1001", username: "AnaWork" }
+    const swapProvider = {
+      ...run.fake,
+      async me() {
+        return { user: currentUser, cost: { posts: 0, authors: 0, users: 1 } }
+      },
+    }
+    const { createHandlers } = await import("../../src/handlers/index.js")
+    const { VERSION } = await import("../../src/manifest.js")
+    const handlers = createHandlers({
+      manifest,
+      version: VERSION,
+      hostVersion: "2.6.7",
+      profiles: run.profiles,
+      provider: swapProvider,
+      observations: run.observations,
+      cost: undefined,
+      maxCalls: 4,
+      now: () => Date.parse("2026-11-25T12:00:00.000Z"),
+      problems: () => [],
+    })
+    const first = (await handlers.events_list!.run({ source: "mentions", since: SINCE }, run.call("work"))) as { cursor: string }
+    currentUser = { id: "9999", username: "OtherUser" }
+    await handlers.probe!.run({ source: "mentions" }, run.call("work"))
+    await expect(handlers.events_list!.run({ source: "mentions", cursor: first.cursor }, run.call("work"))).rejects.toThrow(/CURSOR_INVALID/)
   })
 })

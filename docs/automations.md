@@ -49,8 +49,9 @@ own cursor. A cursor from one feed or account is refused with `CURSOR_INVALID`, 
 | `x.timeline` | 5 minutes | The busiest and dearest feed; leave it off an automation unless the person wants it. |
 
 Every call is metered and asks the host even under `access: all`; one call makes at most `maxCalls` reads (4 by
-default), the account lookup included. Each page carries `cost.units` with measured counts only. X's unit prices are
-not evidenced in this repository, so no USD amount is derived or quoted; when a host cost authority is configured, it
+default), the account lookup included. Each page carries `cost.units` with measured counts only. Documented X unit rates
+are recorded in `fixtures/pricing.json` (retrieved `2026-12-27`), while effective per-call USD depends on app type and
+24-hour UTC deduplication, so no USD amount is derived or quoted; when a host cost authority is configured, it
 approves a finite microdollar bound within the current ceiling before the read. X's sources declare no scope keys, so
 every source is granted whole and a `scope` input is refused. A cursor resumes after the page that issued it and lists
 what follows, never the page again; follow the newest cursor while `more` is true, including an unfinished bookmark

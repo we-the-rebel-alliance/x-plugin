@@ -18,8 +18,10 @@ import {
 import { maxBytesOf, findSource, type Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { refusal, RegisterError, type MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { Observations } from "../accounts.js"
+import type { ReadCache } from "../provider/cache.js"
+import { ProviderError } from "../provider/errors.js"
 import { FEEDS, PLUGIN, type Feed, type Provider } from "../provider/index.js"
-import { feedState, iso, PAGE_SIZE, walkFeed, type FeedState } from "./feed.js"
+import { feedState, iso, ownerDigest, PAGE_SIZE, walkFeed, type FeedState } from "./feed.js"
 import { beginPaidRead, costRequestOf, settleReadCounts, type CostAuthority, type CostUnitCount } from "./paid.js"
 import { createCostMeter, meteredProvider, observeFailure, observeOwner, ownerOf, withCostEvidence } from "./shared.js"
 
@@ -66,6 +68,7 @@ interface EventsListDeps {
   readonly manifest: Manifest
   readonly provider: Provider
   readonly observations: Observations
+  readonly readCache?: ReadCache | undefined
   readonly cost?: CostAuthority | undefined
   readonly maxCalls: number
   /** The clock a page's `asOf` and first window use; tests fix it. */
@@ -124,7 +127,7 @@ export function eventsListHandler(deps: EventsListDeps) {
       const now = deps.now()
       const start = startTime(parsed.value, now)
       // A first listing keeps its window start in the cursor, so a later page narrows the same window.
-      const state = parsed.value.cursor === undefined ? { t: start } : stateOf(feed, call.account, parsed.value.cursor)
+      const state: FeedState = parsed.value.cursor === undefined ? { t: start } : stateOf(feed, call.account, parsed.value.cursor)
       const units = readUnits(deps.maxCalls)
       await beginPaidRead(
         deps.cost,
@@ -136,8 +139,18 @@ export function eventsListHandler(deps: EventsListDeps) {
       const meter = createCostMeter()
       const provider = meteredProvider(deps.provider, meter)
       try {
-        const identity = await provider.me(call.account, call)
-        observeOwner(deps.observations, call.account, identity.user)
+        const cachedMe = deps.readCache?.getMe(call.account)
+        const identity = cachedMe === undefined ? await provider.me(call.account, call) : { user: cachedMe, cost: { posts: 0, authors: 0, users: 0 } }
+        if (cachedMe === undefined) {
+          deps.readCache?.setMe(call.account, identity.user)
+          observeOwner(deps.observations, call.account, identity.user)
+        }
+        const digest = ownerDigest(identity.user)
+        if (parsed.value.cursor !== undefined && state.oh !== digest) {
+          throw new RegisterError(
+            refusal("CURSOR_INVALID", `the cursor belongs to a different X account owner for alias "${call.account}"`, `Call events_list without a cursor, with since, to start again.`),
+          )
+        }
         const read = await walkFeed({
           provider,
           account: call.account,
@@ -150,10 +163,15 @@ export function eventsListHandler(deps: EventsListDeps) {
           reads: deps.maxCalls - 1,
           now,
           call,
+          readCache: deps.readCache,
         })
+        if (cachedMe !== undefined) observeOwner(deps.observations, call.account, identity.user)
         const screened = screenEvents(read.events)
         const measured = settleReadCounts(meter.counts(), units, "events_list")
-        const cursor = encodeBoundCursor({ plugin: PLUGIN, source: feed, account: call.account }, read.state as unknown as Readonly<Record<string, unknown>>)
+        const cursor = encodeBoundCursor(
+          { plugin: PLUGIN, source: feed, account: call.account },
+          { ...(read.state as unknown as Readonly<Record<string, unknown>>), oh: digest },
+        )
         const gap: EventsGap | undefined = read.gap
         const result: EventsListResult = eventsListResult(
           { source: feed, account: call.account, owner: ownerOf(identity.user) },
@@ -170,6 +188,7 @@ export function eventsListHandler(deps: EventsListDeps) {
         )
         return result
       } catch (error) {
+        if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account)
         observeFailure(deps.observations, call.account, error)
         throw withCostEvidence(error, meter.counts())
       }

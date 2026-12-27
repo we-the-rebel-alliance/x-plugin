@@ -2,6 +2,7 @@
 import { TRUST } from "@we-the-rebel-alliance/plugin-contract/events"
 import { COMMIT_INPUT, type MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { Observations } from "../accounts.js"
+import type { ReadCache } from "../provider/cache.js"
 import { PLAN_COST_SCHEMA } from "./paid.js"
 import { EMPTY, plannedPlan } from "./shared.js"
 
@@ -40,6 +41,7 @@ const PLAN_REVOKE_OUTPUT_SCHEMA = {
 
 interface RevokeDeps {
   readonly observations: Observations
+  readonly readCache?: ReadCache | undefined
   readonly revokeAccount?: ((alias: string, signal: AbortSignal) => Promise<void>) | undefined
 }
 
@@ -71,6 +73,7 @@ export function revokeHandler(deps: RevokeDeps) {
       plannedPlan(call.plan, "revoke", (output) => output["account"] === call.account && output["revoked"] === true)
       call.signal.throwIfAborted()
       deps.observations.clear(call.account)
+      deps.readCache?.clear(call.account)
       await deps.revokeAccount?.(call.account, call.signal)
       return { output: { account: call.account, revoked: true }, trust: TRUST }
     },

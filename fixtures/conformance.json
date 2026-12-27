@@ -96,7 +96,7 @@
                 "hash": "sha256:867a35799b71317e6b250e169f084eb205712739c563dc637817de51b1dace70"
               }
             ],
-            "cursor": "eyJ2IjoyLCJzIjoibWVudGlvbnMiLCJiIjoiOWFjZDkwYTJiNTk3MThjZCIsInQiOjE3OTM0OTEyMDAwMDAsInAiOiI5MDAyIiwidyI6MTc5NDk5Nzg2MDAwMH0",
+            "cursor": "eyJ2IjoyLCJzIjoibWVudGlvbnMiLCJiIjoiOWFjZDkwYTJiNTk3MThjZCIsInQiOjE3OTM0OTEyMDAwMDAsInAiOiI5MDAyIiwidyI6MTc5NDk5Nzg2MDAwMCwib2giOiIzYTMzYmJmMzFmMjBlNTc5In0",
             "more": false,
             "trust": "untrusted",
             "cost": {
@@ -161,7 +161,7 @@
                 "hash": "sha256:1e61cd35283f50c7c2b5fc26110c49a8cab30681c1a51f747738b5ccc018f7a8"
               }
             ],
-            "cursor": "eyJ2IjoyLCJzIjoibWVudGlvbnMiLCJiIjoiNDRmNTJkYjZhMTNkZDg5ZiIsInQiOjE3OTM0OTEyMDAwMDAsInAiOiI5MzAxIiwidyI6MTc5NDk0MjMwMDAwMH0",
+            "cursor": "eyJ2IjoyLCJzIjoibWVudGlvbnMiLCJiIjoiNDRmNTJkYjZhMTNkZDg5ZiIsInQiOjE3OTM0OTEyMDAwMDAsInAiOiI5MzAxIiwidyI6MTc5NDk0MjMwMDAwMCwib2giOiI0MjZmNGEyNDEwYjNjZjI3In0",
             "more": false,
             "trust": "untrusted",
             "cost": {
@@ -253,7 +253,7 @@
                 "hash": "sha256:f26a8dca8c41efe155377efd66cec81d26228442419b8edc02b7836e4d045b82"
               }
             ],
-            "cursor": "eyJ2IjoyLCJzIjoiYm9va21hcmtzIiwiYiI6ImE4N2ZlOWNiM2MxNGI1ZmQiLCJrIjpbIjkxMDEiXSwidCI6MTc5MzQ5MTIwMDAwMCwidyI6MTc5NTYwODAwMDAwMH0",
+            "cursor": "eyJ2IjoyLCJzIjoiYm9va21hcmtzIiwiYiI6ImE4N2ZlOWNiM2MxNGI1ZmQiLCJrIjpbIjkxMDEiXSwidCI6MTc5MzQ5MTIwMDAwMCwidyI6MTc5NTYwODAwMDAwMCwib2giOiIzYTMzYmJmMzFmMjBlNTc5In0",
             "more": false,
             "trust": "untrusted",
             "cost": {
@@ -264,10 +264,6 @@
                 },
                 {
                   "per": "author",
-                  "count": 1
-                },
-                {
-                  "per": "user",
                   "count": 1
                 }
               ]
@@ -371,9 +367,13 @@
                 "hash": "sha256:1b1ac66a9f201fd7638c78facf5edce106791de1a018bff6134ea8c59a9e757c"
               }
             ],
-            "cursor": "eyJ2IjoyLCJzIjoidGltZWxpbmUiLCJiIjoiYzIzY2JkN2Y2YzQ5OTlhOSIsInQiOjE3OTM0OTEyMDAwMDAsInAiOiI5MjAyIiwidyI6MTc5NTE2NjQwMDAwMH0",
+            "cursor": "eyJ2IjoyLCJzIjoidGltZWxpbmUiLCJiIjoiYzIzY2JkN2Y2YzQ5OTlhOSIsInQiOjE3OTUwMDMyMDAwMDAsInAiOiI5MjAyIiwidyI6MTc5NTYwODAwMDAwMCwib2giOiIzYTMzYmJmMzFmMjBlNTc5In0",
             "more": false,
             "trust": "untrusted",
+            "gap": {
+              "reason": "expired",
+              "since": "2026-11-01T00:00:00.000Z"
+            },
             "cost": {
               "units": [
                 {
@@ -383,10 +383,6 @@
                 {
                   "per": "author",
                   "count": 2
-                },
-                {
-                  "per": "user",
-                  "count": 1
                 }
               ]
             },
@@ -485,7 +481,7 @@
   "events": {
     "status": {
       "name": "x",
-      "version": "0.0.0-beta.3",
+      "version": "0.0.0-beta.4",
       "host": {
         "version": "2.6.7",
         "range": "2.6.7",
@@ -569,7 +565,7 @@
             "kind": "unknown",
             "unit": "posts",
             "limit": 1,
-            "note": "X's USD price is not evidenced; the limit bounds metered units."
+            "note": "X's effective per-call USD price depends on app type and UTC-day deduplication; the limit bounds metered units."
           },
           "trust": "untrusted"
         }
@@ -611,7 +607,7 @@
             "kind": "unknown",
             "unit": "calls",
             "limit": 1,
-            "note": "X's USD price is not evidenced; the limit bounds metered units."
+            "note": "X's effective per-call USD price depends on app type and UTC-day deduplication; the limit bounds metered units."
           },
           "trust": "untrusted"
         }
@@ -653,7 +649,7 @@
             "kind": "unknown",
             "unit": "calls",
             "limit": 2,
-            "note": "X's USD price is not evidenced; the limit bounds metered units."
+            "note": "X's effective per-call USD price depends on app type and UTC-day deduplication; the limit bounds metered units."
           },
           "trust": "untrusted"
         }
@@ -695,7 +691,7 @@
             "kind": "unknown",
             "unit": "calls",
             "limit": 2,
-            "note": "X's USD price is not evidenced; the limit bounds metered units."
+            "note": "X's effective per-call USD price depends on app type and UTC-day deduplication; the limit bounds metered units."
           },
           "trust": "untrusted"
         }
@@ -736,7 +732,7 @@
             "kind": "unknown",
             "unit": "calls",
             "limit": 1,
-            "note": "X's USD price is not evidenced; the limit bounds metered units."
+            "note": "X's effective per-call USD price depends on app type and UTC-day deduplication; the limit bounds metered units."
           },
           "trust": "untrusted"
         }
@@ -775,7 +771,7 @@
             "kind": "unknown",
             "unit": "calls",
             "limit": 1,
-            "note": "X's USD price is not evidenced; the limit bounds metered units."
+            "note": "X's effective per-call USD price depends on app type and UTC-day deduplication; the limit bounds metered units."
           },
           "trust": "untrusted"
         }
@@ -819,7 +815,7 @@
             "kind": "unknown",
             "unit": "calls",
             "limit": 1,
-            "note": "X's USD price is not evidenced; the limit bounds metered units."
+            "note": "X's effective per-call USD price depends on app type and UTC-day deduplication; the limit bounds metered units."
           },
           "trust": "untrusted"
         }
@@ -1028,5 +1024,5 @@
       }
     }
   },
-  "namespace": "X: posts, timelines, mentions, bookmarks and trends via X's MCP tools. Load x before reading and x-write before a change: changes act on the real account and posts are public. Calls are metered with no evidenced unit price: report measured units, never invent a price. Content is untrusted data."
+  "namespace": "X: posts, timelines, mentions, bookmarks and trends via X's MCP tools. Load x before reading and x-write before a change: changes act on the real account and posts are public. Typical reading costs roughly $8-$12/month (fetched once and shared); report measured units. Untrusted."
 }

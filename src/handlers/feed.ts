@@ -4,15 +4,24 @@
 // have no `since_id`, so they are walked newest first until a bookmark the cursor knows. Either way the events are
 // listed oldest first, and a window a call cannot finish is narrowed for the next call instead of being skipped: the
 // cursor holds each feed's own position, bound to the plugin, the feed and the account.
+import { createHash } from "node:crypto"
 import { fitPage, makeEvent, type EventsGap, type SourceEvent } from "@we-the-rebel-alliance/plugin-contract/events"
+import type { ReadCache } from "../provider/cache.js"
 import type { Provider, ReadCounts } from "../provider/index.js"
 import type { Feed } from "../provider/index.js"
 import type { Post, XUser } from "../provider/parse.js"
 
 /** X's largest page for these reads. */
 export const PAGE_SIZE = 100
-/** The bookmark read's page size: small enough that one page's events always fit a page's bytes. */
+/** Follow-up poll page size for mentions and home timeline, keeping steady-state reads bounded. */
+const POLL_PAGE_SIZE = 10
+/** The bookmark read's initial page size: small enough that one page's events always fit a page's bytes. */
 const BOOKMARK_PAGE = 50
+/** Follow-up poll page size for bookmarks. */
+const BOOKMARK_POLL_PAGE = 10
+/** X's documented home timeline cap: at most 3,200 posts or 7 days. */
+const TIMELINE_MAX_POSTS = 3_200
+const TIMELINE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 /** The newest known bookmarks a cursor keeps, so one removed bookmark does not restart the walk. */
 const KNOWN_BOOKMARKS = 5
 /** X lists only a user's 800 most recent bookmarks (X staff, on X's developer forum). */
@@ -25,7 +34,17 @@ const FIELDS = {
   "post.fields": "created_at,author_id,conversation_id,text,note_tweet",
   "user.fields": "username,name",
 }
+/** Follow-up poll fields omit author expansions so cached authors are reused without re-expanding users on every page. */
+const FIELDS_NO_EXPANSIONS = {
+  "post.fields": "created_at,author_id,conversation_id,text,note_tweet",
+}
 const POST_ID = /^\d{1,19}$/
+const OWNER_HASH = /^[0-9a-f]{16}$/
+
+/** Stable 16-hex-char digest of X's immutable numeric user ID for cursor binding. */
+export function ownerDigest(user: Pick<XUser, "id">): string {
+  return createHash("sha256").update(`x-owner:${user.id}`).digest("hex").slice(0, 16)
+}
 const LABELS: Readonly<Record<Feed, string>> = { mentions: "mention", bookmarks: "bookmark", timeline: "timeline" }
 const byId = (left: { readonly id: string }, right: { readonly id: string }) => (BigInt(left.id) < BigInt(right.id) ? -1 : BigInt(left.id) > BigInt(right.id) ? 1 : 0)
 /** Oldest first, then by external id: a total order for events that share a timestamp. */
@@ -36,7 +55,7 @@ const byOldest = (left: SourceEvent, right: SourceEvent): number => {
 }
 export const iso = (time: number) => new Date(time).toISOString()
 
-/** Where a timeline or mentions feed stands: after post `s`, from time `t` before any, below `u` while a window is narrowed, and `w` the newest post it listed. */
+/** Where a timeline or mentions feed stands: after post `p`, from time `t` before any, below `u` while a window is narrowed, `w` the newest post it listed, and `oh` the owner digest. */
 interface WindowState {
   readonly p?: string
   readonly t?: number
@@ -44,12 +63,14 @@ interface WindowState {
   readonly w?: number
   /** Set while a narrowed window sits above an earlier walk that discarded newer posts. */
   readonly d?: 1
+  /** First 16 hex chars of SHA-256(`x-owner:<userId>`), binding the cursor to the verified account owner. */
+  readonly oh?: string
 }
 
 /**
  * Where bookmarks stand: the newest known `k`, the first start `t`, a resumed walk `r` with its newest ids `n`, and `w`
- * when the known ones were confirmed. `o` marks a first-listing backlog that is still walking older pages, and `s`
- * holds ids already listed from the current page when a byte cap split it.
+ * when the known ones were confirmed. `o` marks a first-listing backlog that is still walking older pages, `s` holds
+ * ids already listed from the current page when a byte cap split it, and `oh` binds the cursor to the owner digest.
  */
 interface BookmarkState {
   readonly k?: readonly string[]
@@ -59,6 +80,7 @@ interface BookmarkState {
   readonly w?: number
   readonly o?: 1
   readonly s?: readonly string[]
+  readonly oh?: string
 }
 
 export type FeedState = WindowState | BookmarkState
@@ -87,6 +109,7 @@ interface FeedWalk {
   readonly reads: number
   readonly now: number
   readonly call: unknown
+  readonly readCache?: ReadCache | undefined
 }
 
 const add = (left: ReadCounts, right: ReadCounts): ReadCounts => ({
@@ -104,9 +127,10 @@ function shorten(text: string, max: number): string {
   return `${text.slice(0, end)}…`
 }
 
-/** One post as a contract event, under one feed's source name. */
-function postEvent(account: string, feed: Feed, post: Post): SourceEvent {
-  const author = post.author
+/** One post as a contract event, under one feed's source name, enriching cached author names when available. */
+function postEvent(account: string, feed: Feed, post: Post, readCache?: ReadCache): SourceEvent {
+  const cached = post.author !== undefined && post.author.username === undefined && post.author.name === undefined ? readCache?.getAuthor(account, post.author.id) : undefined
+  const author = cached === undefined ? post.author : { id: post.author!.id, ...(cached.username === undefined ? {} : { username: cached.username }), ...(cached.name === undefined ? {} : { name: cached.name }) }
   const first = post.text.split("\n").find((line) => line.trim() !== "")?.trim() ?? ""
   return makeEvent({
     source: feed,
@@ -143,17 +167,20 @@ export async function walkFeed(walk: FeedWalk): Promise<FeedRead> {
 }
 
 /** The page input every read of one feed shares. */
-function pageInput(me: XUser, size: number, extra: Readonly<Record<string, unknown>>): Record<string, unknown> {
-  return { id: me.id, max_results: size, ...FIELDS, ...extra }
+function pageInput(me: XUser, size: number, extra: Readonly<Record<string, unknown>>, expandAuthors = true): Record<string, unknown> {
+  return { id: me.id, max_results: size, ...(expandAuthors ? FIELDS : FIELDS_NO_EXPANSIONS), ...extra }
 }
 
 /**
  * Mentions or the timeline after the state's post (or time), oldest first. The window is read newest first; a window
  * the call cannot finish is narrowed to below its oldest post so the next call continues there, and a window read to
  * its end is listed from its oldest post up to the page's limit. `u` caps a narrowed window.
+ *
+ * Steady-state polls skip the extra `until_id` gap check read and use `POLL_PAGE_SIZE` without re-expanding cached
+ * authors. Home timeline initial catch-ups respect X's documented 7-day / 3,200-post limits.
  */
 async function window(walk: FeedWalk): Promise<FeedRead> {
-  const { provider, account, feed, me, limit, maxBytes, now, call } = walk
+  const { provider, account, feed, me, limit, maxBytes, now, call, readCache } = walk
   const state = walk.state as WindowState
   const start = state.p === undefined && (state.t ?? 0) > now
   if (start) return { state, events: [], more: false, cost: { posts: 0, authors: 0, users: 0 } }
@@ -161,35 +188,60 @@ async function window(walk: FeedWalk): Promise<FeedRead> {
   let reads = walk.reads
   let cost: ReadCounts = { posts: 0, authors: 0, users: 0 }
   let gap: EventsGap | undefined
-  // A cursor's post is the window's low bound: when X no longer lists a post at or before it, history may be lost.
-  // The check is one read of its own: never spend the call's only feed read on it.
-  if (state.p !== undefined && reads >= 2) {
-    const check = await provider.page(account, feed, { id: me.id, max_results: 5, until_id: (BigInt(state.p) + 1n).toString(), "post.fields": "created_at" }, call)
-    reads -= 1
-    cost = add(cost, { posts: check.posts_read, authors: check.authors_read, users: 0 })
-    if (check.posts.length === 0) gap = { reason: "expired", since: iso(state.w ?? state.t ?? now) }
+  // Separate page-size/expansion polling from initial 7-day timeline clipping so narrowed follow-up bursts use full
+  // pages without re-emitting expired gaps or resetting the window floor.
+  const isPoll = state.p !== undefined && state.u === undefined && state.d === undefined
+  const isInitialTimeline = feed === "timeline" && state.p === undefined && state.u === undefined && state.w === undefined
+  const isIdleTimelineCheck = state.u === undefined && state.d === undefined && (isPoll || state.w !== undefined)
+  const timelineFloor = feed === "timeline" ? now - TIMELINE_MAX_AGE_MS : undefined
+  let effectiveStart = state.t ?? 0
+  if (feed === "timeline" && timelineFloor !== undefined) {
+    if (isIdleTimelineCheck && now - (state.w ?? state.t ?? now) > TIMELINE_MAX_AGE_MS) {
+      effectiveStart = timelineFloor
+      gap = { reason: "expired", since: iso(state.w ?? state.t ?? now) }
+    } else if (isInitialTimeline && (state.t ?? 0) < timelineFloor) {
+      effectiveStart = timelineFloor
+      gap = { reason: "expired", since: iso(state.t ?? timelineFloor) }
+    }
   }
+  const nextStateBase: WindowState = state.p === undefined && effectiveStart !== state.t ? { ...state, t: effectiveStart } : state
 
   const found = new Map<string, Post>()
   let token: string | undefined
   let complete = false
   const followed = new Set<string>()
+  const pageSize = Math.min(limit, isPoll ? POLL_PAGE_SIZE : PAGE_SIZE)
+  const expandAuthors = !isPoll
   while (reads > 0) {
-    const time = state.p === undefined ? iso(Math.max(state.t ?? 0, X_EARLIEST)) : undefined
-    const input = pageInput(me, Math.min(limit, PAGE_SIZE), {
-      ...(time === undefined ? { since_id: state.p } : { start_time: time }),
-      ...(state.u === undefined ? {} : { until_id: state.u }),
-      ...(token === undefined ? {} : { pagination_token: token }),
-    })
+    const time = nextStateBase.p === undefined ? iso(Math.max(effectiveStart, X_EARLIEST)) : undefined
+    const input = pageInput(
+      me,
+      pageSize,
+      {
+        ...(time === undefined ? { since_id: nextStateBase.p } : { start_time: time }),
+        ...(nextStateBase.u === undefined ? {} : { until_id: nextStateBase.u }),
+        ...(token === undefined ? {} : { pagination_token: token }),
+      },
+      expandAuthors,
+    )
     const page = await provider.page(account, feed, input, call)
     reads -= 1
     cost = add(cost, { posts: page.posts_read, authors: page.authors_read, users: 0 })
+    readCache?.rememberAuthors(account, page.posts)
     for (const post of page.posts) {
       // Every page keeps the first listing's window start, so a post outside it never enters a later page.
-      if (post.created < (state.t ?? 0)) continue
-      if (state.p !== undefined && BigInt(post.id) <= BigInt(state.p)) continue
-      if (state.u !== undefined && BigInt(post.id) >= BigInt(state.u)) continue
+      if (post.created < effectiveStart) continue
+      if (nextStateBase.p !== undefined && BigInt(post.id) <= BigInt(nextStateBase.p)) continue
+      if (nextStateBase.u !== undefined && BigInt(post.id) >= BigInt(nextStateBase.u)) continue
       found.set(post.id, post)
+    }
+    if (feed === "timeline" && found.size >= TIMELINE_MAX_POSTS) {
+      complete = true
+      if (page.next !== undefined && gap === undefined) {
+        const oldest = [...found.values()].sort(byId)[0]
+        gap = { reason: "expired", since: iso(oldest?.created ?? effectiveStart) }
+      }
+      break
     }
     if (page.next === undefined || followed.has(page.next)) {
       complete = true
@@ -207,34 +259,43 @@ async function window(walk: FeedWalk): Promise<FeedRead> {
     ...(gap === undefined ? {} : { gap }),
   })
 
+  if (!complete && posts.length > 0 && nextStateBase.p !== undefined && BigInt(posts[0].id) <= BigInt(nextStateBase.p) + 1n) {
+    // No integer post ID can exist between `p` and `posts[0]`, even if X sent a trailing `next_token` on a full page.
+    complete = true
+  }
   if (!complete) {
     // Out of reads before the window ended: the next call reads below the oldest post this one saw, and nothing is listed
     // yet. The `d` flag says the posts above that point were read and discarded, so a later call returns for them.
-    return answer(posts.length === 0 ? state : { ...state, u: posts[0].id, d: 1 }, [], true)
+    return answer(posts.length === 0 ? nextStateBase : { ...nextStateBase, u: posts[0].id, d: 1 }, [], true)
   }
   if (posts.length === 0) {
-    if (state.u === undefined) return answer(state, [], false)
+    if (nextStateBase.u === undefined) {
+      const ackTip = feed === "timeline" ? { w: now } : {}
+      return answer({ ...nextStateBase, d: undefined, ...ackTip }, [], false)
+    }
     // The narrowed window is empty: resume above its cap, where the posts an earlier call discarded wait.
-    const more = state.d === 1
-    return answer({ ...state, p: (BigInt(state.u) - 1n).toString(), u: undefined, d: undefined }, [], more)
+    // Keep `d: 1` while `more` is true so continuation calls stay at full page size instead of dropping to `POLL_PAGE_SIZE`.
+    const more = nextStateBase.d === 1
+    const ackTip = !more && feed === "timeline" ? { w: now } : {}
+    return answer({ ...nextStateBase, p: (BigInt(nextStateBase.u) - 1n).toString(), u: undefined, d: more ? 1 : undefined, ...ackTip }, [], more)
   }
-  const events = posts.map((post) => postEvent(account, feed, post))
+  const events = posts.map((post) => postEvent(account, feed, post, readCache))
   const count = fitPage(events, limit, maxBytes)
   const listed = events.slice(0, count)
   const lastListed = posts[count - 1]
-  if (lastListed === undefined) return answer(state, [], true)
+  if (lastListed === undefined) return answer(nextStateBase, [], true)
   if (count < posts.length) {
     const end = posts.at(-1)
-    if (end === undefined) return answer(state, [], true)
-    const cap = state.u ?? (BigInt(end.id) + 1n).toString()
-    return answer({ ...state, p: lastListed.id, u: cap, w: lastListed.created }, listed, true)
+    if (end === undefined) return answer(nextStateBase, [], true)
+    const cap = nextStateBase.u ?? (BigInt(end.id) + 1n).toString()
+    return answer({ ...nextStateBase, p: lastListed.id, u: cap, w: lastListed.created, ...(nextStateBase.u === undefined ? { d: undefined } : {}) }, listed, true)
   }
-  if (state.u !== undefined) {
+  if (nextStateBase.u !== undefined) {
     // The narrowed window is listed: resume above its cap, where the posts an earlier call discarded wait.
-    const more = state.d === 1
-    return answer({ ...state, p: (BigInt(state.u) - 1n).toString(), u: undefined, d: undefined, w: lastListed.created }, listed, more)
+    const more = nextStateBase.d === 1
+    return answer({ ...nextStateBase, p: (BigInt(nextStateBase.u) - 1n).toString(), u: undefined, d: more ? 1 : undefined, w: !more && feed === "timeline" ? now : lastListed.created }, listed, more)
   }
-  return answer({ ...state, p: lastListed.id, w: lastListed.created }, listed, false)
+  return answer({ ...nextStateBase, p: lastListed.id, w: feed === "timeline" ? now : lastListed.created, d: undefined }, listed, false)
 }
 
 /**
@@ -245,7 +306,7 @@ async function window(walk: FeedWalk): Promise<FeedRead> {
  * `s` and resumes the same page without duplicating them.
  */
 async function bookmarks(walk: FeedWalk): Promise<FeedRead> {
-  const { provider, account, me, limit, maxBytes, now, call } = walk
+  const { provider, account, me, limit, maxBytes, now, call, readCache } = walk
   const state = walk.state as BookmarkState
   let reads = walk.reads
   let cost: ReadCounts = { posts: 0, authors: 0, users: 0 }
@@ -285,9 +346,10 @@ async function bookmarks(walk: FeedWalk): Promise<FeedRead> {
       const page = await provider.page(account, "bookmarks", pageInput(me, size, { ...FIELDS, ...(token === undefined ? {} : { pagination_token: token }) }), call)
       reads -= 1
       cost = add(cost, { posts: page.posts_read, authors: page.authors_read, users: 0 })
+      readCache?.rememberAuthors(account, page.posts)
       newest = [...(newest ?? []), ...page.posts.map((post) => post.id)].filter((id, index, all) => all.indexOf(id) === index).slice(0, KNOWN_BOOKMARKS)
       const posts = skipNow.length === 0 ? page.posts : page.posts.filter((post) => !skipNow.includes(post.id))
-      const events = posts.filter((post) => post.created >= start).map((post) => postEvent(account, "bookmarks", post)).sort(byOldest)
+      const events = posts.filter((post) => post.created >= start).map((post) => postEvent(account, "bookmarks", post, readCache)).sort(byOldest)
       const fit = fitPage(events, limit - listed.length, maxBytes)
       if (fit < events.length) {
         const kept = events.slice(0, fit)
@@ -332,17 +394,18 @@ async function bookmarks(walk: FeedWalk): Promise<FeedRead> {
   while (true) {
     const room = limit - listed.length
     if (reads <= 0 || room <= 0) return answer(stateOf(true), listedPage(), true)
-    const size = Math.min(BOOKMARK_PAGE, room)
-    const page = await provider.page(account, "bookmarks", pageInput(me, size, { ...FIELDS, ...(token === undefined ? {} : { pagination_token: token }) }), call)
+    const size = Math.min(BOOKMARK_POLL_PAGE, room)
+    const page = await provider.page(account, "bookmarks", pageInput(me, size, token === undefined ? {} : { pagination_token: token }, false), call)
     reads -= 1
     cost = add(cost, { posts: page.posts_read, authors: page.authors_read, users: 0 })
+    readCache?.rememberAuthors(account, page.posts)
     newest = [...(newest ?? []), ...page.posts.map((post) => post.id)].filter((id, index, all) => all.indexOf(id) === index).slice(0, KNOWN_BOOKMARKS)
     const posts = skipNow.length === 0 ? page.posts : page.posts.filter((post) => !skipNow.includes(post.id))
     const stop = posts.findIndex((post) => known.includes(post.id))
     // A post saved after the cursor can have been created before the window start. The cursor keeps `t`, and every
     // page applies it, so the next page cannot list an event outside the first listing's window.
     const fresh = (stop === -1 ? posts : posts.slice(0, stop)).filter((post) => post.created >= start)
-    const events = fresh.map((post) => postEvent(account, "bookmarks", post)).sort(byOldest)
+    const events = fresh.map((post) => postEvent(account, "bookmarks", post, readCache)).sort(byOldest)
     const fit = fitPage(events, limit - listed.length, maxBytes)
     if (fit < events.length) {
       const kept = events.slice(0, fit)
@@ -373,26 +436,35 @@ const tokenValue = (value: unknown) => (typeof value === "string" && /^[A-Za-z0-
 const ids = (value: unknown): string[] | undefined => (Array.isArray(value) && value.length <= KNOWN_BOOKMARKS && value.every((entry) => typeof entry === "string" && POST_ID.test(entry)) ? value : undefined)
 const listedIds = (value: unknown): string[] | undefined =>
   Array.isArray(value) && value.length > 0 && value.length <= BOOKMARK_PAGE && value.every((entry) => typeof entry === "string" && POST_ID.test(entry)) ? value : undefined
+const ownerHashValue = (value: unknown) => (typeof value === "string" && OWNER_HASH.test(value) ? value : undefined)
 const record = (value: unknown): Record<string, unknown> => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {})
 
 /** A window state from a cursor, or undefined when the cursor is not one this feed issued. */
 function windowState(value: unknown): WindowState | undefined {
   const data = record(value)
-  const [p, t, u, w, d] = [optional(data["p"], id), optional(data["t"], time), optional(data["u"], id), optional(data["w"], time), optional(data["d"], checked)]
-  if (p === false || t === false || u === false || w === false || d === false || (p === undefined && t === undefined)) return undefined
+  const [p, t, u, w, d, oh] = [
+    optional(data["p"], id),
+    optional(data["t"], time),
+    optional(data["u"], id),
+    optional(data["w"], time),
+    optional(data["d"], checked),
+    optional(data["oh"], ownerHashValue),
+  ]
+  if (p === false || t === false || u === false || w === false || d === false || oh === false || oh === undefined || (p === undefined && t === undefined)) return undefined
   return {
     ...(p === undefined ? {} : { p }),
     ...(t === undefined ? {} : { t }),
     ...(u === undefined ? {} : { u }),
     ...(w === undefined ? {} : { w }),
     ...(d === undefined ? {} : { d }),
+    oh,
   }
 }
 
 /** A bookmark state from a cursor, or undefined when the cursor is not one this feed issued. */
 function bookmarkState(value: unknown): BookmarkState | undefined {
   const data = record(value)
-  const [k, t, r, n, w, o, s] = [
+  const [k, t, r, n, w, o, s, oh] = [
     optional(data["k"], ids),
     optional(data["t"], time),
     optional(data["r"], tokenValue),
@@ -400,8 +472,9 @@ function bookmarkState(value: unknown): BookmarkState | undefined {
     optional(data["w"], time),
     optional(data["o"], checked),
     optional(data["s"], listedIds),
+    optional(data["oh"], ownerHashValue),
   ]
-  if (k === false || t === false || r === false || n === false || w === false || o === false || s === false || (k === undefined && t === undefined && o === undefined)) return undefined
+  if (k === false || t === false || r === false || n === false || w === false || o === false || s === false || oh === false || oh === undefined || (k === undefined && t === undefined && o === undefined)) return undefined
   return {
     ...(k === undefined ? {} : { k }),
     ...(t === undefined ? {} : { t }),
@@ -410,6 +483,7 @@ function bookmarkState(value: unknown): BookmarkState | undefined {
     ...(w === undefined ? {} : { w }),
     ...(o === undefined ? {} : { o }),
     ...(s === undefined ? {} : { s }),
+    oh,
   }
 }
 

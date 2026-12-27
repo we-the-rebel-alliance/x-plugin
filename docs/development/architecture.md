@@ -72,7 +72,7 @@ permissions stay owned by the host.
 
 Every billed read, including `accounts_list`, `probe`, `events_list`, `dms_inbox`, low-risk pass-through reads and
 sensitive reads, carries `effect: "ask"` even under `access: all`; the handlers report measured `cost.units` and
-assert no unevidenced USD rate. Pass-through MCP write, send, delete, export and admin rows keep their classes, and
+assert no derived per-call USD total (documented rates are recorded in `fixtures/pricing.json`). Pass-through MCP write, send, delete, export and admin rows keep their classes, and
 `src/mcp-classify.ts` forces a fresh question for every restored metered tool because every X call spends the app's
 quota. The seven vendor tools that belong to a declared action ask every time; the action shows more before you decide,
 and a commit's fresh inner call asks once in total. `read-only` still refuses every mutating call. All four sources are

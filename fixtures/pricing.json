@@ -1,10 +1,34 @@
 {
-  "$comment": "The pricing provenance gap for the X plugin. No X pricing document URL, retrieval date or price revision is evidenced in this repository, so unit prices stay unknown and no USD amount may be derived from measured units.",
+  "$comment": "Documented X API pay-per-use unit prices and home timeline limits retrieved from X's official documentation on 2026-12-27. Exact per-call USD still depends on whether the deployment uses a shared developer app or the person's own developer app and on X's UTC-day resource deduplication, so stock OpenCode still declares metered sources without inventing per-call usd_micros.",
   "provider": "x",
-  "status": "unknown",
-  "source": null,
-  "retrieved": null,
-  "revision": null,
+  "status": "documented",
+  "source": "https://docs.x.com/x-api/getting-started/pricing",
+  "timelineLimitsSource": "https://docs.x.com/x-api/posts/timelines/introduction",
+  "retrieved": "2026-12-27",
+  "revision": "2026-12-27",
+  "dedupe": "UTC-day soft deduplication: the same resource returned twice in one UTC day is billed once.",
+  "homeTimelineLimits": {
+    "maxPosts": 3200,
+    "maxAgeDays": 7
+  },
+  "unitPricesUsd": {
+    "sharedDeveloperApp": {
+      "post": 0.005,
+      "ownOrMentionOrBookmarkPost": 0.005,
+      "user": 0.01,
+      "dmEvent": 0.01
+    },
+    "ownDeveloperApp": {
+      "post": 0.005,
+      "ownOrMentionOrBookmarkPost": 0.001,
+      "user": 0.01,
+      "dmEvent": 0.01
+    }
+  },
+  "typicalMonthlyEstimateUsd": {
+    "low": 8,
+    "high": 12
+  },
   "sources": [
     "x.mentions",
     "x.bookmarks",
