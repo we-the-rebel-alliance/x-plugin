@@ -25,7 +25,7 @@
   ],
   "connection": {
     "accountLabel": "X account",
-    "instructions": "Check which X account you are connecting. Review the requested access to posts, bookmarks and lists. Some reads are billed.",
+    "instructions": "Check which X account you are connecting. Review the access requested before sign-in; after connection, check the access X actually granted. Every X call is metered, the host asks before each metered call, and unknown prices are stated as unknown.",
     "setup": {
       "kind": "provider_registration",
       "audience": "admin"

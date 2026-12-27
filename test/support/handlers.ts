@@ -7,8 +7,11 @@ import type { Bus, BusEventData, BusEventName } from "@we-the-rebel-alliance/plu
 import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
 import { createObservations } from "../../src/accounts.js"
 import { createHandlers } from "../../src/handlers/index.js"
+import type { CostAuthority } from "../../src/handlers/paid.js"
+import type { Provider } from "../../src/provider/index.js"
 import { manifest, VERSION } from "../../src/manifest.js"
 import { createFakeX, type FakeX } from "./fake-x.js"
+import { SYNTHETIC_COST_AUTHORITY } from "./paid.js"
 
 // Every test file gets its own data root, so status's account events never reach the machine's real log.
 const data = mkdtempSync(join(tmpdir(), "x-plugin-data-"))
@@ -45,7 +48,16 @@ interface Harness {
 }
 
 /** The handler table for the two invented aliases, with a fixed clock and a recording bus. */
-export function harness(options: { readonly accounts?: Record<string, Record<string, unknown>>; readonly maxCalls?: number } = {}): Harness {
+export function harness(
+  options: {
+    readonly accounts?: Record<string, Record<string, unknown>>
+    readonly maxCalls?: number
+    /** Synthetic cost authority with invented fixture pricing; `null` leaves it unwired like production. */
+    readonly costAuthority?: CostAuthority | null
+    /** The provider the handlers call; omitted, the synthetic fake X. */
+    readonly provider?: Provider
+  } = {},
+): Harness {
   const settings = { accounts: options.accounts ?? { work: {}, personal: {} } }
   const plan = accountsOf(manifest, settings)
   if (!plan.ok) throw new Error(plan.problems.join("; "))
@@ -54,10 +66,11 @@ export function harness(options: { readonly accounts?: Record<string, Record<str
   const handlers = createHandlers({
     manifest,
     version: VERSION,
-    hostVersion: "2.6.4",
+    hostVersion: "2.6.7",
     profiles: plan.value.accounts,
-    provider: fake,
+    provider: options.provider ?? fake,
     observations,
+    cost: options.costAuthority === null ? undefined : (options.costAuthority ?? SYNTHETIC_COST_AUTHORITY),
     maxCalls: options.maxCalls ?? 4,
     now: () => NOW,
     problems: () => [],
@@ -80,7 +93,7 @@ export function harness(options: { readonly accounts?: Record<string, Record<str
         account,
         bus: recordingBus(sent),
         unguardedAgents: async () => ({ ok: true, agents: [] }),
-        door: "tool",
+        door: "rpc",
         traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
         ...extra,
       }

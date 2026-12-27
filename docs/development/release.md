@@ -1,7 +1,7 @@
 # Release
 
-A release is a tag, not an npm package. The Release workflow publishes it from the tag, and a host installs it as
-`github:we-the-rebel-alliance/x-plugin#v<version>`.
+A release is a tag, not an npm package. A host installs a release as
+`github:we-the-rebel-alliance/x-plugin#v<version>`. `v0.0.0-beta` is a beta release for OpenCode 2.6.7.
 
 ## Prepare the release
 
@@ -11,18 +11,18 @@ changed. Merge it only when CI passed.
 
 ## Cut the tag
 
-On a `master` commit whose CI passed, level with `origin/master` and with nothing uncommitted, the lead runs:
+On a green commit of `master`, level with `origin/master` and with nothing uncommitted, run:
 
 ```sh
 npx plugin-kit release <version>
 ```
 
 It runs the gate, checks the version and the `CHANGELOG.md` section, and cuts an annotated tag locally. It pushes
-nothing. The owner pushes the tag; an agent never pushes one.
+nothing. Pushing the annotated tag `v<version>` on that commit starts `release.yml`.
 
 ## What the workflow does
 
-`release.yml` calls the organisation's reusable plugin release on a `v*` tag. The reusable workflow:
+`release.yml` calls the organisation's reusable plugin release workflow on a `v*` tag. The reusable workflow:
 
 1. Checks that the tag is on `master` and names `package.json`'s version.
 2. Runs `npx --no-install plugin-kit check --json` from the committed `dist/`; it never rebuilds the bundle, and fails
@@ -41,7 +41,7 @@ tarball carries the runtime, the skills and the icons, and nothing else.
 ## Install the release
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v<version>
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0-beta
 ```
 
 A Git install does not update by itself: remove the exact tag and add the next one.

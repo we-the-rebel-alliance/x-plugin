@@ -12,13 +12,13 @@ const ENV = "X_TEST_CLIENT_SECRET"
 // environment pair from `process.env`, so it is saved, cleared and restored around every test.
 const AMBIENT: Record<string, string | undefined> = {}
 beforeEach(() => {
-  for (const key of [OAUTH_REDIRECT_ENV, OAUTH_PORT_ENV]) {
+  for (const key of [OAUTH_REDIRECT_ENV, OAUTH_PORT_ENV, "X_CLIENT_ID"]) {
     AMBIENT[key] = process.env[key]
     delete process.env[key]
   }
 })
 afterEach(() => {
-  for (const key of [OAUTH_REDIRECT_ENV, OAUTH_PORT_ENV]) {
+  for (const key of [OAUTH_REDIRECT_ENV, OAUTH_PORT_ENV, "X_CLIENT_ID"]) {
     if (AMBIENT[key] === undefined) delete process.env[key]
     else process.env[key] = AMBIENT[key]
   }
@@ -124,11 +124,48 @@ describe("revokeAliasConnection", () => {
       },
     ])
   })
+
+  test("a cancelled revocation starts no provider call and changes no alias", async () => {
+    const revokeCalls: string[] = []
+    const statusUpdates: string[] = []
+    const fakeCtx = {
+      mcp: { list: async () => ({ data: [{ name: "x-work", integrationID: "int-work" }] }) },
+      integration: {
+        connection: {
+          active: async () => ({ id: "int-work" }),
+          resolve: async () => ({ type: "oauth", access: "invented", refresh: "invented" }),
+          status: async (input: { integrationID: string }) => {
+            statusUpdates.push(input.integrationID)
+          },
+        },
+      },
+    }
+    const controller = new AbortController()
+    controller.abort()
+    await expect(
+      revokeAliasConnection(
+        fakeCtx as never,
+        { accounts: { work: { clientId: "work-client" } } },
+        "work",
+        controller.signal,
+        (async (url: string) => {
+          revokeCalls.push(url)
+          return new Response("", { status: 200 })
+        }) as typeof fetch,
+      ),
+    ).rejects.toMatchObject({ name: "AbortError" })
+    expect(revokeCalls).toEqual([])
+    expect(statusUpdates).toEqual([])
+  })
 })
 
-test("the connection screen describes the requested X scopes", () => {
+test("the connection screen describes the requested X scopes, with no extra or host-branded entry", () => {
   const file = new URL("../../presentation.v1.json", import.meta.url)
-  const { connection } = JSON.parse(readFileSync(file, "utf8"))
+  const { provider, connection } = JSON.parse(readFileSync(file, "utf8"))
   const scopes = [...X_SCOPES]
+  expect(provider).toEqual({ id: "x", label: "X" })
   expect(Object.keys(connection.scopeDescriptions).sort()).toEqual(scopes.sort())
+  expect(connection.instructions).toContain("requested")
+  expect(connection.instructions).toContain("granted")
+  expect(connection.setup).toEqual({ kind: "provider_registration", audience: "admin" })
 })

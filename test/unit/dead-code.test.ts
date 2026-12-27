@@ -16,6 +16,7 @@ import { createObservations } from "../../src/accounts.js"
 import { createHandlers } from "../../src/handlers/index.js"
 import { accountsOf } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
+import { SYNTHETIC_COST_AUTHORITY } from "../support/paid.js"
 
 const root = fileURLToPath(new URL("../..", import.meta.url))
 const config = ts.readConfigFile(join(root, "tsconfig.json"), (path) => readFileSync(path, "utf8"))
@@ -132,11 +133,14 @@ describe("no dead code", () => {
     if (!plan.ok) throw new Error(plan.problems.join("; "))
     const handlers = createHandlers({
       manifest,
-      version: "0.0.9",
-      hostVersion: "2.6.4",
+      version: "0.0.0-beta",
+      hostVersion: "2.6.7",
       profiles: plan.value.accounts,
       provider,
       observations: createObservations(),
+      // Synthetic test-only cost authority: this recording proves which X tools the handlers run, not real provider
+      // pricing.
+      cost: SYNTHETIC_COST_AUTHORITY,
       maxCalls: 6,
       now: () => Date.parse("2026-11-25T12:00:00.000Z"),
       problems: () => [],
@@ -151,7 +155,7 @@ describe("no dead code", () => {
       account: "work",
       bus: {} as MethodCall["bus"],
       unguardedAgents: async () => ({ ok: true, agents: [] }),
-      door: "tool",
+      door: "rpc",
       traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
     }
 

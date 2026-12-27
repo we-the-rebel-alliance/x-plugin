@@ -10,7 +10,7 @@ import type { Feed } from "../provider/index.js"
 import type { Post, XUser } from "../provider/parse.js"
 
 /** X's largest page for these reads. */
-const PAGE_SIZE = 100
+export const PAGE_SIZE = 100
 /** The bookmark read's page size: small enough that one page's events always fit a page's bytes. */
 const BOOKMARK_PAGE = 50
 /** The newest known bookmarks a cursor keeps, so one removed bookmark does not restart the walk. */
@@ -46,13 +46,19 @@ interface WindowState {
   readonly d?: 1
 }
 
-/** Where bookmarks stand: the newest known `k`, the first start `t`, a resumed walk `r` with its first ids `n`, and `w` when the known ones were confirmed. */
+/**
+ * Where bookmarks stand: the newest known `k`, the first start `t`, a resumed walk `r` with its newest ids `n`, and `w`
+ * when the known ones were confirmed. `o` marks a first-listing backlog that is still walking older pages, and `s`
+ * holds ids already listed from the current page when a byte cap split it.
+ */
 interface BookmarkState {
   readonly k?: readonly string[]
   readonly t?: number
   readonly r?: string
   readonly n?: readonly string[]
   readonly w?: number
+  readonly o?: 1
+  readonly s?: readonly string[]
 }
 
 export type FeedState = WindowState | BookmarkState
@@ -123,6 +129,11 @@ function postEvent(account: string, feed: Feed, post: Post): SourceEvent {
     text: post.text,
     url: `https://x.com/i/status/${post.id}`,
     labels: [LABELS[feed]],
+    ids: {
+      post_id: post.id,
+      ...(author?.id === undefined ? {} : { author_id: author.id }),
+      ...(post.conversation === undefined ? {} : { conversation_id: post.conversation }),
+    },
   })
 }
 
@@ -227,9 +238,11 @@ async function window(walk: FeedWalk): Promise<FeedRead> {
 }
 
 /**
- * Bookmarks added since the ones the state knows, listed oldest first. X lists bookmarks newest first and has no
- * `since_id`, so the walk stops at the first bookmark the cursor knows; a walk the cap stops resumes from X's page
- * token, and the known bookmarks move only when the walk ends.
+ * The first bookmarks listing walks pages newest first up to its reads and limit, so a page larger than five is never
+ * silently cut to the newest five; when older pages remain, the cursor continues that backlog with `o`. Later cursors
+ * stop at the first bookmark the known boundary `k` holds, list only the new bookmarks above it, and resume a capped
+ * walk from the next X page token without repeating a page. A byte cap that splits a page records the listed ids in
+ * `s` and resumes the same page without duplicating them.
  */
 async function bookmarks(walk: FeedWalk): Promise<FeedRead> {
   const { provider, account, me, limit, maxBytes, now, call } = walk
@@ -245,51 +258,109 @@ async function bookmarks(walk: FeedWalk): Promise<FeedRead> {
     cost,
     ...(gap === undefined ? {} : { gap }),
   })
+  const skipped = state.s ?? []
 
   if (known.length === 0) {
-    if (reads <= 0) return answer(state, [], true)
-    const size = Math.min(KNOWN_BOOKMARKS, limit)
-    if (size <= 0) return answer(state, [], true)
-    const page = await provider.page(account, "bookmarks", pageInput(me, size, FIELDS), call)
-    reads -= 1
-    cost = add(cost, { posts: page.posts_read, authors: page.authors_read, users: 0 })
-    const events = page.posts.filter((post) => post.created >= start).map((post) => postEvent(account, "bookmarks", post)).sort(byOldest)
-    const k = page.posts.slice(0, KNOWN_BOOKMARKS).map((post) => post.id)
-    return answer({ t: state.t, w: now, ...(k.length === 0 ? {} : { k }) }, events.slice(0, fitPage(events, limit, maxBytes)), false)
+    let token = state.r
+    let newest = state.n
+    let skipNow = skipped
+    const listed: SourceEvent[] = []
+    const followed = new Set<string>(token === undefined ? [] : [token])
+    let walked = 0
+    const paused = (): FeedRead => {
+      const next: BookmarkState = {
+        ...(state.t === undefined ? {} : { t: state.t }),
+        ...(state.w === undefined ? {} : { w: state.w }),
+        ...(newest === undefined ? {} : { n: newest }),
+        ...(token === undefined ? {} : { r: token }),
+        o: 1,
+        ...(skipNow.length === 0 ? {} : { s: skipNow }),
+      }
+      return answer(next, [...listed].sort(byOldest), true)
+    }
+    while (true) {
+      const room = limit - listed.length
+      if (reads <= 0 || room <= 0) return paused()
+      const size = Math.min(BOOKMARK_PAGE, room)
+      const page = await provider.page(account, "bookmarks", pageInput(me, size, { ...FIELDS, ...(token === undefined ? {} : { pagination_token: token }) }), call)
+      reads -= 1
+      cost = add(cost, { posts: page.posts_read, authors: page.authors_read, users: 0 })
+      newest = [...(newest ?? []), ...page.posts.map((post) => post.id)].filter((id, index, all) => all.indexOf(id) === index).slice(0, KNOWN_BOOKMARKS)
+      const posts = skipNow.length === 0 ? page.posts : page.posts.filter((post) => !skipNow.includes(post.id))
+      const events = posts.filter((post) => post.created >= start).map((post) => postEvent(account, "bookmarks", post)).sort(byOldest)
+      const fit = fitPage(events, limit - listed.length, maxBytes)
+      if (fit < events.length) {
+        const kept = events.slice(0, fit)
+        listed.push(...kept)
+        skipNow = [...skipNow, ...kept.map((event) => event.external_id.replace(/^bookmark:/, ""))].filter((id, index, all) => all.indexOf(id) === index)
+        return paused()
+      }
+      skipNow = []
+      listed.push(...events)
+      walked += page.posts.length
+      if (page.next === undefined || followed.has(page.next) || walked >= BOOKMARK_REACH) {
+        const k = newest ?? []
+        const lost = page.next !== undefined && walked >= BOOKMARK_REACH - BOOKMARK_MARGIN
+        const next: BookmarkState = {
+          ...(k.length === 0 ? {} : { k }),
+          ...(state.t === undefined ? {} : { t: state.t }),
+          w: now,
+        }
+        return answer(next, [...listed].sort(byOldest), false, lost ? { reason: "expired", since: iso(state.w ?? state.t ?? now) } : undefined)
+      }
+      token = page.next
+      followed.add(token)
+    }
   }
 
   let newest = state.n
   let token = state.r
+  let skipNow = skipped
   let walked = 0
   const listed: SourceEvent[] = []
   const listedPage = () => [...listed].sort(byOldest)
   const followed = new Set<string>(token === undefined ? [] : [token])
-  while (reads > 0) {
+  const stateOf = (more: boolean): BookmarkState => ({
+    k: known,
+    ...(state.t === undefined ? {} : { t: state.t }),
+    ...(state.w === undefined ? {} : { w: state.w }),
+    ...(newest === undefined ? {} : { n: newest }),
+    ...(token === undefined ? {} : { r: token }),
+    ...(skipNow.length === 0 ? {} : { s: skipNow }),
+    ...(more && state.o === 1 ? { o: 1 as const } : {}),
+  })
+  while (true) {
     const room = limit - listed.length
-    if (room <= 0) return answer({ ...state, r: token, n: newest, w: state.w }, listedPage(), true)
+    if (reads <= 0 || room <= 0) return answer(stateOf(true), listedPage(), true)
     const size = Math.min(BOOKMARK_PAGE, room)
     const page = await provider.page(account, "bookmarks", pageInput(me, size, { ...FIELDS, ...(token === undefined ? {} : { pagination_token: token }) }), call)
     reads -= 1
     cost = add(cost, { posts: page.posts_read, authors: page.authors_read, users: 0 })
-    newest = [...(newest ?? []), ...page.posts.map((post) => post.id)].slice(0, KNOWN_BOOKMARKS)
-    const stop = page.posts.findIndex((post) => known.includes(post.id))
+    newest = [...(newest ?? []), ...page.posts.map((post) => post.id)].filter((id, index, all) => all.indexOf(id) === index).slice(0, KNOWN_BOOKMARKS)
+    const posts = skipNow.length === 0 ? page.posts : page.posts.filter((post) => !skipNow.includes(post.id))
+    const stop = posts.findIndex((post) => known.includes(post.id))
     // A post saved after the cursor can have been created before the window start. The cursor keeps `t`, and every
     // page applies it, so the next page cannot list an event outside the first listing's window.
-    const fresh = (stop === -1 ? page.posts : page.posts.slice(0, stop)).filter((post) => post.created >= start)
+    const fresh = (stop === -1 ? posts : posts.slice(0, stop)).filter((post) => post.created >= start)
     const events = fresh.map((post) => postEvent(account, "bookmarks", post)).sort(byOldest)
     const fit = fitPage(events, limit - listed.length, maxBytes)
-    if (fit < events.length) return answer({ ...state, r: token, n: newest, w: state.w }, listedPage(), true)
+    if (fit < events.length) {
+      const kept = events.slice(0, fit)
+      listed.push(...kept)
+      skipNow = [...skipNow, ...kept.map((event) => event.external_id.replace(/^bookmark:/, ""))].filter((id, index, all) => all.indexOf(id) === index)
+      return answer(stateOf(true), listedPage(), true)
+    }
+    skipNow = []
     listed.push(...events)
-    if (stop !== -1 || page.next === undefined || followed.has(page.next)) {
+    walked += page.posts.length
+    if (stop !== -1 || page.next === undefined || followed.has(page.next) || walked >= BOOKMARK_REACH) {
       const k = [...(newest ?? []), ...known].filter((id, index, all) => all.indexOf(id) === index).slice(0, KNOWN_BOOKMARKS)
-      const lost = stop === -1 && walked + page.posts.length >= BOOKMARK_REACH - BOOKMARK_MARGIN
+      const lost = stop === -1 && walked >= BOOKMARK_REACH - BOOKMARK_MARGIN
       return answer({ k, t: state.t, w: now }, listedPage(), false, lost ? { reason: "expired", since: iso(state.w ?? state.t ?? now) } : undefined)
     }
     token = page.next
     followed.add(token)
-    walked += page.posts.length
   }
-  return answer({ ...state, r: token, n: newest, w: state.w }, listedPage(), true)
 }
 
 // ── Cursor state ────────────────────────────────────────────────────────
@@ -298,8 +369,10 @@ const optional = <T>(value: unknown, check: (value: unknown) => T | undefined): 
 const id = (value: unknown) => (typeof value === "string" && POST_ID.test(value) ? value : undefined)
 const time = (value: unknown) => (typeof value === "number" && Number.isSafeInteger(value) ? value : undefined)
 const checked = (value: unknown) => (value === 1 ? (1 as const) : undefined)
-const tokenValue = (value: unknown) => (typeof value === "string" && /^[\w-]{1,200}$/.test(value) ? value : undefined)
+const tokenValue = (value: unknown) => (typeof value === "string" && /^[A-Za-z0-9_.:-]{1,200}$/.test(value) ? value : undefined)
 const ids = (value: unknown): string[] | undefined => (Array.isArray(value) && value.length <= KNOWN_BOOKMARKS && value.every((entry) => typeof entry === "string" && POST_ID.test(entry)) ? value : undefined)
+const listedIds = (value: unknown): string[] | undefined =>
+  Array.isArray(value) && value.length > 0 && value.length <= BOOKMARK_PAGE && value.every((entry) => typeof entry === "string" && POST_ID.test(entry)) ? value : undefined
 const record = (value: unknown): Record<string, unknown> => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {})
 
 /** A window state from a cursor, or undefined when the cursor is not one this feed issued. */
@@ -319,14 +392,24 @@ function windowState(value: unknown): WindowState | undefined {
 /** A bookmark state from a cursor, or undefined when the cursor is not one this feed issued. */
 function bookmarkState(value: unknown): BookmarkState | undefined {
   const data = record(value)
-  const [k, t, r, n, w] = [optional(data["k"], ids), optional(data["t"], time), optional(data["r"], tokenValue), optional(data["n"], ids), optional(data["w"], time)]
-  if (k === false || t === false || r === false || n === false || w === false || (k === undefined && t === undefined)) return undefined
+  const [k, t, r, n, w, o, s] = [
+    optional(data["k"], ids),
+    optional(data["t"], time),
+    optional(data["r"], tokenValue),
+    optional(data["n"], ids),
+    optional(data["w"], time),
+    optional(data["o"], checked),
+    optional(data["s"], listedIds),
+  ]
+  if (k === false || t === false || r === false || n === false || w === false || o === false || s === false || (k === undefined && t === undefined && o === undefined)) return undefined
   return {
     ...(k === undefined ? {} : { k }),
     ...(t === undefined ? {} : { t }),
     ...(r === undefined ? {} : { r }),
     ...(n === undefined ? {} : { n }),
     ...(w === undefined ? {} : { w }),
+    ...(o === undefined ? {} : { o }),
+    ...(s === undefined ? {} : { s }),
   }
 }
 

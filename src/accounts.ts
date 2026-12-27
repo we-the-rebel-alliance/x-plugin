@@ -226,6 +226,7 @@ export async function revokeAliasConnection(
   signal: AbortSignal,
   send: typeof globalThis.fetch = globalThis.fetch,
 ): Promise<void> {
+  signal.throwIfAborted()
   const serverName = serverFor(alias)
   const mcpListed = await ctx.mcp.list().catch(() => undefined)
   const server = mcpListed?.data.find((entry) => entry.name === serverName)

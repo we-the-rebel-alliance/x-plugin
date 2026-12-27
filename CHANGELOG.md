@@ -1,11 +1,52 @@
 # Changelog
 
-**Pending changes**
+## 0.0.0-beta (2026-12-27)
 
-- Move the `@we-the-rebel-alliance/plugin-contract` pin from `v0.10.0` to `v0.0.0-beta`, at commit
-  `06404083bb6a9f201e05c95410afefcbee0ca570`. The pin assertion in `test/unit/docs.test.ts` accepts an optional
-  prerelease suffix, so a later tag such as `v0.1.0` or `v1.0.0-rc.1` needs no test change; `NOTICE`, `README.md`,
-  `docs/reference/contract.md` and `CONTRIBUTING.md` name the new pin, and the plugin version is unchanged.
+- **Contract:** moves to `plugin-contract` v0.0.0-beta.1, commit `db6f0b6c3d407022e0ec8527df9063589a33fc10`.
+
+`v0.0.0-beta` is a beta release for OpenCode 2.6.7.
+
+- **Baseline bump.** The supported and recommended OpenCode beta baseline moved from `2.6.6` to `2.6.7`.
+  `@opencode/plugin` and `@opencode/sdk` move to exact `2.6.7`, and `tested` stays empty until a real binary passes. The
+  bullets below record the earlier `2.6.6` baseline.
+- **Package and host.** The version is `0.0.0-beta`, capabilities are wire version 2, and the manifest supports and
+  recommends exact OpenCode `2.6.6` with `tested: []` until a real binary passes. `@opencode/plugin` and
+  `@opencode/sdk` move to exact `2.6.6`. Uses `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta, at commit `06404083bb6a9f201e05c95410afefcbee0ca570`.
+- **Sources.** All four sources declare their category and `private: true`: `x.mentions`, `x.timeline` and
+  `x.bookmarks` are `social`, `x.dms` is `chat`. Mentions and the timeline are mixed feeds that can include the
+  account's own or protected posts, so all four stay personal; only a new post is public. Source methods and
+  operations keep their exact provider mapping, costs and bounds. The direct-message snapshot accepts only its fixed
+  source and no cursor, window, scope, limit or page parameter. The initial bookmark listing walks its pages up to the
+  read and limit bounds instead of truncating at five, `more` and cursor continuation tell the truth, and a cursor is
+  documented as resuming after its page rather than replaying it.
+- **Billed calls and actions.** Every billed read, including own handlers, `accounts_list`, low-risk raw MCP reads and
+  sensitive reads, carries `effect: "ask"` even under `access: all`; `accounts_list` reports its measured user cost
+  units. X's unit prices are not evidenced in this repository: the four sources declare `cost: { class: "metered" }`
+  with no price units, earlier rate statements are withdrawn, and no count is converted to dollars. The seven vendor tools
+  that belong to a declared action ask every time (the action shows more before you decide; a commit asks once in total),
+  and every restored metered raw write asks every time through the per-call classifier; `read-only` refuses every
+  mutating call. On plain OpenCode, metered own methods (`accounts_list` when connected, `probe`, `events_list`,
+  `dms_inbox` and every `commit_*`) run after the person approves the forced confirmation question; a missing price is
+  no reason to refuse, previews disclose `{ kind: "unknown", unit, limit, note }`, and commits without reported MCP
+  `usage` still succeed when no USD bound is set. When a host configures a `CostAuthority`, it checks the reviewed
+  pricing provenance, finite positive microdollar bound and current ceiling at preflight and dispatch, and missing,
+  malformed, contradictory or over-bound usage stays uncertain without retry. Definite refusals by the service keep
+  their own contract code, and only unknown outcomes are `UNAVAILABLE`. A refusal after a metered read records the
+  actual units X reported and the unknown USD price without retrying. Every action declares its combined `effects`,
+  states no unproven inverse claim and keeps `reversible: false`: bookmark add and remove cannot restore folder state or
+  previous membership. Every rendered nested Article form field has a title.
+- **Execution tests.** The synthetic X keeps per-instance state and a metered ledger without returning synthetic
+  `usage`. Tests cover effect-free previews, approved synthetic host grants through the real `register` and `act`,
+  wrong-account and wrong-input refusals, declined and cancelled asks, an aborted signal, replay of a completed plan
+  without a second provider write, a spent grant, an ambiguous write preserved as an uncertain failure that is never
+  retried automatically, full initial bookmark pages and cursor backlog draining, action-backed vendor tools asking
+  every time under `allow` and denied under `read-only`, and cost evidence on refusals after a billed read.
+- **Sign-in and skills.** Provider copy distinguishes requested from verified scopes and leaves branding to the host.
+  Synthetic neutral and alternate-brand screen fixtures cover the callback-pending stage, a reduced grant, an
+  unknown scope and a wrong-account observation. The skills name the real prefixed read tools, report measured units
+  with X's unit prices unevidenced and the personal-feed versus public-post distinction, and explain confirmation,
+  action-backed vendor tools asking every time, cancellation and uncertain outcomes.
+- **Scope of tests.** No live X call, account, credential or model evaluation was used.
 
 ## 0.0.9 (2026-12-21)
 
@@ -15,8 +56,8 @@ the one bus event a commit emits:
 - **`x.dms` snapshot source.** `dms_inbox` makes one billed `get_chat_conversations` read and answers the contract's
   `inbox` output inside a snapshot envelope: each conversation's id, last change and unread count, newest change first,
   and no message text. The source is `kind: snapshot`, private, signal `bus`, with a 64 KB cap and at most 25
-  conversations; the contract derives its `chat` category from its id. The manifest declares X's one direct-message
-  read rate, $0.010 per resource.
+  conversations; the contract derives its `chat` category from its id. The manifest then declared a direct-message
+  read rate, which the beta withdraws because no pricing provenance is evidenced.
 - **Seven actions, each a `plan_*` method and a `commit_*` method.** `x.post-create` and `x.chat-send` are
   `effect: "notify"`: a public post reaches anyone on X, and a chat message reaches everyone in the conversation.
   `x.bookmark-add`, `x.bookmark-remove`, `x.chat-read` and `x.chat-archive` are `effect: "local"` and

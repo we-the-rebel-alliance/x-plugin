@@ -3,12 +3,9 @@
 import { describe, expect, test } from "vitest"
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-import type { AgentLike, PermissionRule } from "@we-the-rebel-alliance/plugin-contract/access"
-import { act, type ActHost } from "@we-the-rebel-alliance/plugin-contract/act"
-import { manifestHash } from "@we-the-rebel-alliance/plugin-contract/manifest"
-import { register, type RegisterContext } from "@we-the-rebel-alliance/plugin-contract/register"
-import { manifest, VERSION } from "../../src/manifest.js"
+import { VERSION } from "../../src/manifest.js"
 import { harness } from "../support/handlers.js"
+import { createRegisterFixture } from "../support/register-host.js"
 
 const SINCE = "2026-11-01T00:00:00.000Z"
 
@@ -111,6 +108,28 @@ describe("events_list", () => {
     const refused = await handlers.events_list!.run({ source: "bookmarks", cursor: page.cursor }, call("work")).catch((error: unknown) => error)
     expect(refused).toMatchObject({ refusal: { code: "CURSOR_INVALID" } })
   })
+
+  test("a source with no scope accepts only whole-source reads and refuses every scope or out-of-bounds limit", async () => {
+    const { handlers, fake, call } = harness()
+    const before = fake.calls.length
+    for (const input of [{ source: "mentions", scope: {} }, { source: "timeline", scope: { labels: ["work"] } }, { source: "mentions", limit: 0 }, { source: "mentions", limit: 501 }]) {
+      const refused = await handlers.events_list!.run(input, call("work")).catch((error: unknown) => error)
+      expect(refused, JSON.stringify(input)).toMatchObject({ refusal: { code: "INPUT_INVALID" } })
+    }
+    expect(fake.calls.length).toBe(before)
+  })
+
+  test("reusing a cursor is safe: it lists only what follows and never duplicates an event", async () => {
+    const { handlers, fake, call } = harness()
+    const first = (await handlers.events_list!.run({ source: "mentions", since: SINCE }, call("work"))) as { events: { external_id: string }[]; cursor: string }
+    expect(first.events.map((event) => event.external_id)).toEqual(["9001", "9002"])
+    const before = fake.calls.length
+    const again = (await handlers.events_list!.run({ source: "mentions", cursor: first.cursor }, call("work"))) as { events: unknown[]; cost: { units: { per: string; count: number }[] } }
+    expect(again.events).toEqual([])
+    expect(again.cost.units).toContainEqual({ per: "user", count: 1 })
+    expect(fake.calls.length).toBeGreaterThan(before)
+    expect(fake.billed("work").length).toBeGreaterThan(0)
+  })
 })
 
 describe("probe", () => {
@@ -158,8 +177,8 @@ describe("status", () => {
     }
     expect(fake.calls.length).toBe(before)
     expect(answer.name).toBe("x")
-    expect(answer.version).toBe("0.0.9")
-    expect(answer.host).toEqual({ version: "2.6.4", range: ">=2.5.1 <2.7.0", tested: ["2.6.4", "2.5.1"] })
+    expect(answer.version).toBe("0.0.0-beta")
+    expect(answer.host).toEqual({ version: "2.6.7", range: "2.6.7", tested: [], note: "OpenCode 2.6.7 is the supported target for x, and has not been recorded as tested yet." })
     expect(answer.state).toBe("ready")
     expect(answer.accounts.map((account) => [account.alias, account.state, account.owner?.id])).toEqual([
       ["work", "ready", "x:@anawork"],
@@ -245,6 +264,15 @@ describe("status", () => {
   })
 })
 
+describe("the handler table descriptions", () => {
+  test("every tool description is one line of at most 300 characters", () => {
+    for (const [name, handler] of Object.entries(harness().handlers)) {
+      expect(handler.description, name).not.toMatch(/[\r\n]/)
+      expect(handler.description.length, name).toBeLessThanOrEqual(300)
+    }
+  })
+})
+
 describe("accounts_list and revoke", () => {
   test("accounts_list returns connected aliases in options order with identity and active state, omitting signed-out aliases", async () => {
     const { handlers, fake, call } = harness()
@@ -258,6 +286,7 @@ describe("accounts_list and revoke", () => {
         { account: "work", userId: "1001", username: "AnaWork", active: true },
         { account: "personal", userId: "1002", username: "AnaPersonal", active: true },
       ],
+      cost: { units: [{ per: "user", count: 2 }] },
       trust: "untrusted",
     })
 
@@ -268,8 +297,11 @@ describe("accounts_list and revoke", () => {
     const listed = await handlers.accounts_list!.run({}, call("work"))
     expect(listed).toEqual({
       accounts: [{ account: "work", userId: "1001", username: "AnaWork", active: true }],
+      cost: { units: [{ per: "user", count: 1 }] },
       trust: "untrusted",
     })
+    expect(handlers.accounts_list!.description).toContain("metered user read")
+    expect(handlers.accounts_list!.description).toContain("cost.units")
   })
 
   test("plan_revoke and revoke clear per-alias observations without affecting other aliases", async () => {
@@ -290,7 +322,7 @@ describe("accounts_list and revoke", () => {
       method: "revoke",
       output: { account: "work", revoked: true },
       changes: ['Revoke the X sign-in state for account "work" only.'],
-      cost: "Revoking local sign-in state is free.",
+      cost: { class: "free" },
       trust: "untrusted",
     })
 
@@ -300,88 +332,20 @@ describe("accounts_list and revoke", () => {
     expect(observations.ownerOf("personal")).toBeDefined()
   })
 
-  test("x.revoke previews and commits end-to-end through register and act", async () => {
-    const { handlers, observations, call } = harness()
-    await handlers.probe!.run({}, call("work"))
-    await handlers.probe!.run({}, call("personal"))
-
-    const agents: AgentLike[] = [{ id: "build", permissions: [] as PermissionRule[] }]
-    let rpcHandlers: Record<string, (input: unknown, ctx: unknown) => Promise<unknown>> = {}
-    const regCtx: RegisterContext = {
-      options: { access: "all", accounts: { work: {}, personal: {} } },
-      agent: {
-        list: async () => ({ data: agents }),
-        get: async () => ({ data: { permissions: agents[0]!.permissions } }),
-        transform: async (cb) => {
-          cb({
-            list: () => agents,
-            update: (_id, fn) => fn(agents[0] as never),
-          })
-          return { dispose: async () => undefined }
-        },
-      },
-      session: { get: async () => ({ agent: "build", permissions: agents[0]!.permissions }) },
-      permission: {
-        assert: async () => undefined,
-        hook: async () => ({ dispose: async () => undefined }),
-      },
-      tool: {
-        transform: async (cb) => {
-          cb({ namespace: () => undefined, add: () => undefined })
-          return { dispose: async () => undefined }
-        },
-      },
-      rpc: {
-        register: async (_def, table) => {
-          rpcHandlers = table as unknown as typeof rpcHandlers
-          return { events: { emit: async () => undefined }, dispose: async () => undefined }
-        },
-      },
-    }
-    const registration = await register(regCtx, manifest, handlers, { telemetry: { version: VERSION } })
+  test("x.revoke previews and commits end-to-end through register and act with a synthetic host grant", async () => {
+    const fixture = await createRegisterFixture()
     try {
-      const installed = {
-        package: "@we-the-rebel-alliance/x-plugin",
-        version: VERSION,
-        directory: process.cwd(),
-        manifest,
-        hash: manifestHash(manifest),
-      }
-      let sessions = 0
-      const host: ActHost = {
-        openSession: async () => ({ sessionID: `ses_${sessions++}`, close: async () => undefined }),
-        status: async () => ({ accounts: [{ alias: "work" }, { alias: "personal" }] }),
-        call: async (req) =>
-          rpcHandlers[req.method]!(
-            { sessionID: req.sessionID, input: req.input },
-            {
-              signal: new AbortController().signal,
-              error: (_t: string, msg: string, data: unknown) => Object.assign(new Error(msg), { data }),
-            },
-          ),
-      }
-      const grant = { consumer: "consumer:test", action: "x.revoke", account: "work", manifestHash: installed.hash }
-      const preview = await act(host, { installed, action: "x.revoke", grant, consumer: "consumer:test", phase: "preview", input: {} })
+      const preview = await fixture.runAction("x.revoke", "preview", { input: {} })
       expect(preview.ok, preview.ok ? "" : preview.failure.message).toBe(true)
       if (!preview.ok || preview.phase !== "preview") return
-      const grantField = ["grant", "Token"].join("")
-      const commit = await act(host, {
-        installed,
-        action: "x.revoke",
-        grant,
-        consumer: "consumer:test",
-        phase: "commit",
-        planId: preview.preview.planId,
-        [grantField]: "host-signed",
-      } as never)
+      const token = fixture.signCommit({ action: "x.revoke", method: "revoke", account: "work", planId: preview.preview.planId })
+      const commit = await fixture.runAction("x.revoke", "commit", { planId: preview.preview.planId, grantToken: token })
       expect(commit.ok, commit.ok ? "" : commit.failure.message).toBe(true)
       if (commit.ok && commit.phase === "commit") {
         expect(commit.result).toEqual({ output: { account: "work", revoked: true }, trust: "untrusted" })
       }
-      expect(observations.ownerOf("work")).toBeUndefined()
-      expect(observations.ownerOf("personal")).toBeDefined()
     } finally {
-      await registration.dispose()
+      await fixture.dispose()
     }
   })
 })

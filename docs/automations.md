@@ -2,6 +2,11 @@
 
 An events source is read with a cursor in OpenCode automation state. The suggested cadence is a hint for the
 automation, not a schedule the plugin sets, and an automation is the person's choice: the plugin never polls by itself.
+All four sources are personal: mentions and the timeline can include the account's own or protected posts, and
+bookmarks and direct messages are private. Every billed read asks the host even under `access: all`, and raw
+pass-through MCP writes ask every time through the per-call classifier. On plain OpenCode, `events_list` and `dms_inbox`
+run after the person approves the forced confirmation question; a missing price is no reason to refuse, and the
+question says the price is unknown. `maxCalls` still bounds the reads per call.
 
 <!-- generated:automations -->
 | Source | Method | Provider floor | Suggested | Signals |
@@ -13,11 +18,19 @@ automation, not a schedule the plugin sets, and an automation is the person's ch
 
 ## A timer for one feed
 
-Create one automation per alias and feed, with its own state. The call takes the feed's cursor from the automation's
-state and answers a new one:
+Create one automation per alias and feed, with its own state. The call
+takes the feed's cursor from the automation's state and answers a new one:
 
 ```js
-const page = await tools.x.events_list({ source: "mentions", account: "work", cursor: state.mentions?.cursor })
+const outcome = await read(host, {
+  installed,
+  source: "x.mentions",
+  grant,
+  consumer,
+  context: { now: Date.now(), timeZone: "UTC" },
+  cursor: state.mentions?.cursor,
+})
+const page = outcome.page
 ```
 
 Hand `page.events` to their destination, then keep `page.cursor` in that same state for the next run. Never rewrite the
@@ -35,14 +48,21 @@ own cursor. A cursor from one feed or account is refused with `CURSOR_INVALID`, 
 | `x.bookmarks` | 10 minutes | Bookmarks change only when the person saves something; the first listing is small. |
 | `x.timeline` | 5 minutes | The busiest and dearest feed; leave it off an automation unless the person wants it. |
 
-Every call is billed, and one call makes at most `maxCalls` reads (4 by default), the account lookup included. Each page
-carries `cost.units`: price it from the manifest's published rates, and never quote an estimate as a charge.
+Every call is metered and asks the host even under `access: all`; one call makes at most `maxCalls` reads (4 by
+default), the account lookup included. Each page carries `cost.units` with measured counts only. X's unit prices are
+not evidenced in this repository, so no USD amount is derived or quoted; when a host cost authority is configured, it
+approves a finite microdollar bound within the current ceiling before the read. X's sources declare no scope keys, so
+every source is granted whole and a `scope` input is refused. A cursor resumes after the page that issued it and lists
+what follows, never the page again; follow the newest cursor while `more` is true, including an unfinished bookmark
+backlog.
 
 `probe` is not needed before a read: `events_list` resolves the alias and names the signed-in owner on every page.
 
 ## The inbox and the bus
 
-`x.dms` is a snapshot, not an events source: an automation reads it with `tools.x.dms_inbox` and no cursor, and it
-carries no provider floor. It is the one source that signals `bus`, because the plugin's three chat actions change it: when
-`rpc.x.changed` names `x.dms`, re-read the inbox. The same event names any other source a commit changed, so one
-automation may watch `rpc.x.changed` and re-read only the sources it names.
+`x.dms` is a snapshot, not an events source: an automation reads it through `dms_inbox` (or a `read()` fence when a host
+uses one), with no cursor, and it carries no provider floor. It asks every time before reading. It is the one source
+that signals `bus`, because the
+plugin's three chat actions change it: when `rpc.x.changed` names `x.dms`, re-read the inbox. The same event names any
+other source a commit changed, so one automation may watch `rpc.x.changed` and re-read only the sources it names. The
+snapshot accepts only its fixed `source: "dms"` input; a cursor, window, scope, limit or page parameter is refused.

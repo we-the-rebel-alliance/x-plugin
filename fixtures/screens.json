@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 1,
+  "plugin": "x",
+  "about": "Synthetic host-owned connection screen cases. No real account, brand or credential appears here; the production presentation sidecar stays neutral.",
+  "cases": [
+    {
+      "id": "neutral-review",
+      "stage": "review",
+      "account": "work",
+      "requested": "all",
+      "brand": null,
+      "expected": {
+        "stage": "review",
+        "provider": "X",
+        "title": "Connect X",
+        "brandVisible": false,
+        "access": "requested"
+      }
+    },
+    {
+      "id": "alternate-brand-one-review",
+      "stage": "review",
+      "account": "work",
+      "requested": "all",
+      "brand": { "name": "Fixture Brand One", "accent": "#3454bc" },
+      "expected": {
+        "stage": "review",
+        "provider": "X",
+        "title": "Connect X",
+        "brandVisible": true,
+        "access": "requested"
+      }
+    },
+    {
+      "id": "alternate-brand-two-review",
+      "stage": "review",
+      "account": "personal",
+      "requested": "all",
+      "brand": { "name": "Fixture Brand Two", "accent": "#1f7a5a" },
+      "expected": {
+        "stage": "review",
+        "provider": "X",
+        "title": "Connect X",
+        "brandVisible": true,
+        "access": "requested"
+      }
+    },
+    {
+      "id": "callback-received-is-not-connected",
+      "stage": "received",
+      "account": "work",
+      "requested": "all",
+      "brand": null,
+      "expected": {
+        "stage": "received",
+        "provider": "X",
+        "brandVisible": false,
+        "access": "none"
+      }
+    },
+    {
+      "id": "reduced-grant-shows-only-verified-scopes",
+      "stage": "connected",
+      "account": "work",
+      "requested": "all",
+      "brand": { "name": "Fixture Brand One", "accent": "#3454bc" },
+      "target": {
+        "host": "fixture-host",
+        "subject": "fixture-person-a",
+        "workspace": "fixture-workspace-a",
+        "provider": "x",
+        "alias": "work",
+        "attempt": "attempt-fixture-1"
+      },
+      "observation": {
+        "target": {
+          "host": "fixture-host",
+          "subject": "fixture-person-a",
+          "workspace": "fixture-workspace-a",
+          "provider": "x",
+          "alias": "work",
+          "attempt": "attempt-fixture-1"
+        },
+        "state": "ready",
+        "grantedScopes": ["tweet.read", "future.scope"]
+      },
+      "expected": {
+        "stage": "connected",
+        "provider": "X",
+        "brandVisible": true,
+        "access": ["tweet.read", "future.scope"]
+      }
+    },
+    {
+      "id": "wrong-account-is-never-connected",
+      "stage": "connected",
+      "account": "work",
+      "requested": "all",
+      "brand": { "name": "Fixture Brand Two", "accent": "#1f7a5a" },
+      "target": {
+        "host": "fixture-host",
+        "subject": "fixture-person-a",
+        "workspace": "fixture-workspace-a",
+        "provider": "x",
+        "alias": "work",
+        "attempt": "attempt-fixture-2"
+      },
+      "observation": {
+        "target": {
+          "host": "fixture-host",
+          "subject": "fixture-person-b",
+          "workspace": "fixture-workspace-a",
+          "provider": "x",
+          "alias": "work",
+          "attempt": "attempt-fixture-2"
+        },
+        "state": "ready",
+        "grantedScopes": ["tweet.read"]
+      },
+      "expected": {
+        "stage": "failed",
+        "provider": "X",
+        "brandVisible": true,
+        "access": [],
+        "accountVisible": false
+      }
+    }
+  ]
+}

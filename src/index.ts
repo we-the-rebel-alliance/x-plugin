@@ -1,16 +1,19 @@
 // The X plugin's server entry: one `register` call wires every door (contract §9).
 //
-// `assertHost` refuses an untested OpenCode release before anything is registered. The accounts module registers one
+// `assertHost` starts on any OpenCode version (reporting untested releases through `status`) and refuses only when a
+// required host function is missing, naming it. The accounts module registers one
 // vendor MCP server per alias; the provider runs X's own tools through the host's executors, so the plugin holds no
-// token; the handler table carries the plugin's three own methods. The manifest's `events` is empty, so the register
-// builds no bus event to emit: the plugin makes no write of its own.
+// token for its own reads; and the handler table carries the plugin's own reads and its preview/commit actions. The
+// manifest declares `events.changed`, which a commit emits for every source the action changes.
 import { Plugin } from "@opencode/plugin"
 import { accountsOf, registerAccounts } from "@we-the-rebel-alliance/plugin-contract/accounts"
-import { assertHost, register } from "@we-the-rebel-alliance/plugin-contract/register"
+import { assertHost, createMcpActionAllowance, register } from "@we-the-rebel-alliance/plugin-contract/register"
 import { createObservations, maxCallsOf, optionsError, planRedirects, revokeAliasConnection, serverConfig } from "./accounts.js"
 import { createHandlers } from "./handlers/index.js"
 import { manifest, VERSION } from "./manifest.js"
 import { createProvider, serverStates } from "./provider/index.js"
+import { MCP_ROUTES } from "./mcp-routes.js"
+import { classifyMcpCall } from "./mcp-classify.js"
 import { registerSkills } from "./skills.js"
 
 export default Plugin.define({
@@ -35,10 +38,14 @@ export default Plugin.define({
         options,
         server: (account) => serverConfig(account, options, aliases, redirects.get(account.alias)),
       })
-      const provider = createProvider({
-        tools: ctx.tool,
-        servers: async () => serverStates(await ctx.mcp.list()),
-      })
+      const mcpAllowance = createMcpActionAllowance({ plugin: manifest.plugin.name, aliases, manifest, routes: MCP_ROUTES })
+      const provider = createProvider(
+        {
+          tools: ctx.tool,
+          servers: async () => serverStates(await ctx.mcp.list()),
+        },
+        mcpAllowance,
+      )
       const handlers = createHandlers({
         manifest,
         version: VERSION,
@@ -51,7 +58,7 @@ export default Plugin.define({
         problems: () => [...accounts.problems],
         revokeAccount: (alias, signal) => revokeAliasConnection(ctx, options, alias, signal),
       })
-      registration = await register(ctx, manifest, handlers, { telemetry: { version: VERSION } })
+      registration = await register(ctx, manifest, handlers, { telemetry: { version: VERSION }, mcpGuard: { actions: mcpAllowance, classifyMcpCall } })
       const registeredSkills = skills
       const registered = registration
       return async () => {

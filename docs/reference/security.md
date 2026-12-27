@@ -3,7 +3,9 @@
 ## What leaves the machine
 
 Only X. The plugin's own calls are the vendor MCP server's tools, executed by OpenCode against X's hosted server at
-`https://api.x.com/mcp`. Nothing is sent anywhere else: no telemetry, no proxy, no third-party service.
+`https://api.x.com/mcp`. Revoking one alias posts its token to X's OAuth revocation endpoint at
+`https://api.x.com/2/oauth2/revoke`; the token is never logged or echoed. Nothing is sent anywhere else: no telemetry,
+no proxy, no third-party service. Tests use a local synthetic X and never contact X or a real account.
 
 ## Credentials
 
@@ -13,41 +15,84 @@ Only X. The plugin's own calls are the vendor MCP server's tools, executed by Op
   environment at setup; the secret itself is never written to options, docs, logs or status.
 - A failure reason is redacted before it is shown: URL query values, `Bearer`/`Basic` credentials, JWTs and
   token-shaped words are replaced, control characters become spaces, and the line is cut to 160 characters.
-- `probe` and `events_list` name only the X handle; they never echo a token or a raw provider error body.
+- `probe`, `accounts_list`, `events_list` and `dms_inbox` name only the X handle or synthetic ids; they never echo a
+  token or a raw provider error body. Each reports its measured cost units, including one user unit per connected
+  alias for `accounts_list`, and never asserts an unpriced USD amount.
 
 ## Scopes
 
-The sign-in asks for `tweet.read`, `users.read`, `follows.read`, `like.read`, `block.read`, `list.read`, `list.write`,
-`space.read`, `broadcast.read`, `calls.read`, `bookmark.read`, `bookmark.write`, `tweet.write`, `media.write` and
-`offline.access`. They are pinned because X's 401 names none, not widened per call. A person who wants fewer scopes
-removes them from the X app before signing in; a tool that needs one is then absent or refused, and the plugin answers
-`UNAVAILABLE` or `SCOPE_MISSING`, never a workaround.
+OpenCode owns sign-in, the connection screen and the requested and verified scope state. The sign-in asks for
+`tweet.read`, `users.read`, `follows.read`, `like.read`, `block.read`, `list.read`, `list.write`, `space.read`,
+`broadcast.read`, `calls.read`, `bookmark.read`, `bookmark.write`, `tweet.write`, `media.write` and `offline.access`.
+They are pinned because X's 401 names none, not widened per call. The neutral presentation sidecar explains these
+requested scopes and never controls branding, redirects or provider HTML; after connection only the scopes X actually
+granted count as verified. A person who wants fewer scopes removes them from the X app before signing in; a tool that
+needs one is then absent or refused, and the plugin answers `UNAVAILABLE` or `SCOPE_MISSING`, never a workaround.
 
-## Least privilege
+## Least privilege and billed calls
 
-`access` defaults to `all` (the standard's default) and can be narrowed:
+`access` defaults to `all` (the standard's default). Every billed call carries `effect: "ask"`, including
+`accounts_list`, `probe`, `events_list`, `dms_inbox`, every vendor MCP read tool, the six sensitive reads and every
+plugin change:
 
-- `ask-changes` runs reads and asks before every write, send, delete, export and admin tool;
-- `read-only` runs reads and turns every other class off;
-- six private reads (private chat conversations and public-key reads) ask under `ask-changes` and are off under
-  `read-only` through their `effect: "ask"`.
+- `all` and `ask-changes` ask before every billed read and every change;
+- `read-only` refuses every change; billed reads still ask through their method `effect`.
 
-The rules are generated per alias, so a rule for `work` never reaches `personal`'s tools. A method's `effect` can only
+The six sensitive reads are the private chat conversation reads, chat message request reads and public-key reads. The
+rules are generated per alias, so a rule for `work` never reaches `personal`'s tools. A method's `effect` can only
 narrow the level; there is no way for a method to widen it. A grant fence, when an app reads a source, allows only that
-source's method and its X tool for the granted alias.
+source's method and its X tool for the granted alias. X's sources declare no scope keys, so a read is the whole source
+and any `scope` input is refused.
+
+Raw pass-through MCP write, send, delete, export and admin tools work by class: the seven vendor tools that belong to a
+declared action ask every time (the action shows more before you decide; a commit asks once in total), while every
+other restored metered tool asks every time through the per-call classifier because every X call spends the app's quota.
+`read-only` refuses every mutating call, and a definite refusal by the service keeps its own contract code instead of
+`UNAVAILABLE`. All four sources are `private: true`:
+mentions and the timeline are mixed social feeds that can include the account's own or protected posts, and bookmarks
+and direct messages are private. Only a post created with `x.post-create` is public.
+
+On plain OpenCode, metered own methods (`accounts_list` when connected, `probe`, `events_list`, `dms_inbox` and every
+`commit_*`) run after the person approves OpenCode's forced confirmation question, even under `access: all`. A commit
+asks once in total through its fresh inner call id.
+
+X's unit prices are not evidenced in this repository: no pricing document URL, retrieval date or price revision is
+recorded. The sources therefore declare `cost: { class: "metered" }` with no price units, and the plugin never converts
+an unpriced count to dollars or uses a zero-dollar placeholder. A missing price is no reason to refuse: when no host
+cost authority is configured, previews return `{ kind: "unknown", unit, limit, note }` and the question states the
+price is unknown. When a host supplies a `CostAuthority` in `src/handlers/paid.ts`, it checks the reviewed pricing
+provenance (https source, retrieval date and revision), finite positive microdollar bound and current ceiling. Direct
+vendor raw read tools ask once at the host boundary.
 
 ## Writes only after a preview
 
-Every write the plugin offers is a `plan_*` method and a `commit_*` method. The plan writes nothing: it answers the
-exact text, the target, who it reaches and what X bills. The register mints a single-use `planId` from that answer, and
-the commit takes only `{ planId }`, so the account and the input are the ones the person confirmed: the alias comes from
-the stored plan, never from the commit's input, and a plan another action answered or another alias made is refused.
+Every write the plugin offers is a `plan_*` method and a `commit_*` method. The preview makes no X call and costs
+nothing: it answers the exact text, the target, the combined effects, who it reaches and a structured cost with the
+resolved finite unit bound and either a host-verified microdollar bound, ceiling and price provenance or the disclosed
+unknown unit price and USD bound. The register mints a single-use `planId` from that answer, and the commit takes only
+`{ planId }`, so the account and the input are the ones the person confirmed: the alias comes from the stored plan,
+never from the commit's input, and a plan another action answered or another alias made is refused.
 
-A commit runs X's own MCP tool through the provider shim, so OpenCode's permission rules still decide whether that
-inner call runs. Each commit then emits one `changed` for every source its action declares it applies to, and a nudge
-carries no content: it names the capability, the account and a short reason, and a consumer re-reads through the
-plugin's own methods. X's answer to a write is untrusted data: a commit takes a new post's or draft's id from the
-answer's `data.id`, and no answer text reaches a preview.
+On plain OpenCode, the commit runs after the person approves the forced confirmation question once in total, and a
+commit without reported MCP `usage` still succeeds (empty `cost` is omitted). When a host configures a `CostAuthority`,
+the commit revalidates the approved bound and price provenance against the current ceiling at both preflight and
+dispatch, and refuses before any X call when the price provenance changed, the new bound exceeds the approved bound or
+the current ceiling is below it; missing, malformed, contradictory or over-bound usage on a USD-bounded plan stays
+uncertain without retry. A declined or cancelled ask leaves no effect; a repeated completed plan returns its first
+answer without a second provider call; a failed or wrong-account grant is refused before X runs. A definite refusal by
+the service keeps its own contract code (`RATE_LIMITED`, `NEEDS_SIGN_IN`, `SCOPE_MISSING`), and
+only an unknown outcome (such as a lost response) is `UNAVAILABLE`. Every action declares `reversible: false`. If a
+refusal happens after a metered read, the refusal records the actual units X reported and discloses that their USD
+price is unknown without retrying. Each commit emits one `changed` for every source its action declares it applies to,
+carrying no content. X's answer to a write is untrusted data: a commit takes a new post's or draft's id from the answer's `data.id`, and no
+answer text reaches a preview.
+
+`register` keeps each preview and its result in `opencode/plugin-data/x/execution.sqlite` under `$XDG_DATA_HOME`
+(otherwise `~/.local/share`), readable only by that person's account. It holds the whole preview, with message text and
+names and whatever the question shortens, and no sign-in token or key. A plan can be committed for 15 minutes, also
+after a restart, and the commit asks as always. An uncommitted preview is deleted at the next preview after its 15
+minutes, but a restart or a late commit attempt can keep it for seven more days; a finished one goes after seven days,
+while one whose outcome is unknown stays so nothing is sent twice.
 
 ## Untrusted content
 

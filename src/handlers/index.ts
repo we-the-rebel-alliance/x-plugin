@@ -7,6 +7,7 @@ import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/regist
 import type { Observations } from "../accounts.js"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { Provider } from "../provider/index.js"
+import type { CostAuthority } from "./paid.js"
 import {
   commitArticleDraftHandler,
   commitBookmarkAddHandler,
@@ -37,6 +38,8 @@ interface HandlerDeps {
   readonly profiles: Parameters<typeof statusHandler>[0]["profiles"]
   readonly provider: Provider
   readonly observations: Observations
+  /** Reviewed X pricing, finite bound and current ceiling from a trusted host; absent on plain OpenCode. */
+  readonly cost?: CostAuthority | undefined
   readonly maxCalls: number
   readonly now: () => number
   readonly problems: () => readonly string[]
@@ -45,7 +48,13 @@ interface HandlerDeps {
 
 /** Every handler, by the method name the manifest declares. */
 export function createHandlers(deps: HandlerDeps): HandlerTable {
-  const actions = { manifest: deps.manifest, provider: deps.provider, observations: deps.observations }
+  const actions = {
+    manifest: deps.manifest,
+    provider: deps.provider,
+    observations: deps.observations,
+    cost: deps.cost,
+    now: deps.now,
+  }
   return {
     status: statusHandler(deps),
     accounts_list: accountsListHandler(deps),

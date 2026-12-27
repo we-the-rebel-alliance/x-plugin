@@ -125,7 +125,7 @@ function grantCases() {
 }
 
 describe("the conformance recording", () => {
-  const run = harness()
+  const run = harness({ costAuthority: null })
   const first = (name: string, account = "work") => run.handlers[name]!.run({ source: "mentions", since: SINCE }, run.call(account))
   /** A commit's call: the plan the preview answered, with the planId the register mints in place of this fixture's. */
   const commitCall = (minted: string, plan: unknown, account = "work") => run.call(account, { plan: { ...(plan as Record<string, unknown>), planId: minted } })
@@ -259,7 +259,7 @@ describe("the conformance recording", () => {
   })
 
   test("a commit emits changed for every source its action applies to", async () => {
-    const bus = harness()
+    const bus = harness({ costAuthority: null })
     const call = bus.call("work")
     const plan = await bus.handlers.plan_bookmark_remove!.run({ post_id: POST }, call)
     await bus.handlers.commit_bookmark_remove!.run({}, { ...call, plan: { ...(plan as Record<string, unknown>), planId: "plan_bus_1" } })
