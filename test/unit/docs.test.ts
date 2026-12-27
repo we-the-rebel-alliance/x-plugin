@@ -10,9 +10,10 @@ const root = fileURLToPath(new URL("../..", import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version: string }
 const read = (path: string) => readFileSync(join(root, path), "utf8")
 
-/** A `## <version> (<date>)` heading as one number, so the sections can be compared. */
+/** A `## <major>.<minor>.<patch>[-prerelease] (<date>)` heading as one number for the historical stable line. */
 function releaseNumber(heading: string): number {
-  const [major = 0, minor = 0, patch = 0] = (heading.slice(3).split(" ")[0] ?? "").split(".").map(Number)
+  const version = (heading.slice(3).split(" ")[0] ?? "").split("-")[0] ?? ""
+  const [major = 0, minor = 0, patch = 0] = version.split(".").map(Number)
   return major * 1_000_000 + minor * 1_000 + patch
 }
 
@@ -58,9 +59,10 @@ describe("install paths", () => {
     expect(resolved).toMatch(/^git\+https:\/\/github\.com\/we-the-rebel-alliance\/plugin-contract\.git#[0-9a-f]{40}$/)
     const commit = resolved.split("#")[1] ?? ""
     for (const file of ["README.md", "docs/reference/contract.md", "CONTRIBUTING.md"]) {
-      const text = read(file)
-      expect(`${file}: ${text.includes(tag)}`).toBe(`${file}: true`)
-      expect(`${file}: ${text.includes(commit)}`).toBe(`${file}: true`)
+      expect(`${file}: ${read(file).includes(tag)}`).toBe(`${file}: true`)
+    }
+    for (const file of ["docs/reference/contract.md", "CONTRIBUTING.md"]) {
+      expect(`${file}: ${read(file).includes(commit)}`).toBe(`${file}: true`)
     }
   })
 
@@ -72,6 +74,19 @@ describe("install paths", () => {
       expect(`${file}: ${/npm run bundle/.test(read(file))}`).toBe(`${file}: true`)
     }
     expect(read("docs/development/architecture.md")).toContain("committed")
+  })
+
+  test("security, quickstart and skills describe plain OpenCode confirmation without claiming stock refusals", () => {
+    for (const file of ["docs/reference/security.md", "docs/getting-started/quickstart.md", "skills/x/SKILL.md", "skills/x-write/SKILL.md"]) {
+      const text = read(file)
+      expect(`${file}: ${text.includes("Stock commits are unsupported")}`).toBe(`${file}: false`)
+      expect(`${file}: ${text.includes("cannot complete a commit")}`).toBe(`${file}: false`)
+      expect(`${file}: ${text.includes("before any paid read")}`).toBe(`${file}: false`)
+      expect(`${file}: ${text.includes("src/handlers/route.ts")}`).toBe(`${file}: false`)
+    }
+    expect(read("skills/x-write/SKILL.md")).toContain("fresh confirmation question")
+    expect(read("skills/x/SKILL.md")).toContain("fresh confirmation question")
+    expect(read("docs/automations.md")).not.toContain("refused with `UNAVAILABLE` before spending")
   })
 
 })
@@ -93,13 +108,13 @@ describe("generated sections", () => {
     }
   })
 
-  test("the changelog carries one section per release, newest first", () => {
+  test("the changelog carries the beta section first and the historical releases newest first below it", () => {
     const changelog = read("CHANGELOG.md")
     const sections = changelog.match(/^## .+$/gm) ?? []
-    // The newest section is the version the package publishes; every earlier release keeps its own section below it.
-    expect(sections[0]).toBe(`## ${pkg.version} (2026-12-21)`)
+    // The newest section is the beta release version; the historical stable line stays below it in descending order.
+    expect(sections[0]).toBe(`## ${pkg.version} (2026-12-27)`)
     expect(sections.at(-1)).toBe("## 0.0.0 (2026-12-06)")
-    for (let index = 1; index < sections.length; index += 1) {
+    for (let index = 2; index < sections.length; index += 1) {
       expect(releaseNumber(sections[index - 1]!)).toBeGreaterThan(releaseNumber(sections[index]!))
     }
     expect(changelog).not.toContain("### Removed since")

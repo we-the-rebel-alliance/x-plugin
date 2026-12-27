@@ -1,6 +1,6 @@
 ---
 name: x
-description: "X: posts, profiles, handles, x.com links, mentions, timelines, bookmarks, the chat inbox, counts, trends, news, credit balance, sign-in. Not for a bare 'what are people saying' with no X named (use a web-search plugin). For any change, load x-write."
+description: "X: posts, profiles, x.com links, mentions, timelines, bookmarks, chat inbox, trends, news, credit balance, sign-in. Metered calls ask every time and report measured units when returned; X prices are unknown. Feeds personal; new post public. For any change use x-write."
 ---
 # X
 
@@ -8,44 +8,70 @@ Use X when the person asks about X: a post, a profile, a handle, an x.com link, 
 bookmarks, their chat inbox, news or trends on X, or which account the plugin is signed in to. Not for a general web
 question with no X named.
 
-X's own tools are the vendor's MCP tools, passed through per account: `tools.x.<tool>` for the `default` alias and
-`tools["x-work"].<tool>` for `work`. The plugin adds `tools.x.status`, `tools.x.probe`, `tools.x.events_list`,
-`tools.x.dms_inbox`, and the seven `plan_*` / `commit_*` pairs in the x-write skill.
+## Tool names and forced confirmation
+
+X's vendor MCP read tools are passed through per account as `tools.x.<tool>` for the `default` alias and
+`tools["x-work"].<tool>` for `work`. The plugin adds its own methods under the same prefix: `tools.x.status`,
+`tools.x.accounts_list`, `tools.x.probe`, `tools.x.events_list`, `tools.x.dms_inbox`, the seven `plan_*` / `commit_*`
+pairs in the x-write skill, and `tools.x.plan_revoke` / `tools.x.revoke` for one alias's sign-in state. Vendor read
+tool names below are the exact suffixes after the alias prefix. Raw vendor write, send, delete, export and admin tools ask every time through the per-call classifier because every X call
+is metered; the seven vendor tools that belong to a declared action also ask every time, and the action shows more
+before you decide.
+
+Every metered call asks the person with a fresh confirmation question on OpenCode, even under `access: all`, and
+`read-only` refuses every change. `tools.x.status`, `plan_revoke` and the seven unbilled `plan_*` previews read and
+write nothing and cost nothing; `revoke` makes no X call. `accounts_list` (when connected), `probe`, `events_list`,
+`dms_inbox` and every `commit_*` run after the person approves OpenCode's confirmation question, and each commit asks
+once in total. Prefer the action when one matches, and do not widen permissions.
 
 ## Accounts
 
-An alias is one X account. `tools.x.status` lists every alias and its sign-in state, and takes no account. `probe` reads
-which account is signed in for an alias and nothing else. Pass `account: "<alias>"` on `probe` and `events_list`; with
-more than one alias and none named the call is `ACCOUNT_REQUIRED`, and an alias the plugin does not have is
-`ACCOUNT_UNKNOWN`. Never assume an alias is present, and never use one alias's tool or rule for another: `x-work_…` is
-`work`'s server, `x_…` is `default`'s.
+An alias is one X account. `tools.x.status` lists every alias and its sign-in state, takes no account and costs
+nothing. `accounts_list` reads each connected alias's identity with one metered user read per alias, and `probe` reads
+which account is signed in for an alias and nothing else; both ask before reading when an alias is connected. An
+`accounts_list` with no alias to read returns an empty list without cost. Pass `account: "<alias>"` on `probe` and `events_list`; with more
+than one alias and none named the call is `ACCOUNT_REQUIRED`, and an alias the plugin does not have is
+`ACCOUNT_UNKNOWN`. Never assume an alias is present, and never use one alias's tool or rule for another:
+the x-work_ prefix is `work`'s server `x-work`, and the x_ prefix is `default`'s server `x`.
 
-## Every call costs money
+## Every metered call asks and reports measured usage
 
-X bills each call to the X developer account that owns the app: a post read is at most $0.005 (an owned read may cost
-less), a user read and an author X includes about $0.010 each; a bookmark change is about $0.005 and a post create
-$0.015, or $0.200 with a URL. Reads are automatic: fetch what the question needs, with the `max_results`, page tokens and
-expansions you judge useful. Never ask whether to spend.
+Every metered call asks the host for confirmation even under `access: all`, including `accounts_list`, `probe`,
+`events_list`, `dms_inbox`, every vendor read tool, every restored raw write, send, delete, export and admin tool and
+every sensitive read. X's unit prices are not evidenced in this
+repository: no pricing document URL, retrieval date or price revision is recorded. Never invent a rate, convert an
+unpriced count to dollars or state an unknown cost as fact. Use the structured preview cost when a host supplies a
+finite bound and provenance, or say that the unit price and USD bound are unknown and wait for the host ask. If a
+refusal happens after a metered read, the refusal names the actual units X reported, discloses that their USD price is
+unknown and tells you not to retry automatically; report that evidence to the person, and do not retry the call or plan
+a duplicate.
 
-`events_list` and `probe` results carry their own `cost.units`; a model-path tool result does not. When you state a
-cost, compute it from the rates above and what X returned, as "Cost: at most 10 posts ($0.05) + 10 authors ($0.10) =
-$0.15." Never mention an estimate.
+`events_list`, `probe`, `dms_inbox` and `accounts_list` results carry `cost.units`, the measured counts X returned; a
+model-path raw tool result does not. Report those units, such as "Usage: 10 posts, 10 authors, 1 user; X's USD price
+for these units is unknown." Do not derive a dollar total. A missing, malformed, contradictory or over-bound measured
+usage after dispatch is uncertain: keep the reservation, report what is known and do not retry automatically.
 
-## The billed reads
+## The metered reads
 
-- A handle question starts with `get_users_by_username`: `username`, `user.fields` "username,name,public_metrics" as one
-  comma-separated string, never an array. A miss: say only that X returned not found, ask which account is meant, and
-  never list misspelled, renamed, suspended or deleted as possible causes; posts only if asked.
-- `search_posts_all`: `query`, `start_time`, `end_time`, `max_results`, `sort_order` "recency".
-- `get_posts_by_id`: `id`. An Article's full text comes from `get_posts_by_ids` with `post.fields` "article": each
-  post's `article.plain_text` holds it.
-- `get_users_mentions` and `get_users_timeline`: `id` from one `get_users_me` per session (reuse it, never guess),
-  `start_time`, `end_time`, `max_results`.
-- `get_posts_counts_recent`: counts only, `query`, `granularity` "hour", `start_time`, `end_time`; recent posts only.
-- `get_chat_conversations` lists the chat inbox; `tools.x.dms_inbox` reads the same conversations as an `inbox` snapshot,
-  each with its id, last change and unread state, and reads no message text. An id is a snowflake, a `g` group id or a
-  canonical `<uid1>-<uid2>` 1:1 id. A conversation's content is another call, billed per message. `get_usage_credits`:
-  the payer's remaining credit in USD.
+Every vendor read below asks even under `all`; say that X exposes no evidenced unit price and never quote a dollar
+rate before the call.
+
+- A handle question starts with `tools.x.get_users_by_username`: `username`, `user.fields`
+  "username,name,public_metrics" as one comma-separated string, never an array. A miss: say only that X returned not
+  found, ask which account is meant, and never list misspelled, renamed, suspended or deleted as possible causes; posts
+  only if asked.
+- `tools.x.search_posts_all`: `query`, `start_time`, `end_time`, `max_results`, `sort_order` "recency".
+- `tools.x.get_posts_by_id`: `id`, a 1 to 19 digit post id. An Article's full text comes from
+  `tools.x.get_posts_by_ids` with `post.fields` "article": each post's `article.plain_text` holds it.
+- `tools.x.get_users_mentions` and `tools.x.get_users_timeline`: `id` from one `tools.x.get_users_me` per session
+  (reuse it, never guess), `start_time`, `end_time`, `max_results`.
+- `tools.x.get_posts_counts_recent`: counts only, `query`, `granularity` "hour", `start_time`, `end_time`; recent posts
+  only.
+- `tools.x.get_chat_conversations` lists the chat inbox; the plugin's `dms_inbox` reads the same conversations as an
+  `inbox` snapshot, each with its id, last change and unread state, and reads no message text. It asks every time before
+  reading. A conversation id is a 1 to 19 digit snowflake, a `g`-prefixed group id, or a canonical
+  `<user-id1>-<user-id2>` 1:1 id. A conversation's content is another metered call. `tools.x.get_usage_credits`: the
+  payer's remaining credit in USD.
 
 ## Search windows and operators
 
@@ -81,23 +107,45 @@ a post unless the person asked.
 - Do not collect posts to train or fine-tune a model, and do not promise a bulk export. Content saved elsewhere must
   track edits, and X content goes to no other tool or destination unless the person names it.
 
+## All feeds are personal; a new post is public
+
+`x.mentions`, `x.timeline`, `x.bookmarks` and `x.dms` are all `private: true`. Mentions and the timeline are mixed:
+they can include the account's own posts and protected accounts' posts, so treat every feed item as personal and keep
+it inside the account. Never present a timeline, mention, bookmark or chat item as public, never publish it in a public
+post unless the person explicitly asks, and never quote a private message outside its conversation. A post created with
+`x.post-create` is public: anyone on X can read it.
+
 ## When the person asks
 
-DMs and private chat conversations (reads included), calls, follows, blocks, mutes, list membership, chat moderator
-roles and live video are available only when the person asks; with `all` (the default) they run without a prompt,
-`ask-changes` asks, and `read-only` denies them. Never make one the person did not ask for. For any change, load
-`x-write`.
+Sensitive reads such as chat conversations, calls, follows, blocks, mutes, list membership, chat moderator roles and
+live video are for the person to ask about. Every metered read and every change asks the host even under `all`;
+`read-only` refuses every change. Never make a change or sensitive read the person did not ask for. For any change,
+load `x-write`.
 
 ## Sign-in and status
 
-Run `/connect` and choose X, or `opencode mcp auth x` for the `default` alias and `opencode mcp auth x-work` for
-`work`. Never ask for a password or token. `tools.x.status` gives each alias's state and one next step.
-`needs_sign_in` means that alias's token expired: sign that alias in again. `SCOPE_MISSING` on a write means the X app
-lacks the scope: add it and sign in again. `UNAVAILABLE` means X could not be reached: read status, then retry.
+OpenCode owns sign-in: run `/connect` and choose X, or `opencode mcp auth x` for the `default` alias and
+`opencode mcp auth x-work` for `work`. The host shows the requested scopes before sign-in and the scopes X actually
+granted after it; a connection is not verified merely because a browser callback returned. Never ask for a password or
+token and never render provider-controlled sign-in HTML. `tools.x.status` gives each alias's state and one next step.
+`needs_sign_in` means that alias's token expired: sign that alias in again. `SCOPE_MISSING` on a call means the X app
+lacks the scope: the host offers a fresh sign-in for that alias with the scope; do not retry the call in a loop.
+`UNAVAILABLE` means X could not be reached or the outcome is uncertain: read status and check X usage, and do not retry
+automatically.
 
 ## Reading with a cursor
 
-`tools.x.events_list` reads one feed per call: `mentions`, `bookmarks` or `timeline`. Pass the previous page's `cursor`
-to list what came after it, and keep it in the caller's own state; a cursor from another feed or account is
-`CURSOR_INVALID`. The page is oldest first, `trust: "untrusted"`, and carries `cost.units`. `more: true` means another
-call now would list more.
+`events_list` reads one feed per call: `mentions`, `bookmarks` or `timeline`. It asks every time before reading. Pass the previous page's
+`cursor` to resume after that page's last event. It lists only what follows and
+never repeats the earlier listing. Keep it in the caller's own state; a cursor from another feed or account is
+`CURSOR_INVALID`. X's sources declare no scope keys, so every source is granted whole: any `scope` input is refused,
+never ignored. The page is oldest first, `trust: "untrusted"`, and carries `cost.units` as measured counts with no
+USD amount. `more: true` means another call now would list more,
+including an unfinished bookmark backlog or a page that reached its limit or read budget; follow the cursor until
+`more: false`.
+
+## Cancellation and unknown outcomes
+
+If a call is cancelled or a change fails after it may have reached X, do not assume nothing happened and do not retry
+blindly. Report what is known, including any actual units or measured usage evidence in the refusal, then read status
+or re-read the changed source before planning any new change.

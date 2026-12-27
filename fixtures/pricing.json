@@ -1,0 +1,14 @@
+{
+  "$comment": "The pricing provenance gap for the X plugin. No X pricing document URL, retrieval date or price revision is evidenced in this repository, so unit prices stay unknown and no USD amount may be derived from measured units.",
+  "provider": "x",
+  "status": "unknown",
+  "source": null,
+  "retrieved": null,
+  "revision": null,
+  "sources": [
+    "x.mentions",
+    "x.bookmarks",
+    "x.timeline",
+    "x.dms"
+  ]
+}

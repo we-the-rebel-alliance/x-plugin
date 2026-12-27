@@ -13,13 +13,13 @@ The options and their defaults, generated from `capabilities.options`.
 | `redirectUri` | string | none | Shared OAuth callback URL inherited by aliases without their own. |
 | `callbackPort` | integer | none | Starting loopback callback port for aliases without explicit redirectUri or callbackPort (default: 8766). |
 | `maxCalls` | integer | `4` | The most X reads one events_list call makes, the account lookup included. |
-| `allowUntestedHost` | boolean | `false` | Start outside the tested OpenCode range. |
+| `allowUntestedHost` | boolean | `false` | Accepted and has no effect. The plugin starts on any OpenCode version; status reports versions other than 2.6.7 as untested. |
 <!-- /generated:configuration -->
 
 ## Install
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.9
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0-beta
 ```
 
 ## One account
@@ -32,7 +32,7 @@ the app's OAuth 2.0 client id.
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/x-plugin#v0.0.9",
+      "package": "github:we-the-rebel-alliance/x-plugin#v0.0.0-beta",
       "options": {
         "access": "ask-changes",
         "accounts": {
@@ -63,13 +63,29 @@ One alias per X account, and one MCP server per alias:
 Sign in to `x-work` and `x-personal` separately. With two aliases a call that names no account is refused with
 `ACCOUNT_REQUIRED`, whose next step lists them.
 
-## Billed reads
+## Metered reads and priced bounds
 
 `maxCalls` bounds the X reads one `events_list` call makes, the account lookup included; the default is 4. Each page
-reports the counts it returned in `cost.units`, and the manifest declares the price of each unit. The plugin stops at
-the page's limit; it never asks whether to spend.
+reports the measured counts it returned in `cost.units`. X's unit prices are not evidenced in this repository: no
+pricing document URL, retrieval date or price revision is recorded, so the sources declare
+`cost: { class: "metered" }` with no price units and no USD amount is derived. Every metered call asks the host even
+under `access: all`. A change preview carries a structured cost with a host-verified finite microdollar bound, current
+ceiling and price provenance, or discloses that the unit price and USD bound are unknown. Raw pass-through MCP writes
+work by class: the seven vendor tools that belong to a declared action ask every time (the action shows more before you
+decide; a commit asks once in total), while every restored metered tool asks every time through the per-call classifier.
+`read-only` still refuses every mutating call. The plugin stops at the page's limit.
+
+On plain OpenCode, metered own methods (`accounts_list` when connected, `probe`, `events_list`, `dms_inbox` and every
+`commit_*`) run after the person approves the forced confirmation question; a missing price is no reason to refuse,
+and the question says the price is unknown. When a host configures a `CostAuthority`, it checks the reviewed pricing
+provenance, finite microdollar bound and current ceiling at preflight and dispatch. Unbilled `status`, `plan_revoke`,
+the seven `plan_*` previews and an `accounts_list` with no alias to read cost nothing. A refusal after a metered read
+names the actual units X reported, discloses that their USD price is unknown and never retries automatically. On a
+USD-bounded plan, missing, contradictory or over-bound post-dispatch usage is uncertain without retrying; without a USD
+bound, a commit without reported MCP `usage` still succeeds.
 
 ## An untested host
 
-`allowUntestedHost: true` starts the plugin outside the contract's range, `>=2.5.1 <2.7.0`. Leave it off unless a
-person accepts that the tested behaviour does not apply.
+The plugin is made for OpenCode `2.6.7`. Another version is not refused: the plugin starts and `status` reports it as
+untested. Only a missing required host function refuses, and the error names it. `allowUntestedHost` is accepted and has
+no effect.

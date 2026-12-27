@@ -1,9 +1,11 @@
-// A synthetic X, faithful to the v2 reads this plugin makes: `get_users_me` and the three feed reads, with the same
-// `since_id`, `until_id`, `start_time`, `pagination_token` and `max_results` semantics, the same `data`/`includes`/`meta`
-// answer shape (through the real parser), and the same per-post and per-author bill. Every handle, post and id is
-// invented; no request leaves the test.
+// A synthetic X, faithful to the v2 reads and writes this plugin makes: `get_users_me`, the three feed reads, the
+// conversations read and the write tools its actions run, with the same `since_id`, `until_id`, `start_time`,
+// `pagination_token` and `max_results` semantics, the same `data`/`includes`/`meta` answer shape (through the real
+// parser), the same per-post and per-author bill, and per-instance state so a commit's effect is observable without
+// touching another test's fixture. Every handle, post and id is invented; no request leaves the test.
 import type { Feed, Provider, ReadCounts } from "../../src/provider/index.js"
 import type { ServerState } from "../../src/provider/errors.js"
+import { ProviderError } from "../../src/provider/errors.js"
 import type { ConversationsPage, PostsPage, XResult, XUser } from "../../src/provider/parse.js"
 import { conversationsPage, postsPage } from "../../src/provider/parse.js"
 
@@ -17,24 +19,78 @@ interface FakePost {
 
 interface FakeConversation {
   readonly id: string
-  readonly updated: string
-  readonly unread?: boolean
+  updated: string
+  unread?: boolean
+  archived?: boolean
   /** The group's own name, as X returns it for a group chat; absent for a 1:1 chat. */
   readonly groupName?: string
   /** The participants' user ids, which `expansions: ["participant_ids"]` resolves to users in `includes`. */
   readonly participants?: readonly string[]
 }
 
+interface FakeMessage {
+  readonly messageId: string
+  readonly text?: string
+  readonly encoded_message_create_event?: string
+}
+
+interface FakePoll {
+  readonly options: readonly string[]
+  readonly duration_minutes: number
+}
+
+interface FakeWrittenPost {
+  readonly id: string
+  readonly text?: string
+  readonly reply_to?: string
+  readonly quote?: string
+  readonly media_ids?: readonly string[]
+  readonly edit_previous_post_id?: string
+  readonly poll?: FakePoll
+}
+
+interface FakeDraft {
+  readonly title: string
+  readonly content_state: Readonly<Record<string, unknown>>
+}
+
 interface Account {
   readonly user: XUser
-  readonly feeds: Readonly<Record<Feed, readonly FakePost[]>>
-  readonly conversations: readonly FakeConversation[]
+  readonly feeds: Record<Feed, FakePost[]>
+  readonly conversations: FakeConversation[]
+  readonly messages: Record<string, FakeMessage[]>
+  readonly posts: FakeWrittenPost[]
+  readonly drafts: FakeDraft[]
+}
+
+interface FakeCall {
+  readonly account: string
+  readonly tool: string
+  readonly input: Readonly<Record<string, unknown>>
+}
+
+interface FakeBill {
+  readonly account: string
+  readonly tool: string
+  readonly units: readonly { readonly per: string; readonly count: number }[]
+}
+
+interface FakeState {
+  readonly user: XUser
+  readonly mentions: readonly string[]
+  readonly bookmarks: readonly string[]
+  readonly timeline: readonly string[]
+  readonly conversations: readonly { readonly id: string; readonly updated: string; readonly unread?: boolean; readonly archived: boolean; readonly title?: string }[]
+  readonly messages: Readonly<Record<string, readonly FakeMessage[]>>
+  readonly posts: readonly FakeWrittenPost[]
+  readonly drafts: readonly FakeDraft[]
 }
 
 const author = (id: string, username: string) => ({ id, username })
 const fakeConversation = (id: string, updated: string, unread?: boolean, extra: { readonly groupName?: string; readonly participants?: readonly string[] } = {}): FakeConversation => ({
   id,
   updated,
+  archived: false,
   ...(unread === undefined ? {} : { unread }),
   ...(extra.groupName === undefined ? {} : { groupName: extra.groupName }),
   ...(extra.participants === undefined ? {} : { participants: extra.participants }),
@@ -54,89 +110,98 @@ const post = (id: string, created: string, text: string, conversation: string, b
 })
 
 /** Invented accounts; `work` has two mentions, one bookmark and two timeline posts, `personal` one of each, and `pair` two bookmarks. */
-const ACCOUNTS: Readonly<Record<string, Account>> = {
-  work: {
-    user: { id: "1001", username: "AnaWork" },
-    feeds: {
-      mentions: [
-        post("9001", "2026-11-18T10:15:00.000Z", "The queue migration is on for Thursday. The runbook is in the shared space.", "7001", KAI),
-        post("9002", "2026-11-18T10:31:00.000Z", "Rehearsal passed. I will watch the lag after the switch.", "7001", WORK),
+function seedAccounts(): Record<string, Account> {
+  const account = (user: XUser, feeds: Record<Feed, FakePost[]>, conversations: FakeConversation[]): Account => ({
+    user,
+    feeds,
+    conversations,
+    messages: {},
+    posts: [],
+    drafts: [],
+  })
+  return {
+    work: account(
+      { id: "1001", username: "AnaWork" },
+      {
+        mentions: [
+          post("9001", "2026-11-18T10:15:00.000Z", "The queue migration is on for Thursday. The runbook is in the shared space.", "7001", KAI),
+          post("9002", "2026-11-18T10:31:00.000Z", "Rehearsal passed. I will watch the lag after the switch.", "7001", WORK),
+        ],
+        bookmarks: [post("9101", "2026-11-19T08:40:00.000Z", "A bookmarked note on billing units.", "7101", KAI)],
+        timeline: [
+          post("9201", "2026-11-20T09:05:00.000Z", "A timeline post about a release.", "7201", KAI),
+          post("9202", "2026-11-20T09:20:00.000Z", "A second timeline post, with a link.", "7202", WORK),
+        ],
+      },
+      [
+        fakeConversation("g1w2x3y4z5", "2026-11-20T09:30:00.000Z", true, { groupName: "Runbook review", participants: ["1001", "2002"] }),
+        // A 1:1 chat's canonical id, and no group name: the read names it from its participants.
+        fakeConversation("1001-1002", "2026-11-19T16:05:00.000Z", false, { participants: ["1001", "1002"] }),
       ],
-      bookmarks: [post("9101", "2026-11-19T08:40:00.000Z", "A bookmarked note on billing units.", "7101", KAI)],
-      timeline: [
-        post("9201", "2026-11-20T09:05:00.000Z", "A timeline post about a release.", "7201", KAI),
-        post("9202", "2026-11-20T09:20:00.000Z", "A second timeline post, with a link.", "7202", WORK),
-      ],
-    },
-    conversations: [
-      fakeConversation("g1w2x3y4z5", "2026-11-20T09:30:00.000Z", true, { groupName: "Runbook review", participants: ["1001", "2002"] }),
-      // A 1:1 chat's canonical id, and no group name: the read names it from its participants.
-      fakeConversation("1001-1002", "2026-11-19T16:05:00.000Z", false, { participants: ["1001", "1002"] }),
-    ],
-  },
-  personal: {
-    user: { id: "1002", username: "AnaPersonal" },
-    feeds: {
-      mentions: [post("9301", "2026-11-17T19:05:00.000Z", "Are we still walking on Saturday?", "7301", ROWAN)],
-      bookmarks: [post("9401", "2026-11-17T20:10:00.000Z", "A personal bookmark.", "7401", PERSONAL)],
-      timeline: [post("9501", "2026-11-17T21:15:00.000Z", "A personal timeline post.", "7501", ROWAN)],
-    },
-    conversations: [fakeConversation("g9a8b7c6d5", "2026-11-17T18:00:00.000Z", true, { participants: ["1002"] })],
-  },
-  // Two posts share a timestamp, on purpose: a page boundary between them must not lose the second.
-  same: {
-    user: { id: "1003", username: "AnaSame" },
-    feeds: {
-      mentions: [post("9701", "2026-11-21T08:00:00.000Z", "A mention for the same-time account.", "7701", KAI)],
-      bookmarks: [post("9702", "2026-11-21T08:10:00.000Z", "A bookmark for the same-time account.", "7702", KAI)],
-      timeline: [
-        post("9601", "2026-11-21T09:00:00.000Z", "The earlier post of a shared second.", "7601", WORK),
-        post("9602", "2026-11-21T09:00:00.000Z", "The later post of the same shared second.", "7602", KAI),
-      ],
-    },
-    conversations: [],
-  },
-  // X lists bookmarks newest first; this account's two bookmarks prove the plugin lists them oldest first.
-  pair: {
-    user: { id: "1004", username: "AnaPair" },
-    feeds: {
-      mentions: [],
-      bookmarks: [
-        post("9802", "2026-11-22T08:20:00.000Z", "The newer of two bookmarks.", "7802", KAI),
-        post("9801", "2026-11-22T08:10:00.000Z", "The older of two bookmarks.", "7801", KAI),
-      ],
-      timeline: [],
-    },
-    conversations: [],
-  },
+    ),
+    personal: account(
+      { id: "1002", username: "AnaPersonal" },
+      {
+        mentions: [post("9301", "2026-11-17T19:05:00.000Z", "Are we still walking on Saturday?", "7301", ROWAN)],
+        bookmarks: [post("9401", "2026-11-17T20:10:00.000Z", "A personal bookmark.", "7401", PERSONAL)],
+        timeline: [post("9501", "2026-11-17T21:15:00.000Z", "A personal timeline post.", "7501", ROWAN)],
+      },
+      [fakeConversation("g9a8b7c6d5", "2026-11-17T18:00:00.000Z", true, { participants: ["1002"] })],
+    ),
+    // Two posts share a timestamp, on purpose: a page boundary between them must not lose the second.
+    same: account(
+      { id: "1003", username: "AnaSame" },
+      {
+        mentions: [post("9701", "2026-11-21T08:00:00.000Z", "A mention for the same-time account.", "7701", KAI)],
+        bookmarks: [post("9702", "2026-11-21T08:10:00.000Z", "A bookmark for the same-time account.", "7702", KAI)],
+        timeline: [
+          post("9601", "2026-11-21T09:00:00.000Z", "The earlier post of a shared second.", "7601", WORK),
+          post("9602", "2026-11-21T09:00:00.000Z", "The later post of the same shared second.", "7602", KAI),
+        ],
+      },
+      [],
+    ),
+    // X lists bookmarks newest first; this account's two bookmarks prove the plugin lists them oldest first.
+    pair: account(
+      { id: "1004", username: "AnaPair" },
+      {
+        mentions: [],
+        bookmarks: [
+          post("9802", "2026-11-22T08:20:00.000Z", "The newer of two bookmarks.", "7802", KAI),
+          post("9801", "2026-11-22T08:10:00.000Z", "The older of two bookmarks.", "7801", KAI),
+        ],
+        timeline: [],
+      },
+      [],
+    ),
+  }
 }
 
-/** Add a post to an account's feed, as X does when the person posts or saves one after a read. */
-export function savePost(account: string, feed: Feed, entry: { readonly id: string; readonly created: string; readonly text: string; readonly conversation: string }): void {
-  const held = ACCOUNTS[account]
-  if (held === undefined) throw new Error(`the fake X has no account ${account}`)
-  ;(held.feeds[feed] as FakePost[]).push({ ...entry, author: KAI })
-}
-
-/** One call the fake answered. */
-interface FakeCall {
-  readonly account: string
-  readonly tool: string
-  readonly input: Readonly<Record<string, unknown>>
-}
-
-/** One synthetic X with its call log. */
+/** One synthetic X with its call log, metered ledger, state and MCP server states. */
 export interface FakeX extends Provider {
   readonly calls: FakeCall[]
   /** Replace the MCP server states status reads. */
   setServers(states: readonly ServerState[]): void
+  /** The state of one account after the calls so far. */
+  state(account: string): FakeState
+  /** Every billed call so far, optionally for one account. */
+  billed(account?: string): readonly FakeBill[]
+  /** Add a post to an account's feed, as X does when a post arrives after a read. */
+  savePost(account: string, feed: Feed, entry: { readonly id: string; readonly created: string; readonly text: string; readonly conversation: string }): void
+  /** Make the next write apply its effect and then lose its response, as a client timeout after dispatch does. */
+  loseNextWriteResponse(): void
 }
+
+const POST_ID = /^\d{1,19}$/
+const CONVERSATION_ID = /^(?:\d{1,19}|g[A-Za-z0-9_-]{1,63}|\d{1,19}-\d{1,19})$/
+const MESSAGE_ID = /^[A-Za-z0-9_-]{8,64}$/
+const ARTICLE_ID = /^[A-Za-z0-9_-]{1,64}$/
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined)
 
 /** X's own answer for one feed read, as the vendor's MCP server would return it: a text part holding JSON. */
-function answer(account: string, feed: Feed, input: Readonly<Record<string, unknown>>): { result: XResult; page: PostsPage } {
-  const held = ACCOUNTS[account]
+function answer(accounts: Record<string, Account>, account: string, feed: Feed, input: Readonly<Record<string, unknown>>): { result: XResult; page: PostsPage } {
+  const held = accounts[account]
   if (held === undefined) throw new Error(`the fake X has no account ${account}`)
   let posts = [...held.feeds[feed]].sort((left, right) => (BigInt(left.id) < BigInt(right.id) ? 1 : BigInt(left.id) > BigInt(right.id) ? -1 : 0))
   const since = text(input["since_id"])
@@ -175,18 +240,18 @@ function answer(account: string, feed: Feed, input: Readonly<Record<string, unkn
   return { result, page: postsPage(feed === "bookmarks" ? "get_users_bookmarks" : `get_users_${feed}`, result) }
 }
 
-/** X's answer for one conversations read: the account's conversations, newest change first, in the asked order. */
-function conversationsAnswer(account: string, input: Readonly<Record<string, unknown>>): XResult {
-  const held = ACCOUNTS[account]
+/** X's answer for one conversations read: the account's active conversations, newest change first, in the asked order. */
+function conversationsAnswer(accounts: Record<string, Account>, account: string, input: Readonly<Record<string, unknown>>): XResult {
+  const held = accounts[account]
   if (held === undefined) throw new Error(`the fake X has no account ${account}`)
-  const sorted = [...held.conversations].sort((left, right) => Date.parse(right.updated) - Date.parse(left.updated))
+  const sorted = [...held.conversations].filter((conversation) => conversation.archived !== true).sort((left, right) => Date.parse(right.updated) - Date.parse(left.updated))
   const size = typeof input["max_results"] === "number" ? input["max_results"] : 20
   const page = sorted.slice(0, size)
   // `expansions: ["participant_ids"]` resolves the participants to users in `includes`, as X's own answer does.
   const expanded = Array.isArray(input["expansions"]) && (input["expansions"] as unknown[]).includes("participant_ids")
   const participantIds = expanded ? [...new Set(page.flatMap((conversation) => conversation.participants ?? []))] : []
   const users = participantIds.map((id) => {
-    const found = Object.values(ACCOUNTS)
+    const found = Object.values(accounts)
       .map((entry) => entry.user)
       .find((user) => user.id === id)
     return { id, username: found?.username, name: found?.name }
@@ -213,69 +278,252 @@ function conversationsAnswer(account: string, input: Readonly<Record<string, unk
   }
 }
 
-/** The ids X answers for one of its writes, so a commit can answer a new post's or draft's id. */
-const WRITE_IDS: Readonly<Record<string, string>> = {
-  create_posts: "9901",
-  article_create_draft: "article_9601",
-  create_users_bookmark: "8001",
-  delete_users_bookmark: "8001",
-  mark_chat_conversation_read: "g1w2x3y4z5",
-  archive_chat_conversation: "g1w2x3y4z5",
-  send_chat_message: "8501",
+interface WriteAnswer {
+  readonly result: XResult
+  readonly bill?: FakeBill
 }
 
-/** X's own answer for one write, as the vendor's MCP server would return it: the new id in `data`. */
-function writeAnswer(account: string, tool: string, input: Readonly<Record<string, unknown>>): XResult {
-  const held = ACCOUNTS[account]
+/** The fields X requires for each write, and the state change its success makes. */
+function writeResult(accounts: Record<string, Account>, account: string, tool: string, input: Readonly<Record<string, unknown>>, idOf: (tool: string) => string): WriteAnswer {
+  const held = accounts[account]
   if (held === undefined) throw new Error(`the fake X has no account ${account}`)
-  const id = WRITE_IDS[tool] ?? "8801"
-  return {
+  const answerOf = (id: string, extra: Record<string, unknown> = {}): XResult => ({
     content: [
       {
         type: "text",
         text: JSON.stringify({
           data: {
             id,
-            ...(tool === "create_users_bookmark" || tool === "delete_users_bookmark" ? { bookmarked: tool === "create_users_bookmark" } : {}),
-            ...(tool === "send_chat_message" ? { message_id: input["message_id"] } : {}),
+            ...extra,
           },
         }),
       },
     ],
+  })
+  switch (tool) {
+    case "create_posts": {
+      const body = text(input["text"])
+      const media = input["media"] as { readonly media_ids?: unknown } | undefined
+      const mediaIds = Array.isArray(media?.media_ids) ? (media.media_ids as unknown[]) : undefined
+      if (mediaIds !== undefined && (mediaIds.length === 0 || mediaIds.length > 4 || mediaIds.some((id) => typeof id !== "string" || !POST_ID.test(id)))) {
+        throw new Error("the fake X refuses malformed media_ids")
+      }
+      if (body === undefined && mediaIds === undefined) throw new Error("the fake X requires post text or media")
+      const editOptions = input["edit_options"] as { readonly previous_post_id?: unknown } | undefined
+      const editPreviousId = typeof editOptions?.previous_post_id === "string" ? editOptions.previous_post_id : undefined
+      if (editPreviousId !== undefined && !POST_ID.test(editPreviousId)) throw new Error(`the fake X refuses a malformed edit previous post id ${editPreviousId}`)
+      const rawPoll = input["poll"] as { readonly options?: unknown; readonly duration_minutes?: unknown } | undefined
+      let poll: FakePoll | undefined
+      if (rawPoll !== undefined) {
+        if (!Array.isArray(rawPoll.options) || rawPoll.options.length < 2 || rawPoll.options.length > 4 || rawPoll.options.some((option) => typeof option !== "string" || option.trim() === "" || option.length > 25)) {
+          throw new Error("the fake X refuses malformed poll options")
+        }
+        if (typeof rawPoll.duration_minutes !== "number" || !Number.isInteger(rawPoll.duration_minutes) || rawPoll.duration_minutes < 5 || rawPoll.duration_minutes > 10_080) {
+          throw new Error("the fake X refuses malformed poll duration")
+        }
+        if (mediaIds !== undefined) throw new Error("the fake X refuses media with a poll")
+        poll = { options: rawPoll.options as string[], duration_minutes: rawPoll.duration_minutes }
+      }
+      const reply = input["reply"] as { readonly in_reply_to_tweet_id?: unknown } | undefined
+      const replyTo = typeof reply?.in_reply_to_tweet_id === "string" ? reply.in_reply_to_tweet_id : undefined
+      const quote = typeof input["quote_tweet_id"] === "string" ? input["quote_tweet_id"] : undefined
+      for (const id of [replyTo, quote]) if (id !== undefined && !POST_ID.test(id)) throw new Error(`the fake X refuses a malformed post id ${id}`)
+      const id = idOf(tool)
+      if (!POST_ID.test(id)) throw new Error(`the fake X minted a malformed post id ${id}`)
+      held.posts.push({
+        id,
+        ...(body === undefined ? {} : { text: body }),
+        ...(replyTo === undefined ? {} : { reply_to: replyTo }),
+        ...(quote === undefined ? {} : { quote }),
+        ...(mediaIds === undefined ? {} : { media_ids: mediaIds as string[] }),
+        ...(editPreviousId === undefined ? {} : { edit_previous_post_id: editPreviousId }),
+        ...(poll === undefined ? {} : { poll }),
+      })
+      held.feeds.timeline.push(post(id, "2026-11-25T12:00:00.000Z", body ?? "", "7900", { id: held.user.id, username: held.user.username, ...(held.user.name === undefined ? {} : { name: held.user.name }) }))
+      const units = [{ per: "post", count: 1 }]
+      return { result: answerOf(id), bill: { account, tool, units } }
+    }
+    case "create_users_bookmark": {
+      if (input["id"] !== held.user.id) throw new Error("the fake X refuses a bookmark for another user")
+      const tweet = input["tweet_id"]
+      if (typeof tweet !== "string" || !POST_ID.test(tweet)) throw new Error("the fake X refuses a malformed bookmark post id")
+      if (!held.feeds.bookmarks.some((entry) => entry.id === tweet)) {
+        const known = Object.values(held.feeds).flat().find((entry) => entry.id === tweet)
+        held.feeds.bookmarks.push(known ?? post(tweet, "2026-11-25T12:00:00.000Z", `Post ${tweet}`, "7901", KAI))
+      }
+      const units = [{ per: "bookmark", count: 1 }]
+      return { result: answerOf(idOf(tool), { bookmarked: true }), bill: { account, tool, units } }
+    }
+    case "delete_users_bookmark": {
+      if (input["id"] !== held.user.id) throw new Error("the fake X refuses a bookmark change for another user")
+      const tweet = input["tweet_id"]
+      if (typeof tweet !== "string" || !POST_ID.test(tweet)) throw new Error("the fake X refuses a malformed bookmark post id")
+      const index = held.feeds.bookmarks.findIndex((entry) => entry.id === tweet)
+      if (index !== -1) held.feeds.bookmarks.splice(index, 1)
+      const units = [{ per: "bookmark", count: 1 }]
+      return { result: answerOf(idOf(tool), { bookmarked: false }), bill: { account, tool, units } }
+    }
+    case "send_chat_message": {
+      const conversationId = input["id"]
+      const messageId = input["message_id"]
+      const content = input["content"] as { readonly message?: { readonly text?: unknown } } | undefined
+      const body = typeof content?.message?.text === "string" ? content.message.text : undefined
+      const encoded = typeof input["encoded_message_create_event"] === "string" ? input["encoded_message_create_event"] : undefined
+      if (typeof conversationId !== "string" || !CONVERSATION_ID.test(conversationId)) throw new Error("the fake X refuses a malformed conversation id")
+      if (typeof messageId !== "string" || !MESSAGE_ID.test(messageId)) throw new Error("the fake X refuses a malformed message id")
+      if ((body !== undefined) === (encoded !== undefined)) throw new Error("the fake X requires exactly one of plaintext content or encoded_message_create_event")
+      if (body !== undefined && (body === "" || body.length > 1000)) throw new Error("the fake X refuses malformed chat text")
+      if (encoded !== undefined && encoded.trim() === "") throw new Error("the fake X refuses empty encoded_message_create_event")
+      const conversation = held.conversations.find((entry) => entry.id === conversationId)
+      if (conversation === undefined) held.conversations.push(fakeConversation(conversationId, "2026-11-25T12:00:00.000Z", true, { participants: [held.user.id] }))
+      else conversation.updated = "2026-11-25T12:00:00.000Z"
+      let messages = held.messages[conversationId]
+      if (messages === undefined) {
+        messages = []
+        held.messages[conversationId] = messages
+      }
+      if (messages.some((entry) => entry.messageId === messageId)) throw new Error("the fake X refuses a repeated message id")
+      messages.push({
+        messageId,
+        ...(body === undefined ? {} : { text: body }),
+        ...(encoded === undefined ? {} : { encoded_message_create_event: encoded }),
+      })
+      const units = [{ per: "message", count: 1 }]
+      return { result: answerOf("8501", { message_id: messageId }), bill: { account, tool, units } }
+    }
+    case "mark_chat_conversation_read": {
+      const conversationId = input["id"]
+      if (typeof conversationId !== "string" || !CONVERSATION_ID.test(conversationId)) throw new Error("the fake X refuses a malformed conversation id")
+      const conversation = held.conversations.find((entry) => entry.id === conversationId)
+      if (conversation === undefined) held.conversations.push(fakeConversation(conversationId, "2026-11-25T12:00:00.000Z", false))
+      else conversation.unread = false
+      const units = [{ per: "conversation", count: 1 }]
+      return { result: answerOf(conversationId), bill: { account, tool, units } }
+    }
+    case "archive_chat_conversation": {
+      const conversationId = input["id"]
+      if (typeof conversationId !== "string" || !CONVERSATION_ID.test(conversationId)) throw new Error("the fake X refuses a malformed conversation id")
+      const conversation = held.conversations.find((entry) => entry.id === conversationId)
+      if (conversation === undefined) held.conversations.push({ ...fakeConversation(conversationId, "2026-11-25T12:00:00.000Z", false), archived: true })
+      else conversation.archived = true
+      const units = [{ per: "conversation", count: 1 }]
+      return { result: answerOf(conversationId), bill: { account, tool, units } }
+    }
+    case "article_create_draft": {
+      const title = text(input["title"])
+      const content = input["content_state"]
+      if (title === undefined || typeof content !== "object" || content === null || Array.isArray(content)) throw new Error("the fake X refuses a malformed Article draft")
+      const body = content as Record<string, unknown>
+      if (!Array.isArray(body["blocks"]) || body["blocks"].length === 0 || !Array.isArray(body["entities"])) throw new Error("the fake X refuses a malformed Article body")
+      const id = idOf(tool)
+      if (!ARTICLE_ID.test(id)) throw new Error(`the fake X minted a malformed Article id ${id}`)
+      held.drafts.push({ title, content_state: body })
+      const units = [{ per: "article", count: 1 }]
+      return { result: answerOf(id), bill: { account, tool, units } }
+    }
+    default: {
+      const id = idOf(tool)
+      if (!ARTICLE_ID.test(id)) throw new Error(`the fake X minted a malformed id ${id}`)
+      const units = [{ per: "operation", count: 1 }]
+      return { result: answerOf(id), bill: { account, tool, units } }
+    }
   }
 }
 
-/** A fresh fake with both accounts connected. */
+/** A fresh fake with every account connected and its own state. */
 export function createFakeX(): FakeX {
   const calls: FakeCall[] = []
+  const bills: FakeBill[] = []
+  const accounts = seedAccounts()
+  const counters = new Map<string, number>()
+  const idOf = (tool: string): string => {
+    const first = tool === "create_posts" ? 9901 : tool === "article_create_draft" ? "article_9601" : tool === "send_chat_message" ? 8501 : 8001
+    const count = counters.get(tool) ?? 0
+    counters.set(tool, count + 1)
+    return typeof first === "number" ? String(first + count) : count === 0 ? first : `${first}_${count + 1}`
+  }
+  let loseNext = false
   let servers: readonly ServerState[] = [
     { name: "x", status: "connected" },
     { name: "x-work", status: "connected" },
     { name: "x-personal", status: "connected" },
   ]
-
+  const hold = (account: string): Account => {
+    const held = accounts[account]
+    if (held === undefined) throw new Error(`the fake X has no account ${account}`)
+    return held
+  }
+  const bill = (entry: FakeBill | undefined) => {
+    if (entry !== undefined) bills.push(entry)
+  }
   return {
     calls,
     setServers(states) {
       servers = states
     },
+    state(account: string): FakeState {
+      const held = hold(account)
+      return structuredClone({
+        user: held.user,
+        mentions: held.feeds.mentions.map((entry) => entry.id),
+        bookmarks: held.feeds.bookmarks.map((entry) => entry.id),
+        timeline: held.feeds.timeline.map((entry) => entry.id),
+        conversations: held.conversations.map((entry) => ({
+          id: entry.id,
+          updated: entry.updated,
+          ...(entry.unread === undefined ? {} : { unread: entry.unread }),
+          archived: entry.archived === true,
+          ...(entry.groupName === undefined ? {} : { title: entry.groupName }),
+        })),
+        messages: held.messages,
+        posts: held.posts,
+        drafts: held.drafts,
+      })
+    },
+    billed(account?: string) {
+      return bills.filter((entry) => account === undefined || entry.account === account).map((entry) => ({ ...entry, units: [...entry.units] }))
+    },
+    savePost(account, feed, entry) {
+      if (!POST_ID.test(entry.id)) throw new Error(`the fake X refuses a malformed post id ${entry.id}`)
+      hold(account).feeds[feed].push({ ...entry, author: KAI })
+    },
+    loseNextWriteResponse() {
+      loseNext = true
+    },
     async me(account: string): Promise<{ user: XUser; cost: ReadCounts }> {
-      const held = ACCOUNTS[account]
-      if (held === undefined) throw new Error(`the fake X has no account ${account}`)
+      const held = hold(account)
       calls.push({ account, tool: "get_users_me", input: {} })
+      bill({ account, tool: "get_users_me", units: [{ per: "user", count: 1 }] })
       return { user: held.user, cost: { posts: 0, authors: 0, users: 1 } }
     },
     async page(account: string, feed: Feed, input: Readonly<Record<string, unknown>>): Promise<PostsPage> {
       calls.push({ account, tool: `get_users_${feed}`, input })
-      return answer(account, feed, input).page
+      const page = answer(accounts, account, feed, input).page
+      bill({
+        account,
+        tool: `get_users_${feed}`,
+        units: [
+          ...(page.posts_read > 0 ? [{ per: "post", count: page.posts_read }] : []),
+          ...(page.authors_read > 0 ? [{ per: "author", count: page.authors_read }] : []),
+        ],
+      })
+      return page
     },
     async conversations(account: string, input: Readonly<Record<string, unknown>>): Promise<ConversationsPage> {
       calls.push({ account, tool: "get_chat_conversations", input })
-      return conversationsPage("get_chat_conversations", conversationsAnswer(account, input))
+      const page = conversationsPage("get_chat_conversations", conversationsAnswer(accounts, account, input))
+      bill({ account, tool: "get_chat_conversations", units: [{ per: "conversation", count: page.conversations_read }] })
+      return page
     },
     async write(account: string, tool: string, input: Readonly<Record<string, unknown>>): Promise<XResult> {
       calls.push({ account, tool, input })
-      return writeAnswer(account, tool, input)
+      const written = writeResult(accounts, account, tool, input, idOf)
+      bill(written.bill)
+      if (loseNext) {
+        loseNext = false
+        throw new ProviderError("UNAVAILABLE", "the connection closed after X accepted the write", "Read the status, then check whether the write happened before planning again.")
+      }
+      return written.result
     },
     async servers(): Promise<readonly ServerState[]> {
       return servers

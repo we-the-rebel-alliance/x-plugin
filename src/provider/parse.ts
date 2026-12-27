@@ -10,6 +10,8 @@ import { ProviderError } from "./errors.js"
 export interface XResult {
   readonly content?: string | readonly { readonly type?: string; readonly text?: string }[]
   readonly output?: unknown
+  /** Provider-reported measured usage, when the host or server sends one; never inferred by the plugin. */
+  readonly usage?: unknown
 }
 
 /** X's answer to a v2 read: `data`, `includes` and `meta`. */
@@ -62,7 +64,7 @@ function upstreamFailure(tool: string, value: XPayload): ProviderError | undefin
   if (value["data"] !== undefined || value["meta"] !== undefined || errors.length === 0) return undefined
   const first = errors[0] ?? {}
   const detail = text(first["detail"]) ?? text(first["title"]) ?? text(first["message"]) ?? "no detail"
-  return new ProviderError("UNAVAILABLE", `X's ${tool} failed: ${detail}`, "Read the account's status, then call the method again.")
+  return new ProviderError("UNAVAILABLE", `X's ${tool} failed: ${detail}`, "Read the account's status and check X usage before planning a new call; do not retry automatically.")
 }
 
 /** X's `get_users_me` answer: one user's id and handle. */

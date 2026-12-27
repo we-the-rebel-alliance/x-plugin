@@ -1,16 +1,18 @@
 // `dms_inbox`: the account's chat conversations as the contract's `inbox` snapshot.
 //
-// A dashboard reads this through the `x.dms` source, and an agent may read the same snapshot directly. One billed
+// A dashboard reads this through the `x.dms` source, and an agent may read the same snapshot directly. One metered
 // `get_chat_conversations` read answers the conversations, newest change first; each item is one conversation, named
 // by its id and its last change. The answer stays inside the source's 64 KB, so a page of conversations is capped
 // rather than truncated by the consumer.
 import { TRUST, secretKinds } from "@we-the-rebel-alliance/plugin-contract/events"
-import type { JsonSchema } from "@we-the-rebel-alliance/plugin-contract/manifest"
+import type { JsonSchema, Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { outputValidator } from "@we-the-rebel-alliance/plugin-contract/outputs"
+import { refusal, RegisterError, type MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { Observations } from "../accounts.js"
 import type { Provider } from "../provider/index.js"
 import { DMS } from "../provider/index.js"
-import { costUnits, observeFailure, oneLine } from "./shared.js"
+import { beginPaidRead, costRequestOf, settleReadCounts, type CostAuthority, type CostUnitCount } from "./paid.js"
+import { createCostMeter, meteredProvider, observeFailure, oneLine, withCostEvidence } from "./shared.js"
 
 const INBOX = outputValidator("inbox")?.jsonSchema()
 if (INBOX === undefined) throw new Error("the contract has no inbox output")
@@ -40,8 +42,25 @@ const INPUT: JsonSchema = {
 
 const DESCRIPTION =
   "List this X account's chat conversations as an inbox snapshot: each conversation's id, last change and unread " +
-  "state, newest change first. It makes one billed conversations read and reads no message. It answers the `inbox` " +
-  "snapshot a collector binds to."
+  "state, newest first. One metered conversations read asks even under all, reports cost.units measured counts with " +
+  "no invented price, and reads no message text."
+
+/** The snapshot takes only its fixed source. It has no cursor, window, scope or page parameter. */
+function checkedInput(input: unknown): void {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    throw new RegisterError(refusal("INPUT_INVALID", "the dms_inbox input must be an object", 'Pass {"source":"dms"}, or leave the input empty.'))
+  }
+  const record = input as Record<string, unknown>
+  const unknown = Object.keys(record).filter((key) => key !== "source")
+  if (unknown.length > 0) {
+    throw new RegisterError(
+      refusal("INPUT_INVALID", `the dms_inbox input carries ${unknown.join(", ")}, which the snapshot does not accept`, 'Pass only {"source":"dms"}; the snapshot takes no cursor, window, scope, limit or page parameter.'),
+    )
+  }
+  if (record["source"] !== undefined && record["source"] !== DMS) {
+    throw new RegisterError(refusal("INPUT_INVALID", `the dms_inbox source must be "${DMS}"`, `Set source to "${DMS}", or leave it out.`))
+  }
+}
 
 /** The most conversations one snapshot lists: inside the inbox output's own bound of 30 and its 64 KB cap. */
 const LIMIT = 25
@@ -91,8 +110,10 @@ function bytesOf(value: unknown): number {
 }
 
 interface DmsInboxDeps {
+  readonly manifest: Manifest
   readonly provider: Provider
   readonly observations: Observations
+  readonly cost?: CostAuthority | undefined
   readonly now: () => number
 }
 
@@ -102,9 +123,19 @@ export function dmsInboxHandler(deps: DmsInboxDeps) {
     description: DESCRIPTION,
     input: INPUT,
     output: SNAPSHOT,
-    async run(_input: Readonly<Record<string, unknown>>, call: { readonly account: string; readonly signal: AbortSignal }) {
+    async run(
+      input: Readonly<Record<string, unknown>>,
+      call: Pick<MethodCall, "account" | "door" | "sessionID" | "signal">,
+    ) {
+      checkedInput(input)
+      call.signal.throwIfAborted()
+      const units: readonly CostUnitCount[] = [{ per: "conversation", count: LIMIT }]
+      await beginPaidRead(deps.cost, costRequestOf(deps.manifest, "dms_inbox", call, units), deps.now())
+      const meter = createCostMeter()
+      const provider = meteredProvider(deps.provider, meter)
       try {
-        const page = await deps.provider.conversations(call.account, FIELDS, call)
+        const page = await provider.conversations(call.account, FIELDS, call)
+        const measured = settleReadCounts(meter.counts(), units, "dms_inbox")
         const asOf = new Date(deps.now()).toISOString()
         const listed = page.conversations.slice(0, LIMIT)
         const sliced = page.conversations.length > LIMIT
@@ -124,7 +155,7 @@ export function dmsInboxHandler(deps: DmsInboxDeps) {
         const dropped = sliced || items.length !== listed.length
         const counted = !dropped && listed.length > 0 && listed.every((conversation) => conversation.unread !== undefined)
         const unread = counted ? listed.filter((conversation) => conversation.unread === true).length : null
-        const cost = costUnits({ posts: 0, authors: 0, users: 0, conversations: page.conversations_read })
+        const cost = { units: measured }
         // The whole envelope, not only `data`, stays inside the source's cap: an item is dropped until it fits, and a
         // snapshot that dropped one cannot claim the full count.
         const answer = (chosen: readonly InboxItem[], total: number | null) => ({
@@ -140,7 +171,7 @@ export function dmsInboxHandler(deps: DmsInboxDeps) {
         return answer(kept, complete ? unread : null)
       } catch (error) {
         observeFailure(deps.observations, call.account, error)
-        throw error
+        throw withCostEvidence(error, meter.counts())
       }
     },
   }

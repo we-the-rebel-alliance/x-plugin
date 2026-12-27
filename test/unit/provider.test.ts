@@ -66,18 +66,74 @@ describe("per-alias executors", () => {
     expect(answer.cost).toEqual({ posts: 0, authors: 0, users: 1 })
   })
 
-  test("each feed read uses its own tool", async () => {
+  test("each feed read uses its own tool with the alias's exact prefix", async () => {
     const seen: string[] = []
-    const tools = [
-      { id: "x_get_users_mentions", async execute() { seen.push("mentions"); return result({ data: [] }) } },
-      { id: "x_get_users_bookmarks", async execute() { seen.push("bookmarks"); return result({ data: [] }) } },
-      { id: "x_get_users_timeline", async execute() { seen.push("timeline"); return result({ data: [] }) } },
-    ]
-    const provider = createProvider(host(tools))
+    const answer = (server: string, label: string) => ({
+      id: `${server}_${label}`,
+      async execute() {
+        seen.push(`${server}:${label}`)
+        if (label === "get_users_me") return result({ data: { id: server === "x" ? "1001" : "1002", username: server === "x" ? "AnaWork" : "AnaPersonal" } })
+        return result({ data: [] })
+      },
+    })
+    const provider = createProvider(host([
+      answer("x", "get_users_me"),
+      answer("x-personal", "get_users_me"),
+      answer("x", "get_users_mentions"),
+      answer("x", "get_users_bookmarks"),
+      answer("x", "get_users_timeline"),
+      answer("x-personal", "get_users_mentions"),
+      answer("x-personal", "get_users_bookmarks"),
+      answer("x-personal", "get_users_timeline"),
+    ]))
+    await provider.me("default", call)
+    await provider.me("personal", call)
     await provider.page("default", "mentions", {}, call)
     await provider.page("default", "bookmarks", {}, call)
     await provider.page("default", "timeline", {}, call)
-    expect(seen).toEqual(["mentions", "bookmarks", "timeline"])
+    await provider.page("personal", "mentions", {}, call)
+    await provider.page("personal", "bookmarks", {}, call)
+    await provider.page("personal", "timeline", {}, call)
+    expect(seen).toEqual([
+      "x:get_users_me",
+      "x-personal:get_users_me",
+      "x:get_users_mentions",
+      "x:get_users_bookmarks",
+      "x:get_users_timeline",
+      "x-personal:get_users_mentions",
+      "x-personal:get_users_bookmarks",
+      "x-personal:get_users_timeline",
+    ])
+  })
+
+  test("a cancelled call never starts an executor, and a cancellation during execute is not treated as success", async () => {
+    let started = 0
+    const tools = [
+      {
+        id: "x_get_users_me",
+        async execute() {
+          started += 1
+          return result({ data: { id: "1001", username: "AnaWork" } })
+        },
+      },
+    ]
+    const provider = createProvider(host(tools))
+    const before = new AbortController()
+    before.abort()
+    await expect(provider.me("default", { signal: before.signal })).rejects.toMatchObject({ name: "AbortError" })
+    expect(started).toBe(0)
+
+    const during = new AbortController()
+    const slow = createProvider(host([
+      {
+        id: "x_get_users_me",
+        async execute() {
+          during.abort()
+          return result({ data: { id: "1001", username: "AnaWork" } })
+        },
+      },
+    ]))
+    await expect(slow.me("default", { signal: during.signal })).rejects.toMatchObject({ name: "AbortError" })
   })
 })
 
@@ -126,14 +182,43 @@ describe("failures", () => {
     const states = serverStates({
       location: {},
       data: [
-        { name: "x", status: "connected" },
-        { name: "x-work", status: "needs_auth", error: "expired" },
-        { name: "other", status: "not-a-status" },
+        { name: "x", status: { status: "connected" } },
+        { name: "x-work", status: { status: "needs_auth", error: "expired" } },
+        { name: "x-failed", status: { status: "failed", error: "connection reset" } },
+        { name: "other", status: { status: "not-a-status" } },
       ],
     })
     expect(states).toEqual([
       { name: "x", status: "connected" },
       { name: "x-work", status: "needs_auth", error: "expired" },
+      { name: "x-failed", status: "failed", error: "connection reset" },
     ])
+  })
+
+  test("malformed server entries are dropped without throwing", () => {
+    const states = serverStates({
+      location: {},
+      data: [
+        null,
+        "x",
+        ["x"],
+        { name: "x-old-shape", status: "connected" },
+        { name: "x-no-status" },
+        { name: "x-empty-status", status: {} },
+        { status: { status: "connected" } },
+        { name: "x-array-status", status: [] },
+        { name: "x-bad-error", status: { status: "failed", error: 42 } },
+        { name: "x", status: { status: "pending" } },
+      ],
+    })
+    expect(states).toEqual([
+      { name: "x-bad-error", status: "failed" },
+      { name: "x", status: "pending" },
+    ])
+  })
+
+  test("a non-list input yields no server states", () => {
+    expect(serverStates(undefined)).toEqual([])
+    expect(serverStates({ data: "not-an-array" })).toEqual([])
   })
 })

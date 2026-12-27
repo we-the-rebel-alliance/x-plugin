@@ -4,8 +4,11 @@
 // and `x-<alias>` for another, and names each of its tools `<server>_<tool>`. This module looks the executor up by
 // those names and runs it with the caller's context, so the session's rules apply and the plugin holds no token. It is
 // the one place the endpoint, the scopes and a tool name are written.
+import { randomUUID } from "node:crypto"
+import { toolAction } from "@we-the-rebel-alliance/plugin-contract/access"
 import { accountName, redactReason } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { ErrorCode } from "@we-the-rebel-alliance/plugin-contract/events"
+import type { McpActionAllowance } from "@we-the-rebel-alliance/plugin-contract/register"
 import { ProviderError, signInNext, type ServerState, type ServerStatus } from "./errors.js"
 import { conversationsPage, postsPage, record, text, userOf, type ConversationsPage, type PostsPage, type XResult, type XUser } from "./parse.js"
 
@@ -63,7 +66,7 @@ const FEED_TOOL: Readonly<Record<Feed, string>> = {
   timeline: "get_users_timeline",
 }
 
-/** What one read of X returned, for the page's billed cost. */
+/** What one read of X returned, for the page's metered cost. */
 export interface ReadCounts {
   readonly posts: number
   readonly authors: number
@@ -84,7 +87,7 @@ export interface ProviderHost {
 
 /** The provider's three reads. A failure is a ProviderError in the contract's form. */
 export interface Provider {
-  /** Who is signed in for the alias: one billed user read, and no content. */
+  /** Who is signed in for the alias: one metered user read, and no content. */
   me(account: string, call: unknown): Promise<{ readonly user: XUser; readonly cost: ReadCounts }>
   /** One page of a feed. */
   page(account: string, feed: Feed, input: Readonly<Record<string, unknown>>, call: unknown): Promise<PostsPage>
@@ -119,7 +122,7 @@ function failure(tool: string, error: unknown, server: string, state: ServerLook
         ? "Wait a short while, then call the method again."
         : code === "SCOPE_MISSING"
           ? "Add the scope to the X app and sign in to that account again."
-          : "Read the plugin's status, then call the method again."
+          : "Read the plugin's status and check X usage before planning a new call; do not retry automatically."
   const code: ErrorCode = /(?:^|\D)429\b|rate limit|too many requests/.test(lowered)
     ? "RATE_LIMITED"
     : /(?:^|\D)401\b|unauthori[sz]ed|invalid[ _-]?token|token (?:expired|has expired|refresh)|needs[ _-]?auth|sign[ -]?in required|credential/.test(lowered)
@@ -133,7 +136,7 @@ function failure(tool: string, error: unknown, server: string, state: ServerLook
 /** The refusal for a server that is not there, one the host cannot list, or one it says needs attention. */
 function unreachable(tool: string, server: string, state: ServerLookup): ProviderError {
   if (state === "unknown") {
-    return new ProviderError("UNAVAILABLE", `OpenCode could not list its MCP servers, so whether X's ${server} is available is unknown`, `Read the plugin's status, then call the method again.`)
+    return new ProviderError("UNAVAILABLE", `OpenCode could not list its MCP servers, so whether X's ${server} is available is unknown`, `Read the plugin's status, then check whether X is available; do not retry automatically.`)
   }
   if (state === undefined) {
     return new ProviderError("UNAVAILABLE", `OpenCode lists no X MCP server named ${server}, so ${tool} cannot run`, `Add the ${server} MCP server, sign in, then read the status.`)
@@ -150,8 +153,29 @@ function unreachable(tool: string, server: string, state: ServerLookup): Provide
   return new ProviderError("UNAVAILABLE", `OpenCode has no X tool ${server}_${tool}, so the read cannot run`, `Wait for ${server} to finish connecting, then read the status.`)
 }
 
+/**
+ * The tool context one handler call gives a vendor tool: the same session, agent, cancellation and progress, under a
+ * fresh inner call id. OpenCode's Code Mode permission gate rewrites a nested call's source id to its enclosing
+ * execute call id, so a fresh id lets the guard match this exact inner call so the commit asks once in total, while
+ * direct calls to the vendor's own tool still ask every time.
+ */
+function toolContext(call: unknown, id: string): unknown {
+  const base = typeof call === "object" && call !== null ? (call as Record<string, unknown>) : {}
+  const progress = base["progress"]
+  return {
+    sessionID: base["sessionID"],
+    agent: base["agent"],
+    messageID: base["messageID"],
+    id,
+    signal: base["signal"],
+    progress: (update: Readonly<Record<string, unknown>>) =>
+      typeof progress === "function" ? (progress as (update: Readonly<Record<string, unknown>>) => Promise<void>)(update) : Promise.resolve(),
+    codemode: base["door"] === "codemode",
+  }
+}
+
 /** The provider over one plugin context. */
-export function createProvider(host: ProviderHost): Provider {
+export function createProvider(host: ProviderHost, mcpAllowance?: McpActionAllowance): Provider {
   const serverOf = (account: string) => accountName(PLUGIN, account)
 
   async function states(): Promise<readonly ServerState[]> {
@@ -180,13 +204,17 @@ export function createProvider(host: ProviderHost): Provider {
     // A cancellation can land while the list is in flight, before any executor exists to abort.
     context.signal.throwIfAborted()
     if (executor === undefined) throw unreachable(tool, server, await stateOf(account))
+    const innerId = `call_${randomUUID()}`
+    const release = mcpAllowance?.dispatch(innerId, toolAction(server, tool))
     try {
-      const result = await executor.execute(input, call)
+      const result = await executor.execute(input, toolContext(call, innerId))
       context.signal.throwIfAborted()
       return result
     } catch (error) {
       if (context.signal.aborted) throw error
       throw failure(tool, error, server, await stateOf(account))
+    } finally {
+      release?.()
     }
   }
 
@@ -220,11 +248,13 @@ export function serverStates(list: unknown): readonly ServerState[] {
   const data = Array.isArray(output["data"]) ? output["data"] : []
   const statuses: readonly ServerStatus[] = ["connected", "pending", "disabled", "failed", "needs_auth"]
   return data.flatMap((entry): ServerState[] => {
-    const server = record(entry)
-    const name = text(server["name"])
-    const status = text(server["status"])
-    if (name === undefined || status === undefined || !(statuses as readonly string[]).includes(status)) return []
-    const error = text(server["error"])
+    if (!isRecord(entry)) return []
+    const name = text(entry["name"])
+    const state = entry["status"]
+    if (name === undefined || !isRecord(state)) return []
+    const status = text(state["status"])
+    if (status === undefined || !(statuses as readonly string[]).includes(status)) return []
+    const error = text(state["error"])
     return [{ name, status: status as ServerStatus, ...(error === undefined ? {} : { error }) }]
   })
 }

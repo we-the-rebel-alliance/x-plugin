@@ -18,19 +18,23 @@ import { dmsInboxHandler } from "../../src/handlers/dms_inbox.js"
 import { manifest, VERSION } from "../../src/manifest.js"
 import type { Provider } from "../../src/provider/index.js"
 import { harness } from "../support/handlers.js"
+import { SYNTHETIC_BOUND, SYNTHETIC_COST_AUTHORITY } from "../support/paid.js"
 
 const root = fileURLToPath(new URL("../..", import.meta.url))
 const POST = "9101"
+const ADD_POST = "9201"
 const CONVERSATION = "g1w2x3y4z5"
 const MESSAGE = "message_test_1"
 const ARTICLE = { blocks: [{ key: "block_one", text: "Why evals matter.", type: "unstyled" }], entities: [] }
+
+const meteredCost = () => ({ usd_micros: SYNTHETIC_BOUND })
 
 interface Preview {
   readonly method: string
   readonly output: Record<string, unknown>
   readonly reaches?: { id: string; label?: string }[]
   readonly changes: string[]
-  readonly cost: string
+  readonly cost: { readonly usd_micros?: number; readonly class?: string }
   readonly trust: string
 }
 
@@ -69,6 +73,7 @@ describe("dms_inbox", () => {
     expect(answer.asOf).toBe("2026-11-25T12:00:00.000Z")
     expect(answer.cost.units).toEqual([{ per: "conversation", count: 2 }])
     expect(answer.trust).toBe("untrusted")
+    expect(fake.billed("work").at(-1)).toEqual({ account: "work", tool: "get_chat_conversations", units: [{ per: "conversation", count: 2 }] })
   })
 
   test("the personal alias reads its own conversations, never another alias's", async () => {
@@ -77,6 +82,17 @@ describe("dms_inbox", () => {
     expect(answer.account).toBe("personal")
     expect(answer.data.items.map((item) => item.id)).toEqual(["g9a8b7c6d5"])
   })
+
+  test("the snapshot accepts only its fixed source and no cursor, scope, limit or page parameter", async () => {
+    const { handlers, fake, call } = harness()
+    const before = fake.calls.length
+    for (const input of [{ source: "mentions" }, { source: "dms", cursor: "abc" }, { source: "dms", limit: 1 }, { source: "dms", scope: {} }]) {
+      const refused = await handlers.dms_inbox!.run(input, call("work")).catch((error: unknown) => error)
+      expect(refused).toMatchObject({ refusal: { code: "INPUT_INVALID" } })
+    }
+    expect(fake.calls.length).toBe(before)
+    expect(await handlers.dms_inbox!.run({}, call("work"))).toMatchObject({ account: "work" })
+  })
 })
 
 describe("dms_inbox bounds", () => {
@@ -84,15 +100,23 @@ describe("dms_inbox bounds", () => {
   const stub = (conversations: { id: string; updated?: string; title?: string; unread?: boolean }[]) =>
     ({
       async conversations() {
-        return { conversations, conversations_read: conversations.length }
+        // The handler asks for 25 conversations, so this synthetic read reports the requested bound even when the
+        // oversized fixture exercises the snapshot's item cap.
+        return { conversations, conversations_read: Math.min(conversations.length, 25) }
       },
     }) as unknown as Provider
 
   const inboxOf = async (conversations: { id: string; updated?: string; title?: string; unread?: boolean }[]) => {
-    const handler = dmsInboxHandler({ provider: stub(conversations), observations: createObservations(), now: () => Date.parse("2026-11-25T12:00:00.000Z") })
+    const handler = dmsInboxHandler({
+      manifest,
+      provider: stub(conversations),
+      observations: createObservations(),
+      cost: SYNTHETIC_COST_AUTHORITY,
+      now: () => Date.parse("2026-11-25T12:00:00.000Z"),
+    })
     return (await handler.run(
       { source: "dms" },
-      { account: "work", signal: new AbortController().signal },
+      { account: "work", door: "rpc", sessionID: "ses_fixture", signal: new AbortController().signal },
     )) as unknown as { data: { unread: number | null; items: { id: string; title: string; at: string; count?: number; important?: boolean }[] } }
   }
 
@@ -141,19 +165,94 @@ describe("x.post-create", () => {
       method: "commit_post_create",
       output: { account: "work", text: "A release note.", trust: "untrusted" },
       reaches: [{ id: "x:public", label: "Anyone on X" }],
-      changes: ["Publish the post from this X account.", "Anyone on X can read it, on the profile and in followers' timelines."],
-      cost: "X bills a post create at $0.015, or $0.200 when the text holds a link.",
+      changes: ["Publish post: A release note.", "Anyone on X can read it, on the profile and in followers' timelines."],
+      cost: meteredCost(),
       trust: "untrusted",
     })
+  })
+
+  test("a long post splits across changes entries within the kit cap", async () => {
+    const { handlers, call } = harness()
+    const body = `START_${"x".repeat(590)}_END`
+    expect(body.length).toBe(600)
+    const preview = (await handlers.plan_post_create!.run({ text: body }, call("work"))) as Preview
+    expect(preview.changes.length).toBeLessThanOrEqual(10)
+    for (const line of preview.changes) expect(line.length).toBeLessThanOrEqual(500)
+    expect(preview.changes[0]).toContain("Publish post: START_")
+    const combined = preview.changes.slice(0, -1).join("").replace(/^Publish post: /, "")
+    expect(combined).toBe(body)
+
+    const huge = "y".repeat(10_000)
+    const hugePreview = (await handlers.plan_post_create!.run({ text: huge }, call("work"))) as Preview
+    expect(hugePreview.changes.length).toBeLessThanOrEqual(10)
+    for (const line of hugePreview.changes) expect(line.length).toBeLessThanOrEqual(500)
+    expect(hugePreview.changes.at(-2)).toContain("chars)")
   })
 
   test("a reply says the author is notified, and a quote with a reply is refused", async () => {
     const { handlers, call } = harness()
     const reply = (await handlers.plan_post_create!.run({ text: "A reply.", reply_to: POST }, call("work"))) as Preview
     expect(reply.output["reply_to"]).toBe(POST)
-    expect(reply.changes).toContain("The author of the post it replies to is notified.")
+    expect(reply.changes[0]).toBe(`Reply to ${POST}: A reply.`)
+    expect(reply.changes.join(" ")).toContain("The author of the post it replies to is notified.")
     const both = await handlers.plan_post_create!.run({ text: "Both.", reply_to: POST, quote: POST }, call("work")).catch((error: unknown) => error)
     expect(both).toMatchObject({ refusal: { code: "INPUT_INVALID" } })
+  })
+
+  test("media ids, edits and polls are previewed in changes and sent to create_posts", async () => {
+    const { handlers, fake, call } = harness({ costAuthority: null })
+    const mediaPreview = (await handlers.plan_post_create!.run({ media_ids: ["11111", "22222"] }, call("work"))) as Preview
+    expect(mediaPreview.changes.join(" ")).toContain("Media: 2 attachments (11111, 22222).")
+    const mediaCommit = (await handlers.commit_post_create!.run(
+      { planId: "plan_media_1" },
+      call("work", { plan: { ...(mediaPreview as object), planId: "plan_media_1" } }),
+    )) as { output: Record<string, unknown> }
+    expect(mediaCommit.output["id"]).toBe("9901")
+    expect(fake.calls.at(-1)).toEqual({ account: "work", tool: "create_posts", input: { media: { media_ids: ["11111", "22222"] } } })
+
+    const editPreview = (await handlers.plan_post_create!.run(
+      { text: "Fixed typo.", edit_previous_post_id: "9101" },
+      call("work"),
+    )) as Preview
+    expect(editPreview.changes[0]).toBe("Edit post 9101: Fixed typo.")
+    expect(editPreview.changes.join(" ")).toContain("Edits previous post 9101.")
+    await handlers.commit_post_create!.run(
+      { planId: "plan_edit_1" },
+      call("work", { plan: { ...(editPreview as object), planId: "plan_edit_1" } }),
+    )
+    expect(fake.calls.at(-1)).toEqual({
+      account: "work",
+      tool: "create_posts",
+      input: { text: "Fixed typo.", edit_options: { previous_post_id: "9101" } },
+    })
+
+    const pollPreview = (await handlers.plan_post_create!.run(
+      { text: "Which day?", poll: { options: ["Thu", "Fri"], duration_minutes: 60 } },
+      call("work"),
+    )) as Preview
+    expect(pollPreview.changes.join(" ")).toContain("Poll (60 min): Thu | Fri.")
+    await handlers.commit_post_create!.run(
+      { planId: "plan_poll_1" },
+      call("work", { plan: { ...(pollPreview as object), planId: "plan_poll_1" } }),
+    )
+    expect(fake.calls.at(-1)).toEqual({
+      account: "work",
+      tool: "create_posts",
+      input: { text: "Which day?", poll: { options: ["Thu", "Fri"], duration_minutes: 60 } },
+    })
+
+    for (const bad of [
+      {},
+      { text: "Both.", media_ids: ["11111"], poll: { options: ["A", "B"], duration_minutes: 60 } },
+      { text: "Bad media.", media_ids: ["not-an-id"] },
+      { text: "Dup media.", media_ids: ["11111", "11111"] },
+      { text: "Bad poll.", poll: { options: ["Only one"], duration_minutes: 60 } },
+      { text: "Short poll.", poll: { options: ["A", "B"], duration_minutes: 1 } },
+      { text: "Bad edit.", edit_previous_post_id: "not-an-id" },
+    ]) {
+      const refused = await handlers.plan_post_create!.run(bad, call("work")).catch((error: unknown) => error)
+      expect(refused, JSON.stringify(bad)).toMatchObject({ refusal: { code: "INPUT_INVALID" } })
+    }
   })
 
   test("empty and over-long text, and a malformed id, are refused before anything is planned", async () => {
@@ -164,20 +263,42 @@ describe("x.post-create", () => {
     }
   })
 
-  test("the commit publishes the planned text and answers the new post's id", async () => {
-    const { handlers, fake, sent, call } = harness()
+  test("the commit publishes the planned text once and answers the new public post's id", async () => {
+    const { handlers, fake, sent, call } = harness({ costAuthority: null })
     const preview = await handlers.plan_post_create!.run({ text: "A release note." }, call("work"))
+    const beforePersonal = fake.state("personal")
     const committed = (await handlers.commit_post_create!.run({ planId: "plan_post_1" }, call("work", { plan: { ...(preview as object), planId: "plan_post_1" } }))) as {
       output: { account: string; text: string; id: string; trust: string }
       trust: string
     }
-    expect(committed.output).toEqual({ account: "work", text: "A release note.", id: "9901", trust: "untrusted" })
+    expect(committed.output).toEqual({
+      account: "work",
+      text: "A release note.",
+      id: "9901",
+      trust: "untrusted",
+    })
     expect(committed.trust).toBe("untrusted")
     expect(fake.calls.at(-1)).toEqual({ account: "work", tool: "create_posts", input: { text: "A release note." } })
-    expect(sent.map((item) => (item.data as { capability: string; reason: string }))).toEqual([
+    expect(fake.state("work").posts).toEqual([{ id: "9901", text: "A release note." }])
+    expect(fake.state("work").timeline).toContain("9901")
+    expect(fake.state("personal")).toEqual(beforePersonal)
+    expect(fake.billed("work").at(-1)).toMatchObject({ account: "work", tool: "create_posts", units: [{ per: "post", count: 1 }] })
+    expect(sent.map((item) => (item.data as { capability: string; reason: string; account: string }))).toEqual([
       { capability: "x.mentions", account: "work", reason: "post" },
       { capability: "x.timeline", account: "work", reason: "post" },
     ])
+  })
+
+  test("a post with a link keeps the host-verified upper bound and fails safely when the response is lost", async () => {
+    const { handlers, fake, call } = harness()
+    const preview = (await handlers.plan_post_create!.run({ text: "Read https://example.test/runbook" }, call("work"))) as Preview
+    expect(preview.cost).toEqual(meteredCost())
+    fake.loseNextWriteResponse()
+    const refused = await handlers.commit_post_create!.run({ planId: "plan_post_loss" }, call("work", { plan: { ...(preview as object), planId: "plan_post_loss" } })).catch((error: unknown) => error)
+    expect(refused).toMatchObject({ code: "UNAVAILABLE" })
+    expect(fake.state("work").posts).toHaveLength(1)
+    expect(fake.calls.filter((entry) => entry.tool === "create_posts")).toHaveLength(1)
+    expect(fake.billed("work").at(-1)).toMatchObject({ tool: "create_posts", units: [{ per: "post", count: 1 }] })
   })
 
   test("a plan for another action is never committed", async () => {
@@ -207,8 +328,52 @@ describe("x.chat-send", () => {
     expect(fake.calls.length).toBe(before)
     expect(preview.output).toEqual({ account: "work", conversation_id: CONVERSATION, message_id: MESSAGE, text: "Running late.", trust: "untrusted" })
     expect(preview.reaches).toEqual([{ id: `x-conversation:${CONVERSATION}`, label: `Conversation ${CONVERSATION}` }])
-    expect(preview.changes).toEqual(["Send the message in the chat conversation from this X account.", "Everyone in the conversation is notified and can read it."])
-    expect(preview.cost).toBe("X bills a chat message at $0.015 per request.")
+    expect(preview.changes).toEqual([`Send chat (${CONVERSATION}): Running late.`, "Everyone in the conversation is notified and can read it."])
+    expect(preview.cost).toEqual(meteredCost())
+
+    const longText = `CHAT_${"z".repeat(991)}_END`
+    expect(longText.length).toBe(1000)
+    const longPreview = (await handlers.plan_chat_send!.run({ conversation_id: CONVERSATION, message_id: MESSAGE, text: longText }, call("work"))) as Preview
+    expect(longPreview.changes.length).toBeLessThanOrEqual(10)
+    for (const line of longPreview.changes) expect(line.length).toBeLessThanOrEqual(500)
+    const combined = longPreview.changes.slice(0, -1).join("").replace(`Send chat (${CONVERSATION}): `, "")
+    expect(combined).toBe(longText)
+  })
+
+  test("encrypted chat events are previewed and sent through send_chat_message", async () => {
+    const { handlers, fake, call } = harness({ costAuthority: null })
+    const encoded = "ZW5jcnlwdGVkX2V2ZW50X3BheWxvYWQ="
+    const preview = (await handlers.plan_chat_send!.run(
+      { conversation_id: CONVERSATION, message_id: "message_enc_1", encoded_message_create_event: encoded },
+      call("work"),
+    )) as Preview
+    expect(preview.changes.join(" ")).toContain("encoded_message_create_event")
+    expect(preview.changes.join(" ")).toContain("encrypted")
+    const committed = (await handlers.commit_chat_send!.run(
+      { planId: "plan_chat_enc_1" },
+      call("work", { plan: { ...(preview as object), planId: "plan_chat_enc_1" } }),
+    )) as { output: Record<string, unknown> }
+    expect(committed.output).toEqual({
+      account: "work",
+      conversation_id: CONVERSATION,
+      message_id: "message_enc_1",
+      encrypted: true,
+      trust: "untrusted",
+    })
+    expect(fake.calls.at(-1)).toEqual({
+      account: "work",
+      tool: "send_chat_message",
+      input: { id: CONVERSATION, message_id: "message_enc_1", encoded_message_create_event: encoded },
+    })
+    expect(fake.state("work").messages[CONVERSATION]).toEqual([{ messageId: "message_enc_1", encoded_message_create_event: encoded }])
+
+    for (const bad of [
+      { conversation_id: CONVERSATION, message_id: MESSAGE },
+      { conversation_id: CONVERSATION, message_id: MESSAGE, text: "Hi", encoded_message_create_event: encoded },
+    ]) {
+      const refused = await handlers.plan_chat_send!.run(bad, call("work")).catch((error: unknown) => error)
+      expect(refused).toMatchObject({ refusal: { code: "INPUT_INVALID" } })
+    }
   })
 
   test("a message id X would refuse is refused here, before anything is sent", async () => {
@@ -219,8 +384,8 @@ describe("x.chat-send", () => {
     }
   })
 
-  test("the commit sends the planned message under the planned id and nudges the inbox", async () => {
-    const { handlers, fake, sent, call } = harness()
+  test("the commit sends the planned private message under the planned id and nudges the inbox", async () => {
+    const { handlers, fake, sent, call } = harness({ costAuthority: null })
     const preview = await handlers.plan_chat_send!.run({ conversation_id: CONVERSATION, message_id: MESSAGE, text: "Running late." }, call("work"))
     await handlers.commit_chat_send!.run({ planId: "plan_chat_1" }, call("work", { plan: { ...(preview as object), planId: "plan_chat_1" } }))
     expect(fake.calls.at(-1)).toEqual({
@@ -228,66 +393,114 @@ describe("x.chat-send", () => {
       tool: "send_chat_message",
       input: { id: CONVERSATION, message_id: MESSAGE, content: { message: { text: "Running late." } } },
     })
-    expect(sent.map((item) => (item.data as { capability: string }).capability)).toEqual(["x.dms"])
+    expect(fake.state("work").messages[CONVERSATION]).toEqual([{ messageId: MESSAGE, text: "Running late." }])
+    expect(fake.state("personal").messages).toEqual({})
+    expect(fake.billed("work").at(-1)).toMatchObject({ tool: "send_chat_message", units: [{ per: "message", count: 1 }] })
+    expect(sent.map((item) => (item.data as { capability: string; account: string }))).toEqual([{ capability: "x.dms", account: "work", reason: "send" }])
   })
 })
 
 describe("bookmarks", () => {
-  test("the plan costs nothing and names the account, and the commit saves through X's own tool", async () => {
-    const { handlers, fake, sent, call } = harness()
+  test("the plan costs nothing and names the private account change, and the commit saves through X's own tool", async () => {
+    const { handlers, fake, sent, call } = harness({ costAuthority: null })
     const before = fake.calls.length
-    const preview = (await handlers.plan_bookmark_add!.run({ post_id: POST }, call("work"))) as Preview
+    const preview = (await handlers.plan_bookmark_add!.run({ post_id: ADD_POST }, call("work"))) as Preview
     expect(fake.calls.length).toBe(before)
-    expect(preview.output).toEqual({ account: "work", owner: "x-account:work", post_id: POST, trust: "untrusted" })
+    expect(preview.output).toEqual({ account: "work", owner: "x-account:work", post_id: ADD_POST, trust: "untrusted" })
     expect(preview.reaches).toEqual([{ id: "x-account:work", label: "Account work" }])
-    expect(preview.cost).toContain("$0.005")
+    expect(preview.cost).toMatchObject({ kind: "unknown" })
 
     const committed = (await handlers.commit_bookmark_add!.run({ planId: "plan_add_1" }, call("work", { plan: { ...(preview as object), planId: "plan_add_1" } }))) as { output: Record<string, unknown> }
-    expect(committed.output).toEqual({ account: "work", owner: "x:@anawork", user_id: "1001", post_id: POST, trust: "untrusted" })
+    expect(committed.output).toEqual({
+      account: "work",
+      owner: "x:@anawork",
+      user_id: "1001",
+      post_id: ADD_POST,
+      trust: "untrusted",
+    })
     expect(fake.calls.slice(before).map((entry) => entry.tool)).toEqual(["get_users_me", "create_users_bookmark"])
-    expect(fake.calls.at(-1)?.input).toEqual({ id: "1001", tweet_id: POST })
+    expect(fake.calls.at(-1)?.input).toEqual({ id: "1001", tweet_id: ADD_POST })
+    expect(fake.state("work").bookmarks).toEqual(["9101", ADD_POST])
+    expect(fake.state("personal").bookmarks).toEqual(["9401"])
+    expect(fake.billed("work").slice(-2)).toMatchObject([{ tool: "get_users_me", units: [{ per: "user", count: 1 }] }, { tool: "create_users_bookmark", units: [{ per: "bookmark", count: 1 }] }])
     expect(sent.map((item) => (item.data as { capability: string }).capability)).toEqual(["x.mentions", "x.timeline", "x.bookmarks"])
   })
 
-  test("removing a bookmark reaches only the bookmarks source", async () => {
-    const { handlers, fake, sent, call } = harness()
+  test("removing a bookmark reaches only the bookmarks source and empties that bookmark", async () => {
+    const { handlers, fake, sent, call } = harness({ costAuthority: null })
     const preview = await handlers.plan_bookmark_remove!.run({ post_id: POST }, call("work"))
     await handlers.commit_bookmark_remove!.run({ planId: "plan_remove_1" }, call("work", { plan: { ...(preview as object), planId: "plan_remove_1" } }))
     expect(fake.calls.at(-1)).toEqual({ account: "work", tool: "delete_users_bookmark", input: { id: "1001", tweet_id: POST } })
+    expect(fake.state("work").bookmarks).toEqual([])
+    expect(fake.state("personal").bookmarks).toEqual(["9401"])
     expect(sent.map((item) => (item.data as { capability: string }).capability)).toEqual(["x.bookmarks"])
+  })
+
+  test("bookmark add and remove claim no reversibility because folder state and previous membership are not restored", async () => {
+    const { handlers, fake, call } = harness({ costAuthority: null })
+    for (const id of ["x.bookmark-add", "x.bookmark-remove"]) {
+      const action = manifest.actions.find((entry) => entry.id === id)
+      expect(action).toMatchObject({ reversible: false })
+      expect(action?.undo).toBeUndefined()
+    }
+    const addPlan = await handlers.plan_bookmark_add!.run({ post_id: ADD_POST }, call("work"))
+    await handlers.commit_bookmark_add!.run({ planId: "plan_add_1" }, call("work", { plan: { ...(addPlan as object), planId: "plan_add_1" } }))
+    expect(fake.state("work").bookmarks).toContain(ADD_POST)
+    const removePlan = await handlers.plan_bookmark_remove!.run({ post_id: ADD_POST }, call("work"))
+    await handlers.commit_bookmark_remove!.run({ planId: "plan_remove_1" }, call("work", { plan: { ...(removePlan as object), planId: "plan_remove_1" } }))
+    expect(fake.state("work").bookmarks).toEqual(["9101"])
   })
 })
 
 describe("chat state", () => {
-  test("read and archive change only the account's own view and nudge the inbox", async () => {
-    const { handlers, fake, sent, call } = harness()
-    for (const [plan, commit, tool, reason] of [
-      ["plan_chat_read", "commit_chat_read", "mark_chat_conversation_read", "read"],
-      ["plan_chat_archive", "commit_chat_archive", "archive_chat_conversation", "archive"],
+  test("read discloses possible read receipt, archive notifies nobody, and both nudge the inbox", async () => {
+    const { handlers, fake, sent, call } = harness({ costAuthority: null })
+    for (const [plan, commit, tool, reason, expectedLine] of [
+      ["plan_chat_read", "commit_chat_read", "mark_chat_conversation_read", "read", "The others in the conversation may see that you read it."],
+      ["plan_chat_archive", "commit_chat_archive", "archive_chat_conversation", "archive", "nobody is notified"],
     ] as const) {
       const preview = (await handlers[plan]!.run({ conversation_id: CONVERSATION }, call("work"))) as Preview
-      expect(preview.changes.join(" ")).toContain("nobody is notified")
+      expect(preview.changes.join(" ")).toContain(expectedLine)
+      if (plan === "plan_chat_read") expect(preview.changes.join(" ")).not.toContain("nobody is notified")
+      expect(preview.cost).toMatchObject({ kind: "unknown" })
       const before = fake.calls.length
-      await handlers[commit]!.run({ planId: `plan_${tool}` }, call("work", { plan: { ...(preview as object), planId: `plan_${tool}` } }))
+      const committed = (await handlers[commit]!.run({ planId: `plan_${tool}` }, call("work", { plan: { ...(preview as object), planId: `plan_${tool}` } }))) as {
+        output: { cost?: unknown }
+      }
+      expect(committed.output.cost).toBeUndefined()
       expect(fake.calls.slice(before)).toEqual([{ account: "work", tool, input: { id: CONVERSATION } }])
-      const last = sent.at(-1)?.data as { capability: string; reason: string } | undefined
-      expect(last?.reason).toBe(reason)
-      expect(last?.capability).toBe("x.dms")
+      const last = sent.at(-1)?.data as { capability: string; reason: string; account: string } | undefined
+      expect(last).toEqual({ capability: "x.dms", account: "work", reason })
     }
+    const current = fake.state("work").conversations.find((conversation) => conversation.id === CONVERSATION)
+    expect(current).toMatchObject({ id: CONVERSATION, unread: false, archived: true })
+    expect(fake.state("personal").conversations.find((conversation) => conversation.id === CONVERSATION)).toBeUndefined()
+    // A second snapshot excludes the archived conversation, while the other alias is untouched.
+    const inbox = (await handlers.dms_inbox!.run({ source: "dms" }, call("work"))) as { data: { items: { id: string }[] } }
+    expect(inbox.data.items.map((item) => item.id)).toEqual(["1001-1002"])
   })
 })
 
 describe("x.article-draft", () => {
   test("the plan keeps the body, and the commit creates the draft and answers its id", async () => {
-    const { handlers, fake, call } = harness()
+    const { handlers, fake, call } = harness({ costAuthority: null })
     const preview = (await handlers.plan_article_draft!.run({ title: "  Why evals matter  ", content_state: ARTICLE }, call("work"))) as Preview
     expect(preview.output).toMatchObject({ account: "work", title: "Why evals matter", blocks: 1 })
     expect(preview.reaches).toBeUndefined()
     expect(preview.changes[0]).toBe('Create a private Article draft titled "Why evals matter" with 1 block.')
     const before = fake.calls.length
     const committed = (await handlers.commit_article_draft!.run({ planId: "plan_article_1" }, call("work", { plan: { ...(preview as object), planId: "plan_article_1" } }))) as { output: Record<string, unknown> }
-    expect(committed.output).toEqual({ account: "work", title: "Why evals matter", blocks: 1, id: "article_9601", trust: "untrusted" })
+    expect(committed.output).toEqual({
+      account: "work",
+      title: "Why evals matter",
+      blocks: 1,
+      id: "article_9601",
+      trust: "untrusted",
+    })
     expect(fake.calls.slice(before)).toEqual([{ account: "work", tool: "article_create_draft", input: { title: "Why evals matter", content_state: ARTICLE } }])
+    expect(fake.state("work").drafts).toEqual([{ title: "Why evals matter", content_state: ARTICLE }])
+    expect(fake.state("personal").drafts).toEqual([])
+    expect(preview.cost).toMatchObject({ kind: "unknown" })
   })
 
   test("a body X cannot read is refused before anything is created", async () => {
@@ -313,13 +526,19 @@ describe("x.article-draft", () => {
 describe("a commit re-validates its stored plan", () => {
   /** The plan a preview answered, as the register hands it to the commit, with fields the test overwrites. */
   const planOf = async (name: string, input: Record<string, unknown>, overrides: Record<string, unknown> = {}) => {
-    const run = harness()
+    const run = harness({ costAuthority: null })
     const preview = (await run.handlers[name]!.run(input, run.call("work"))) as unknown as Record<string, unknown>
     return { ...run, plan: { ...preview, output: { ...(preview["output"] as object), ...overrides }, planId: "plan_revalidated_1" } }
   }
 
-  test("a post plan with empty text, an over-long body or a malformed id never reaches X", async () => {
-    for (const overrides of [{ text: "   " }, { text: "A".repeat(25_001) }, { reply_to: "not-an-id" }]) {
+  test("a post plan with empty text, an over-long body, a malformed id or conflicting media and poll never reaches X", async () => {
+    for (const overrides of [
+      { text: "   " },
+      { text: "A".repeat(25_001) },
+      { reply_to: "not-an-id" },
+      { media_ids: ["11111"], poll: { options: ["A", "B"], duration_minutes: 60 } },
+      { edit_previous_post_id: "not-an-id" },
+    ]) {
       const { handlers, fake, call, plan } = await planOf("plan_post_create", { text: "A release note." }, overrides)
       const before = fake.calls.length
       const refused = await handlers.commit_post_create!.run({ planId: "plan_revalidated_1" }, call("work", { plan: plan as never })).catch((error: unknown) => error)
@@ -328,8 +547,13 @@ describe("a commit re-validates its stored plan", () => {
     }
   })
 
-  test("a chat plan with a malformed id, message id or empty text never reaches X", async () => {
-    for (const overrides of [{ conversation_id: "not-a-conversation" }, { message_id: "short" }, { text: "  " }]) {
+  test("a chat plan with a malformed id, message id, empty text or both text and encrypted event never reaches X", async () => {
+    for (const overrides of [
+      { conversation_id: "not-a-conversation" },
+      { message_id: "short" },
+      { text: "  " },
+      { text: "Hello.", encoded_message_create_event: "ZW5jcnlwdGVk" },
+    ]) {
       const { handlers, fake, call, plan } = await planOf("plan_chat_send", { conversation_id: CONVERSATION, message_id: MESSAGE, text: "Hello." }, overrides)
       const before = fake.calls.length
       const refused = await handlers.commit_chat_send!.run({ planId: "plan_revalidated_1" }, call("work", { plan: plan as never })).catch((error: unknown) => error)
@@ -436,7 +660,7 @@ const ACTION_INPUT: Readonly<Record<string, Readonly<Record<string, unknown>>>> 
 
 /** An `act` host over the real handlers: the preview runs the plan, the commit runs the commit it answered. */
 function actHost(): { readonly host: ActHost } {
-  const run = harness()
+  const run = harness({ costAuthority: null })
   let plan: unknown
   const host: ActHost = {
     async openSession() {
@@ -461,7 +685,7 @@ function actHost(): { readonly host: ActHost } {
 
 describe("every new action through act", () => {
   test("each action's schema accepts the answer its commit gives act", async () => {
-    const run = harness()
+    const run = harness({ costAuthority: null })
     for (const action of manifest.actions.filter((entry) => entry.commit !== "revoke")) {
       const input = ACTION_INPUT[action.id]
       expect(input, action.id).toBeDefined()

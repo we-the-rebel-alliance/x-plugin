@@ -3,10 +3,12 @@
 import { redactReason } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { TRUST } from "@we-the-rebel-alliance/plugin-contract/events"
 import type { Owner } from "@we-the-rebel-alliance/plugin-contract/manifest"
-import { refusal, RegisterError } from "@we-the-rebel-alliance/plugin-contract/register"
+import { refusal, refusalOf, RegisterError } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { Observations } from "../accounts.js"
 import { ProviderError } from "../provider/errors.js"
+import type { Provider } from "../provider/index.js"
 import type { XUser } from "../provider/parse.js"
+import { parsePlanCost, PLAN_COST_SCHEMA, type PlanCost } from "./paid.js"
 
 /** An input that takes nothing. */
 export const EMPTY = { type: "object", properties: {}, additionalProperties: false } as const
@@ -43,16 +45,106 @@ export function observeOwner(observations: Observations, alias: string, user: XU
   observations.setReady(alias)
 }
 
-/** The contract's cost for one page or probe: the counts X returned, per its price units. */
-export function costUnits(counts: { readonly posts: number; readonly authors: number; readonly users: number; readonly conversations?: number }): { units: { per: string; count: number }[] } {
+// ── Metered cost evidence ───────────────────────────────────────────────
+
+interface MeteredCounts {
+  readonly posts: number
+  readonly authors: number
+  readonly users: number
+  readonly conversations: number
+}
+
+/** A per-call total of the X reads that have actually returned a metered count. */
+interface CostMeter {
+  add(counts: Partial<MeteredCounts>): void
+  counts(): MeteredCounts
+}
+
+/** A fresh meter for one handler call. */
+export function createCostMeter(): CostMeter {
+  const total = { posts: 0, authors: 0, users: 0, conversations: 0 }
   return {
-    units: [
-      ...(counts.posts > 0 ? [{ per: "post", count: counts.posts }] : []),
-      ...(counts.authors > 0 ? [{ per: "author", count: counts.authors }] : []),
-      ...(counts.users > 0 ? [{ per: "user", count: counts.users }] : []),
-      ...((counts.conversations ?? 0) > 0 ? [{ per: "conversation", count: counts.conversations ?? 0 }] : []),
-    ],
+    add(counts) {
+      total.posts += counts.posts ?? 0
+      total.authors += counts.authors ?? 0
+      total.users += counts.users ?? 0
+      total.conversations += counts.conversations ?? 0
+    },
+    counts() {
+      return { ...total }
+    },
   }
+}
+
+/** A provider wrapper that records the billed counts of each read that returned successfully. */
+export function meteredProvider(provider: Provider, meter: CostMeter): Provider {
+  return {
+    async me(account, call) {
+      const answer = await provider.me(account, call)
+      meter.add(answer.cost)
+      return answer
+    },
+    async page(account, feed, input, call) {
+      const page = await provider.page(account, feed, input, call)
+      meter.add({ posts: page.posts_read, authors: page.authors_read })
+      return page
+    },
+    async conversations(account, input, call) {
+      const page = await provider.conversations(account, input, call)
+      meter.add({ conversations: page.conversations_read })
+      return page
+    },
+    write: (account, tool, input, call) => provider.write(account, tool, input, call),
+    servers: () => provider.servers(),
+  }
+}
+
+/** The actual units X reported and the disclosed price gap, or undefined when no valid units were returned. */
+function costEvidence(total: MeteredCounts): string | undefined {
+  const parts: string[] = []
+  const count = (value: number, one: string, many: string) => {
+    if (Number.isSafeInteger(value) && value > 0) parts.push(`${value} ${value === 1 ? one : many}`)
+  }
+  count(total.posts, "post", "posts")
+  count(total.authors, "author", "authors")
+  count(total.users, "user", "users")
+  count(total.conversations, "conversation", "conversations")
+  if (parts.length === 0) return undefined
+  return `${parts.join(", ")}; X's USD price for these units is unknown`
+}
+
+/**
+ * Keep a refusal that happened after a billed read truthful: name the actual units X reported and the unknown price,
+ * and never suggest an automatic retry. A failure with no completed billed read is returned unchanged.
+ */
+export function withCostEvidence(error: unknown, total: MeteredCounts): unknown {
+  const evidence = costEvidence(total)
+  if (evidence === undefined) return error
+  const subject = `before this refusal X reported ${evidence}`
+  const noRetry = "Do not retry this call automatically."
+  const own = refusalOf(error)
+  if (own !== undefined) {
+    return new RegisterError(
+      refusal(own.code, `${subject}; ${own.what}`, `${noRetry} ${own.next}`, own.account === undefined && own.shortfall === undefined ? {} : { account: own.account, shortfall: own.shortfall }),
+    )
+  }
+  if (error instanceof ProviderError) {
+    const next =
+      error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING"
+        ? `${noRetry} ${error.next}`
+        : `${noRetry} Read the plugin's status and check X usage before a new call.`
+    return new ProviderError(error.code, `${subject}; ${error.what}`, next)
+  }
+  const raw = redactReason(error instanceof Error ? error.message : String(error))
+  const tag = typeof error === "object" && error !== null && typeof (error as { _tag?: unknown })._tag === "string" ? (error as { _tag: string })._tag : ""
+  if (tag.startsWith("Permission.")) {
+    return new RegisterError(
+      refusal("PERMISSION_DENIED", `${subject}; the host's permission check refused the call: ${raw}`, "Do not retry this call automatically; use an authorised isolated session fence, and tell the person what was refused."),
+    )
+  }
+  return new RegisterError(
+    refusal("UNAVAILABLE", `${subject}; the call failed: ${raw}`, "Do not retry this call automatically; read status and check X usage before a new call."),
+  )
 }
 
 // ── Actions ─────────────────────────────────────────────────────────────
@@ -63,7 +155,7 @@ interface PlanAnswer {
   readonly output: Record<string, unknown>
   readonly reaches?: readonly { readonly id: string; readonly label?: string }[]
   readonly changes?: readonly string[]
-  readonly cost?: string
+  readonly cost?: PlanCost
   readonly trust: typeof TRUST
 }
 
@@ -79,7 +171,7 @@ const PARTY_SCHEMA = {
 export const PLAN_FIELDS = {
   reaches: { type: "array", minItems: 1, maxItems: 20, items: PARTY_SCHEMA },
   changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
-  cost: { type: "string" },
+  cost: PLAN_COST_SCHEMA,
   trust: { type: "string", enum: [TRUST] },
 } as const
 
@@ -92,7 +184,9 @@ export function plannedPlan(value: unknown, method: string, shape: (output: Reco
   if (plan["method"] !== method || !shape(output)) throw refuse()
   const reaches = Array.isArray(plan["reaches"]) ? (plan["reaches"] as readonly { readonly id: string }[]) : undefined
   const changes = Array.isArray(plan["changes"]) ? (plan["changes"] as readonly string[]) : undefined
-  const cost = typeof plan["cost"] === "string" ? plan["cost"] : undefined
+  const rawCost = plan["cost"]
+  const cost = rawCost === undefined ? undefined : parsePlanCost(rawCost)
+  if (rawCost !== undefined && cost === undefined) throw refuse()
   return {
     method,
     output,
@@ -108,7 +202,7 @@ export function planAnswer(
   method: string,
   output: Record<string, unknown>,
   changes: readonly string[],
-  cost: string,
+  cost: PlanCost,
   reaches?: readonly { readonly id: string; readonly label?: string }[],
 ): PlanAnswer {
   return { method, output, ...(reaches === undefined || reaches.length === 0 ? {} : { reaches }), changes, cost, trust: TRUST }

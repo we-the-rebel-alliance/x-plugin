@@ -1,10 +1,12 @@
 // `accounts_list`: every signed-in X account alias, in options order, marked untrusted.
 import type { AccountProfile } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { TRUST } from "@we-the-rebel-alliance/plugin-contract/events"
+import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
 import { serverFor, type Observations } from "../accounts.js"
 import type { Provider } from "../provider/index.js"
-import { EMPTY, observeOwner } from "./shared.js"
+import { beginPaidRead, costRequestOf, settleReadCounts, type CostAuthority, type CostUnitCount } from "./paid.js"
+import { createCostMeter, EMPTY, meteredProvider, observeOwner } from "./shared.js"
 
 const ACCOUNTS_SCHEMA = {
   type: "object",
@@ -24,33 +26,55 @@ const ACCOUNTS_SCHEMA = {
         additionalProperties: false,
       },
     },
+    cost: { type: "object" },
     trust: { type: "string", enum: [TRUST] },
   },
-  required: ["accounts", "trust"],
+  required: ["accounts", "cost", "trust"],
   additionalProperties: false,
 } as const
 
 interface AccountsListDeps {
+  readonly manifest: Manifest
   readonly profiles: readonly AccountProfile[]
   readonly provider: Provider
   readonly observations: Observations
+  readonly cost?: CostAuthority | undefined
+  readonly now: () => number
 }
 
 /** The `accounts_list` handler: reads each connected alias's X identity cleanly without failing on signed-out aliases. */
 export function accountsListHandler(deps: AccountsListDeps) {
   return {
-    description: "List every signed-in X account alias with its user id, handle, name and active state.",
+    description:
+      "List every signed-in X account alias with its user id, handle, name and active state. It makes one metered user read per connected alias, the host asks before this call even under all, and cost.units reports those user units.",
     input: EMPTY,
     output: ACCOUNTS_SCHEMA,
-    async run(_input: Readonly<Record<string, unknown>>, call: Pick<MethodCall, "signal">) {
+    async run(_input: Readonly<Record<string, unknown>>, call: Pick<MethodCall, "account" | "door" | "sessionID" | "signal">) {
+      call.signal.throwIfAborted()
       const servers = await deps.provider.servers().catch(() => [])
       const byName = new Map(servers.map((server) => [server.name, server] as const))
-      const accounts: Array<Record<string, unknown>> = []
-      for (const profile of deps.profiles) {
+      const attempted = deps.profiles.filter((profile) => {
         const state = byName.get(serverFor(profile.alias))
-        if (state !== undefined && state.status !== "connected") continue
+        return state === undefined || state.status === "connected"
+      })
+      const targets = attempted.map((profile) => ({
+        account: profile.alias,
+        tools: deps.manifest.methods["accounts_list"]?.operations ?? [],
+      }))
+      const units: readonly CostUnitCount[] = [{ per: "user", count: attempted.length }]
+      if (attempted.length > 0) {
+        await beginPaidRead(
+          deps.cost,
+          costRequestOf(deps.manifest, "accounts_list", call, units, { targets }),
+          deps.now(),
+        )
+      }
+      const meter = createCostMeter()
+      const provider = meteredProvider(deps.provider, meter)
+      const accounts: Array<Record<string, unknown>> = []
+      for (const profile of attempted) {
         try {
-          const answer = await deps.provider.me(profile.alias, call)
+          const answer = await provider.me(profile.alias, call)
           observeOwner(deps.observations, profile.alias, answer.user)
           accounts.push({
             account: profile.alias,
@@ -63,7 +87,8 @@ export function accountsListHandler(deps: AccountsListDeps) {
           // A signed-out or unavailable alias is omitted; status reports its state.
         }
       }
-      return { accounts, trust: TRUST }
+      const measured = settleReadCounts(meter.counts(), units, "accounts_list")
+      return { accounts, cost: { units: measured }, trust: TRUST }
     },
   }
 }

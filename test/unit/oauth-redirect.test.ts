@@ -24,13 +24,13 @@ const withCredentials = (rest: string): string => ["https://", ["user", "pass"].
 // environment pair from `process.env`, so it is saved, cleared and restored around every test.
 const AMBIENT: Record<string, string | undefined> = {}
 beforeEach(() => {
-  for (const key of [OAUTH_REDIRECT_ENV, OAUTH_PORT_ENV]) {
+  for (const key of [OAUTH_REDIRECT_ENV, OAUTH_PORT_ENV, "X_CLIENT_ID"]) {
     AMBIENT[key] = process.env[key]
     delete process.env[key]
   }
 })
 afterEach(() => {
-  for (const key of [OAUTH_REDIRECT_ENV, OAUTH_PORT_ENV]) {
+  for (const key of [OAUTH_REDIRECT_ENV, OAUTH_PORT_ENV, "X_CLIENT_ID"]) {
     if (AMBIENT[key] === undefined) delete process.env[key]
     else process.env[key] = AMBIENT[key]
   }

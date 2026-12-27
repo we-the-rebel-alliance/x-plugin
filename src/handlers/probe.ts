@@ -1,12 +1,14 @@
 // `probe`: who is signed in for an alias, and nothing it reads.
 //
-// One billed `get_users_me` read names the account's owner. A caller that names a source gets its page name back, so a
+// One metered `get_users_me` read names the account's owner. A caller that names a source gets its page name back, so a
 // host binding a source can probe that source; no post, message or bookmark is read.
 import { parseProbeInput, probeResult, PROBE_SCHEMA } from "@we-the-rebel-alliance/plugin-contract/events"
-import { refusal, RegisterError } from "@we-the-rebel-alliance/plugin-contract/register"
+import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
+import { refusal, RegisterError, type MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { Observations } from "../accounts.js"
 import { DMS, FEEDS, type Feed, type Provider } from "../provider/index.js"
-import { costUnits, observeFailure, observeOwner, ownerOf } from "./shared.js"
+import { beginPaidRead, costRequestOf, settleReadCounts, type CostAuthority, type CostUnitCount } from "./paid.js"
+import { createCostMeter, meteredProvider, observeFailure, observeOwner, ownerOf, withCostEvidence } from "./shared.js"
 
 /** Every source a probe names: the three feeds and the direct-message inbox. */
 const SOURCES = [...FEEDS, DMS] as const
@@ -25,18 +27,27 @@ const PROBE_INPUT = {
 } as const
 
 const PROBE_DESCRIPTION =
-  "Read which X account is signed in for this alias and its owner, and nothing else. It makes one billed user read, and " +
-  "reads no post, message or bookmark."
+  "Read which X account is signed in for this alias and its owner, and nothing else. It makes one metered user read, the " +
+  "host asks before this call even under all, cost.units reports that user unit, and it reads no post, message or bookmark."
 
 const isSource = (value: string): value is Feed | typeof DMS => (SOURCES as readonly string[]).includes(value)
 
 /** The `probe` handler. */
-export function probeHandler(deps: { readonly provider: Provider; readonly observations: Observations }) {
+export function probeHandler(deps: {
+  readonly manifest: Manifest
+  readonly provider: Provider
+  readonly observations: Observations
+  readonly cost?: CostAuthority | undefined
+  readonly now: () => number
+}) {
   return {
     description: PROBE_DESCRIPTION,
     input: PROBE_INPUT,
     output: PROBE_SCHEMA,
-    async run(input: Readonly<Record<string, unknown>>, call: { readonly account: string; readonly signal: AbortSignal }) {
+    async run(
+      input: Readonly<Record<string, unknown>>,
+      call: Pick<MethodCall, "account" | "door" | "sessionID" | "signal">,
+    ) {
       const parsed = parseProbeInput(input)
       if (!parsed.ok) {
         throw new RegisterError(refusal("INPUT_INVALID", `the probe input is invalid: ${parsed.problems.join("; ")}`, "Pass only source, as probe's schema describes it."))
@@ -45,16 +56,21 @@ export function probeHandler(deps: { readonly provider: Provider; readonly obser
       if (!isSource(source)) {
         throw new RegisterError(refusal("SOURCE_UNKNOWN", `x has no source ${source}`, `Pass one of ${SOURCES.map((name) => `"${name}"`).join(", ")}, or leave "source" out.`))
       }
+      const units: readonly CostUnitCount[] = [{ per: "user", count: 1 }]
+      await beginPaidRead(deps.cost, costRequestOf(deps.manifest, "probe", call, units), deps.now())
+      const meter = createCostMeter()
+      const provider = meteredProvider(deps.provider, meter)
       try {
-        const answer = await deps.provider.me(call.account, call)
+        const answer = await provider.me(call.account, call)
         observeOwner(deps.observations, call.account, answer.user)
+        const measured = settleReadCounts(meter.counts(), units, "probe")
         return probeResult(
           { source, account: call.account, owner: ownerOf(answer.user) },
-          { cost: costUnits({ posts: 0, authors: 0, users: 1 }) },
+          { cost: { units: measured } },
         )
       } catch (error) {
         observeFailure(deps.observations, call.account, error)
-        throw error
+        throw withCostEvidence(error, meter.counts())
       }
     },
   }

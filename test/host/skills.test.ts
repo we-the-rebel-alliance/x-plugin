@@ -1,4 +1,4 @@
-// The skills the plugin ships are in the real 2.5.1 host's skill list, not only on disk.
+// The skills the plugin ships are in the real 2.6.7 host's skill list, not only on disk.
 import { afterAll, describe, expect, test } from "vitest"
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -29,10 +29,9 @@ writeFileSync(join(work, "package.json"), JSON.stringify({ name: "x-host-skills"
 afterAll(() => rmSync(work, { recursive: true, force: true }))
 
 describe("the shipped skills in the real host", () => {
-  test("every skills/*/SKILL.md directory id is in the 2.5.1 skill list", async () => {
+  test("every skills/*/SKILL.md directory id is in the 2.6.7 skill list", async () => {
     const loaded = (await import(pathToFileURL(join(root, "dist", "index.js")).href)) as { default: Plugin.Plugin }
     const definition = loaded.default
-    const caught: string[] = []
     const wrapper: Plugin.Plugin = {
       id: definition.id,
       async setup(context) {
@@ -42,21 +41,13 @@ describe("the shipped skills in the real host", () => {
             return Reflect.get(target, property)
           },
         })
-        try {
-          return await definition.setup(proxy)
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error)
-          // The contract still refuses the one-letter name at the first line of register; the skills are registered
-          // before it, so the wrapper lets that one refusal through to prove the skill list.
-          if (!message.includes('bus: "x" is not a plugin name')) throw error
-          caught.push(message)
-        }
+        return definition.setup(proxy)
       },
     }
     const host = await OpenCode.create({
       plugins: [wrapper],
       config: { directory: work },
-      app: { name: "opencode", version: "2.6.4" },
+      app: { name: "opencode", version: "2.6.7" },
       log: { level: "error", emit: () => undefined },
     })
     const session = await host.sessions.create({ location: { directory: work }, agent: "build", permissions: [] })
@@ -85,7 +76,6 @@ describe("the shipped skills in the real host", () => {
       }
       const servers = (await host.mcp.list({ location: { directory: work } })).data.map((server: { readonly name?: unknown }) => String(server.name)).sort()
       expect(servers).toEqual(["x", "x-work"])
-      expect(caught.every((message) => message.includes('bus: "x" is not a plugin name'))).toBe(true)
     } finally {
       await host.close()
     }
