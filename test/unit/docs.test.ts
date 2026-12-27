@@ -50,7 +50,7 @@ describe("install paths", () => {
     const packageFile = JSON.parse(read("package.json")) as { devDependencies?: Record<string, string> }
     const pin = packageFile.devDependencies?.["@we-the-rebel-alliance/plugin-contract"] ?? ""
     const tag = pin.split("#")[1] ?? ""
-    // A release tag may carry a prerelease suffix, such as v0.0.0-beta, beside a plain v1.2.3.
+    // A release tag may carry a prerelease suffix, such as v0.0.0-beta.1, beside a plain v1.2.3.
     expect(tag).toMatch(/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/)
     const lock = JSON.parse(read("package-lock.json")) as {
       packages?: Record<string, { resolved?: string }>
@@ -114,8 +114,10 @@ describe("generated sections", () => {
     // The newest section is the beta release version; the historical stable line stays below it in descending order.
     expect(sections[0]).toBe(`## ${pkg.version} (2026-12-27)`)
     expect(sections.at(-1)).toBe("## 0.0.0 (2026-12-06)")
-    for (let index = 2; index < sections.length; index += 1) {
-      expect(releaseNumber(sections[index - 1]!)).toBeGreaterThan(releaseNumber(sections[index]!))
+    const stable = sections.filter((heading) => !heading.includes("-beta"))
+    expect(sections.slice(-stable.length)).toEqual(stable)
+    for (let index = 1; index < stable.length; index += 1) {
+      expect(releaseNumber(stable[index - 1]!)).toBeGreaterThan(releaseNumber(stable[index]!))
     }
     expect(changelog).not.toContain("### Removed since")
     expect(changelog).not.toContain("v0.0.9")

@@ -92,10 +92,10 @@ call is metered, and `read-only` refuses every change.
 - **Not for:** a general-purpose X client, a credential store, X's own tools or their billing, or the plugin standard
   itself. `plugin-contract` holds the standard and its registration; X's hosted MCP server at
   `https://api.x.com/mcp` owns the 101 tools, and OpenCode holds each alias's OAuth token.
-- **Publishes:** `v0.0.0-beta`, a beta release for OpenCode 2.6.7, with contract capabilities wire version 2. The release
-  names `we-the-rebel-alliance-x-plugin-0.0.0-beta.tgz`, `conformance.json` as the `plugin-kit` conformance report for
-  plugin-contract `v0.0.0-beta.1`, and `SHA256SUMS` with the SHA-256 digest of each.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.0.0-beta.1`, pinned by tag in `package.json` and bundled
+- **Publishes:** `v0.0.0-beta.1`, a beta release for OpenCode 2.6.7, with contract capabilities wire version 2. The release
+  names `we-the-rebel-alliance-x-plugin-0.0.0-beta.1.tgz`, `conformance.json` as the `plugin-kit` conformance report for
+  plugin-contract `v0.0.0-beta.2`, and `SHA256SUMS` with the SHA-256 digest of each.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.0.0-beta.2`, pinned by tag in `package.json` and bundled
   into `dist/index.js`; OpenCode's plugin API from the host; and X's hosted MCP server at `https://api.x.com/mcp`,
   whose 101 tools it passes through.
 - **Run by:** the OpenCode hosts that install it: the host in an app profile and a person's own OpenCode. `deploy` does
@@ -105,7 +105,7 @@ call is metered, and `read-only` refuses every change.
 
 Hosts can load `./package.json` and `./presentation.v1.json` from the installed package without starting the plugin.
 Use `./icon.svg`, `./icon-128.png` or `./icon-256.png` for the plugin. Supply your own product name, logo and theme through
-[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.0.0-beta.1/docs/reference/presentation.md).
+[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.0.0-beta.2/docs/reference/presentation.md).
 The host chooses an available account method and verifies the selected account after approval.
 Show only the scopes the current connection requests, then the scopes the provider actually grants.
 
@@ -149,7 +149,7 @@ Stock OpenCode, an X developer app with an OAuth 2.0 client id, and the callback
 
 ```sh
 # Name the app's client id in the plugin's options first; installation has the JSON block.
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0-beta
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.1
 opencode mcp auth x
 opencode
 ```
@@ -197,7 +197,7 @@ A release is a tag, not an npm package. The Release workflow runs on a `v*` tag,
 and bare-filename `SHA256SUMS`. A second job downloads the published files and runs `sha256sum -c SHA256SUMS` over them.
 The owner pushes the tag; an agent never does.
 
-Install `github:we-the-rebel-alliance/x-plugin#v0.0.0-beta`. [Release](docs/development/release.md) has the steps.
+Install `github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.1`. [Release](docs/development/release.md) has the steps.
 
 ## Licence
 
