@@ -19,7 +19,7 @@ The options and their defaults, generated from `capabilities.options`.
 ## Install
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.1
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.2
 ```
 
 ## One account
@@ -32,7 +32,7 @@ the app's OAuth 2.0 client id.
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.1",
+      "package": "github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.2",
       "options": {
         "access": "ask-changes",
         "accounts": {
@@ -44,7 +44,7 @@ the app's OAuth 2.0 client id.
 }
 ```
 
-Sign in to the `x` server with `/connect` (choose X) or `opencode mcp auth x`. A confidential app keeps its secret in an environment
+Open `/mcps`, choose `x` and sign in, or run `opencode mcp auth x`. A confidential app keeps its secret in an environment
 variable and names it with `clientSecretEnv`; a native app uses PKCE and leaves it out.
 
 ## Two accounts

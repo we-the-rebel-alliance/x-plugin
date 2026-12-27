@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/x-plugin 0.0.0-beta.1. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/x-plugin 0.0.0-beta.2. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -28575,7 +28575,7 @@ var ProviderError = class extends Error {
     this.next = next;
   }
 };
-var signInNext = (server) => `Sign in to X for this account: run /connect and choose ${server}, or opencode mcp auth ${server}.`;
+var signInNext = (server) => `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}.`;
 
 // src/provider/parse.ts
 var isRecord5 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -28797,7 +28797,8 @@ function unreachable(tool, server, state) {
     return new ProviderError("UNAVAILABLE", `OpenCode lists no X MCP server named ${server}, so ${tool} cannot run`, `Add the ${server} MCP server, sign in, then read the status.`);
   }
   if (state.status === "needs_auth") {
-    return new ProviderError("NEEDS_SIGN_IN", `X's ${server} needs a sign-in: ${redacted(state.error ?? "the credential was refused")}`, signInNext(server));
+    const detail2 = state.error === void 0 ? `${server} needs a sign-in` : `${server} needs a sign-in: ${redacted(state.error)}`;
+    return new ProviderError("NEEDS_SIGN_IN", detail2, signInNext(server));
   }
   if (state.status === "disabled") {
     return new ProviderError("UNAVAILABLE", `the ${server} MCP server is disabled, so ${tool} cannot run`, `Enable ${server} in the person's MCP settings.`);
@@ -29006,8 +29007,9 @@ function signalOf(server, failure5, owner) {
 }
 function serverSignal(state) {
   if (state === void 0) return void 0;
-  if (state.status === "connected" || state.status === "pending") return { state: "ready" };
-  if (state.status === "needs_auth") return { state: "needs_sign_in", reason: state.error ?? "X refused the credential" };
+  if (state.status === "connected") return { state: "ready" };
+  if (state.status === "pending") return { state: "error", reason: "the server is still connecting" };
+  if (state.status === "needs_auth") return { state: "needs_sign_in", reason: state.error ?? `${state.name} needs a sign-in.` };
   if (state.status === "disabled") return { state: "error", reason: "the X MCP server is disabled" };
   return { state: "error", reason: state.error ?? "the X MCP server failed" };
 }
@@ -31290,9 +31292,12 @@ function statusHandler(deps) {
       for (const profile of deps.profiles) {
         signals[profile.alias] = signalOf(serverSignal(byName.get(serverFor(profile.alias))), deps.observations.failureOf(profile.alias), deps.observations.ownerOf(profile.alias));
       }
+      const pending = new Set(
+        deps.profiles.filter((profile) => byName.get(serverFor(profile.alias))?.status === "pending" && deps.observations.failureOf(profile.alias) === void 0).map((profile) => profile.alias)
+      );
       const accounts = accountStatuses(deps.profiles, signals);
-      accountEvents.record(accounts, { traceparent: call.traceparent, tracestate: call.tracestate });
-      return statusAnswer({
+      accountEvents.record(accounts.filter((account) => !pending.has(account.alias)), { traceparent: call.traceparent, tracestate: call.tracestate });
+      const answer = statusAnswer({
         manifest: deps.manifest,
         version: deps.version,
         hostVersion: deps.hostVersion,
@@ -31300,6 +31305,10 @@ function statusHandler(deps) {
         problems,
         unguardedAgents: await call.unguardedAgents()
       });
+      if (pending.size > 0 && answer.state !== "error") {
+        return { ...answer, state: "error", nextStep: "Ask again in a few seconds." };
+      }
+      return answer;
     }
   };
 }

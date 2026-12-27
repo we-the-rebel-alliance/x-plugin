@@ -14,10 +14,10 @@ In your X developer app's User authentication settings, add the callback URL. Th
 ## Install a release
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.1
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.2
 ```
 
-`v0.0.0-beta.1` is a beta release for OpenCode 2.6.7 on capabilities wire version 2. A Git install does not update by
+`v0.0.0-beta.2` is a beta release for OpenCode 2.6.7 on capabilities wire version 2. A Git install does not update by
 itself: remove the exact tag you installed and add the next one. Start a new OpenCode session after the install.
 
 Name the app's client id in the plugin's options:
@@ -26,7 +26,7 @@ Name the app's client id in the plugin's options:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.1",
+      "package": "github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.2",
       "options": {
         "accounts": {
           "default": { "clientId": "your-x-app-client-id" }
@@ -46,7 +46,7 @@ The plugin registers one X MCP server per account alias: `x` for `default`, and 
 sign-in and holds each server's OAuth, so the plugin never sees a token and never serves a provider-controlled sign-in
 form or redirect.
 
-1. In OpenCode, run `/connect` and choose X, or run `opencode mcp auth x`.
+1. Open `/mcps`, choose `x` and press Enter, or run `opencode mcp auth x`.
 2. Review the requested scopes in the host's neutral or deployment-branded screen, then sign in to X and approve.
 3. Wait for the host to verify the account and the scopes X actually granted. A callback alone is not a verified
    connection; start a new session when the alias is ready.

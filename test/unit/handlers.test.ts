@@ -177,7 +177,7 @@ describe("status", () => {
     }
     expect(fake.calls.length).toBe(before)
     expect(answer.name).toBe("x")
-    expect(answer.version).toBe("0.0.0-beta.1")
+    expect(answer.version).toBe("0.0.0-beta.2")
     expect(answer.host).toEqual({ version: "2.6.7", range: "2.6.7", tested: [], note: "OpenCode 2.6.7 is the supported target for x, and has not been recorded as tested yet." })
     expect(answer.state).toBe("ready")
     expect(answer.accounts.map((account) => [account.alias, account.state, account.owner?.id])).toEqual([
@@ -186,6 +186,44 @@ describe("status", () => {
     ])
     expect(answer.unguardedAgents).toEqual([])
     expect(answer.nextStep).toBeNull()
+  })
+
+  test("a pending server is reported as still connecting and writes no account event", async () => {
+    const from = logLength()
+    const { handlers, fake, call } = harness()
+    fake.setServers([
+      { name: "x", status: "connected" },
+      { name: "x-work", status: "pending" },
+      { name: "x-personal", status: "pending" },
+    ])
+    const answer = (await handlers.status!.run({}, call())) as {
+      state: string
+      accounts: { alias: string; state: string; reason?: string }[]
+      nextStep: string | null
+    }
+    expect(answer.state).toBe("error")
+    expect(answer.nextStep).toBe("Ask again in a few seconds.")
+    expect(answer.accounts.map((account) => [account.alias, account.state, account.reason])).toEqual([
+      ["work", "error", "the server is still connecting"],
+      ["personal", "error", "the server is still connecting"],
+    ])
+    expect(accountEvents(from)).toEqual([])
+  })
+
+  test("a server that reconnects writes no further account event", async () => {
+    const { handlers, fake, call } = harness()
+    const servers = (status: "connected" | "pending") => [
+      { name: "x-work", status },
+      { name: "x-personal", status: "needs_auth" as const },
+    ]
+    fake.setServers(servers("connected"))
+    await handlers.status!.run({}, call())
+    const from = logLength()
+    fake.setServers(servers("pending"))
+    expect(await handlers.status!.run({}, call())).toMatchObject({ state: "error" })
+    fake.setServers(servers("connected"))
+    await handlers.status!.run({}, call())
+    expect(accountEvents(from)).toEqual([])
   })
 
   test("a refused token refresh is needs_sign_in with a redacted reason", async () => {

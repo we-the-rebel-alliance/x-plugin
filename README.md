@@ -92,8 +92,8 @@ call is metered, and `read-only` refuses every change.
 - **Not for:** a general-purpose X client, a credential store, X's own tools or their billing, or the plugin standard
   itself. `plugin-contract` holds the standard and its registration; X's hosted MCP server at
   `https://api.x.com/mcp` owns the 101 tools, and OpenCode holds each alias's OAuth token.
-- **Publishes:** `v0.0.0-beta.1`, a beta release for OpenCode 2.6.7, with contract capabilities wire version 2. The release
-  names `we-the-rebel-alliance-x-plugin-0.0.0-beta.1.tgz`, `conformance.json` as the `plugin-kit` conformance report for
+- **Publishes:** `v0.0.0-beta.2`, a beta release for OpenCode 2.6.7, with contract capabilities wire version 2. The release
+  names `we-the-rebel-alliance-x-plugin-0.0.0-beta.2.tgz`, `conformance.json` as the `plugin-kit` conformance report for
   plugin-contract `v0.0.0-beta.2`, and `SHA256SUMS` with the SHA-256 digest of each.
 - **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.0.0-beta.2`, pinned by tag in `package.json` and bundled
   into `dist/index.js`; OpenCode's plugin API from the host; and X's hosted MCP server at `https://api.x.com/mcp`,
@@ -149,14 +149,15 @@ Stock OpenCode, an X developer app with an OAuth 2.0 client id, and the callback
 
 ```sh
 # Name the app's client id in the plugin's options first; installation has the JSON block.
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.1
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.2
 opencode mcp auth x
 opencode
 ```
 
-Run `/connect` and choose X if the CLI sign-in is not used, then ask the agent for `tools.x.status`: it names every
-alias, its state and one next step. [Installation](docs/getting-started/installation.md) has the options block, and
-[Quick start](docs/getting-started/quickstart.md) explains billed reads and the preview-then-commit action flow.
+Open `/mcps`, choose `x` (or `x-<alias>`) and sign in if the CLI sign-in is not used, then ask the agent for
+`tools.x.status`: it names every alias, its state and one next step. In an app that has no `/mcps`, open its list of MCP
+servers in the settings and sign in there. [Installation](docs/getting-started/installation.md) has the options block,
+and [Quick start](docs/getting-started/quickstart.md) explains billed reads and the preview-then-commit action flow.
 
 ## Documentation
 
@@ -197,7 +198,7 @@ A release is a tag, not an npm package. The Release workflow runs on a `v*` tag,
 and bare-filename `SHA256SUMS`. A second job downloads the published files and runs `sha256sum -c SHA256SUMS` over them.
 The owner pushes the tag; an agent never does.
 
-Install `github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.1`. [Release](docs/development/release.md) has the steps.
+Install `github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.2`. [Release](docs/development/release.md) has the steps.
 
 ## Licence
 

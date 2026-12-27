@@ -19,7 +19,7 @@ Accounts are held by the **mcp** mechanism: the vendor's MCP server holds them.
 
 | Alias | MCP server | Sign in |
 |---|---|---|
-| `default` (no alias) | `x` | `/connect`, choose X, or `opencode mcp auth x` |
+| `default` (no alias) | `x` | Open `/mcps`, choose `x`, or `opencode mcp auth x` |
 | `work` | `x-work` | `opencode mcp auth x-work` |
 | `personal` | `x-personal` | `opencode mcp auth x-personal` |
 
