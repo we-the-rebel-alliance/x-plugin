@@ -47,23 +47,28 @@ const quote = (overrides: Record<string, unknown> = {}) => ({
 })
 
 describe("pricing provenance and source declarations", () => {
-  test("the fixture records the pricing gap and every source declares metered with no price units", () => {
+  test("the fixture records documented X API pricing and timeline limits while sources stay metered", () => {
     const fixture = JSON.parse(readFileSync(join(root, "fixtures", "pricing.json"), "utf8")) as {
       readonly provider: string
       readonly status: string
-      readonly source: null
-      readonly retrieved: null
-      readonly revision: null
+      readonly source: string
+      readonly timelineLimitsSource: string
+      readonly retrieved: string
+      readonly revision: string
+      readonly homeTimelineLimits: { readonly maxPosts: number; readonly maxAgeDays: number }
       readonly sources: readonly string[]
     }
     expect(fixture.provider).toBe("x")
-    expect(fixture.status).toBe("unknown")
-    expect(fixture.source).toBeNull()
-    expect(fixture.retrieved).toBeNull()
-    expect(fixture.revision).toBeNull()
+    expect(fixture.status).toBe("documented")
+    expect(fixture.source).toBe("https://docs.x.com/x-api/getting-started/pricing")
+    expect(fixture.timelineLimitsSource).toBe("https://docs.x.com/x-api/posts/timelines/introduction")
+    expect(fixture.retrieved).toBe("2026-12-27")
+    expect(fixture.revision).toBe("2026-12-27")
+    expect(fixture.homeTimelineLimits).toEqual({ maxPosts: 3200, maxAgeDays: 7 })
     expect(fixture.sources).toEqual(manifest.sources.map((source) => source.id))
     for (const source of manifest.sources) expect(source.cost).toEqual({ class: "metered" })
     expect(manifest.plugin.summary).not.toMatch(/\$0\.|known rates|published rates/)
+    expect(manifest.plugin.summary).toContain("$8-$12")
   })
 
   test("host quote provenance must be an https source with a real retrieval date and revision", async () => {

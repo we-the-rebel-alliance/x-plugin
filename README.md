@@ -46,8 +46,8 @@ reads and writes X through an agent, and for a team that keeps a work account an
 
 Each alias signs in to X's hosted MCP server with the person's own X developer app, so one alias's token never reads
 another alias's posts. Every X call is metered to that app's developer account, every metered call asks the host even
-under `access: all`, and each page reports measured cost units without inventing a dollar rate: X's unit prices are not
-evidenced in this repository. On stock OpenCode, `status`, `accounts_list`, `probe`, `events_list`, `dms_inbox`, the
+under `access: all`, and each page reports measured cost units without inventing a per-call dollar rate (documented rates
+are recorded in `fixtures/pricing.json`, retrieved `2026-12-27`). On stock OpenCode, `status`, `accounts_list`, `probe`, `events_list`, `dms_inbox`, the
 seven `plan_*` previews, `plan_revoke`, `revoke` and every `commit_*` action work through the contract's permission ask
 and plugin-local journal. Each charged action preview carries the contract's unknown-price shape
 `{ kind: "unknown", unit: "calls" | "posts", limit, note }` and never a zero-dollar placeholder; every metered read and
@@ -92,8 +92,8 @@ call is metered, and `read-only` refuses every change.
 - **Not for:** a general-purpose X client, a credential store, X's own tools or their billing, or the plugin standard
   itself. `plugin-contract` holds the standard and its registration; X's hosted MCP server at
   `https://api.x.com/mcp` owns the 101 tools, and OpenCode holds each alias's OAuth token.
-- **Publishes:** `v0.0.0-beta.3`, a beta release for OpenCode 2.6.7, with contract capabilities wire version 2. The release
-  names `we-the-rebel-alliance-x-plugin-0.0.0-beta.3.tgz`, `conformance.json` as the `plugin-kit` conformance report for
+- **Publishes:** `v0.0.0-beta.4`, a beta release for OpenCode 2.6.7, with contract capabilities wire version 2. The release
+  names `we-the-rebel-alliance-x-plugin-0.0.0-beta.4.tgz`, `conformance.json` as the `plugin-kit` conformance report for
   plugin-contract `v0.0.0-beta.3`, and `SHA256SUMS` with the SHA-256 digest of each.
 - **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.0.0-beta.3`, pinned by tag in `package.json` and bundled
   into `dist/index.js`; OpenCode's plugin API from the host; and X's hosted MCP server at `https://api.x.com/mcp`,
@@ -129,7 +129,8 @@ Show only the scopes the current connection requests, then the scopes the provid
   provider body.
 - **Metered reads, counted.** A page, probe and `accounts_list` report the measured posts, authors, users and
   conversations X returned; all four sources declare `cost: { class: "metered" }` with no price units, the plugin leaves
-  `usd` and `usd_micros` out because X's unit prices are not evidenced here, and no count is converted to dollars. The
+  `usd` and `usd_micros` out because effective per-call USD depends on app type and 24-hour UTC deduplication (see
+  `fixtures/pricing.json`, retrieved `2026-12-27`), and no count is converted to dollars. The
   skills state only evidenced costs or disclose the unknown price and bound.
 - **Its own actions, over X's own tools.** Seven preview-then-commit pairs write through the vendor's own tools, so the
   session's rules still apply to each inner call. Previews are unbilled and work on stock OpenCode; commits work
@@ -149,7 +150,7 @@ Stock OpenCode, an X developer app with an OAuth 2.0 client id, and the callback
 
 ```sh
 # Name the app's client id in the plugin's options first; installation has the JSON block.
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.3
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.4
 opencode mcp auth x
 opencode
 ```
@@ -198,7 +199,7 @@ A release is a tag, not an npm package. The Release workflow runs on a `v*` tag,
 and bare-filename `SHA256SUMS`. A second job downloads the published files and runs `sha256sum -c SHA256SUMS` over them.
 The owner pushes the tag; an agent never does.
 
-Install `github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.3`. [Release](docs/development/release.md) has the steps.
+Install `github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.4`. [Release](docs/development/release.md) has the steps.
 
 ## Licence
 

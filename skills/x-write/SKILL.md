@@ -1,6 +1,6 @@
 ---
 name: x-write
-description: "Before any X change: post, reply, quote, edit, media, poll, bookmark, chat message (plain or encrypted), read or archive, or Article draft. Plan first, confirm the forced question, report measured usage when returned; X prices are unknown. Raw MCP writes ask every time. Never bulk."
+description: "Before any X change: post, reply, quote, edit, media, poll, bookmark, chat message, read/archive, or Article draft. Plan first, confirm the question, report usage when returned (see fixtures/pricing.json). Raw MCP writes ask every time. Never bulk."
 ---
 # Changing things on X
 
@@ -79,8 +79,9 @@ the same turn. Ask in chat first only when something must be chosen: which post,
   video are raw MCP writes that ask every time through the per-call classifier. Say what the call does and whom it
   reaches, get explicit confirmation, then make one call.
 
-Each call is metered to the X developer account that owns the app. X's unit prices are not evidenced in this
-repository: no pricing document URL, retrieval date or price revision is recorded. Never quote a dollar rate or convert
+Each call is metered to the X developer account that owns the app. Documented X unit rates are recorded in
+`fixtures/pricing.json` (retrieved `2026-12-27` from `https://docs.x.com/x-api/getting-started/pricing`), though
+effective per-call USD depends on app type and 24-hour UTC deduplication. Never quote a per-call dollar total or convert
 measured counts to dollars. Report measured usage when a commit answer includes `cost` (such as "Usage: 1 post" or
 "Usage: 1 user, 1 bookmark"), and note that OpenCode does not forward MCP `usage`, so `cost` may be omitted on stock
 OpenCode. Do not retry uncertain outcomes automatically.
@@ -97,8 +98,9 @@ the replier.
 `tools.x.plan_article_draft` and its commit take a title and a DraftJS `content_state` (blocks and entities). Every
 block has a text and a type, such as "unstyled"; the serialised body is at most 40,000 bytes. Write the body from the
 person's material; if the signature does not settle the shape, make one attempt, then stop and say the format is
-unconfirmed rather than trying another. The draft is private and metered; its unit price is not evidenced, so state
-the host-verified bound or that the price is unknown. Keep its id. There is no publish tool here.
+unconfirmed rather than trying another. The draft is private and metered; effective per-call USD depends on app type and
+24-hour UTC deduplication (see `fixtures/pricing.json`), so state the host-verified bound or that the per-call price is
+unknown. Keep its id. There is no publish tool here.
 
 ## Private data and untrusted content
 

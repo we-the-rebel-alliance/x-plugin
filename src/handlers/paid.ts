@@ -1,7 +1,8 @@
 // Paid X calls disclose unknown prices on stock OpenCode and stay strictly USD-bounded on a host execution authority.
 //
-// X's per-unit prices are not evidenced in this repository, so the manifest's sources declare `metered` without price
-// units. On stock OpenCode a preview answers the contract's unknown-price cost shape `{ kind: "unknown", unit, limit,
+// X's documented per-unit prices are recorded in `fixtures/pricing.json`, while the effective per-call USD rate depends
+// on app type (shared vs own developer app) and 24-hour UTC deduplication, so the manifest declares `metered` without
+// fixed price units. On stock OpenCode a preview answers the contract's unknown-price cost shape `{ kind: "unknown", unit, limit,
 // note }`, never a zero-dollar placeholder, and a metered read or commit runs after the forced permission question,
 // checking measured usage against its planned unit bound. When a host supplies reviewed pricing with a real source and
 // date, a finite microdollar bound and its current ceiling, the plugin keeps that strict USD path at preview, preflight
@@ -365,7 +366,7 @@ function unknownPlanCost(base: CostRequestBase): UnknownPlanCost {
     kind: "unknown",
     unit: posts ? "posts" : "calls",
     limit: total > 0 ? total : 1,
-    note: "X's USD price is not evidenced; the limit bounds metered units.",
+    note: "X's effective per-call USD price depends on app type and UTC-day deduplication; the limit bounds metered units.",
   }
 }
 

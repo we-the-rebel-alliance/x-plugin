@@ -211,17 +211,17 @@ describe("unhosted billed routes", () => {
     })
     nested.evaluate = (event) => fixture.evaluate(event)
     try {
-      const probe = await fixture.callRpc("probe", { account: "work" })
-      expect(probe.ok, probe.ok ? "" : probe.message).toBe(true)
-      expect(asked).toEqual(["x.probe"])
-      expect(nestedEffects).toEqual(["x-work_get_users_me:allow"])
-
-      asked.length = 0
-      nestedEffects.length = 0
       const read = await fixture.callRpc("events_list", { source: "mentions", since: SINCE, account: "work" })
       expect(read.ok, read.ok ? "" : read.message).toBe(true)
       expect(asked).toEqual(["x.events_list"])
       expect(nestedEffects).toEqual(["x-work_get_users_me:allow", "x-work_get_users_mentions:allow"])
+
+      asked.length = 0
+      nestedEffects.length = 0
+      const probe = await fixture.callRpc("probe", { account: "work" })
+      expect(probe.ok, probe.ok ? "" : probe.message).toBe(true)
+      expect(asked).toEqual(["x.probe"])
+      expect(nestedEffects).toEqual(["x-work_get_users_me:allow"])
 
       const direct: GuardEvent = {
         sessionID: "ses_act_fixture",
@@ -431,7 +431,7 @@ describe("with a host cost authority the real host executor still enforces raw d
     if (!plan.ok) throw new Error(plan.problems.join("; "))
     const handlers = createHandlers({
       manifest,
-      version: "0.0.0-beta.3",
+      version: "0.0.0-beta.4",
       hostVersion: "2.6.7",
       profiles: plan.value.accounts,
       provider,

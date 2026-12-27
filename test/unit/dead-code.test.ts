@@ -133,7 +133,7 @@ describe("no dead code", () => {
     if (!plan.ok) throw new Error(plan.problems.join("; "))
     const handlers = createHandlers({
       manifest,
-      version: "0.0.0-beta.3",
+      version: "0.0.0-beta.4",
       hostVersion: "2.6.7",
       profiles: plan.value.accounts,
       provider,
@@ -172,10 +172,22 @@ describe("no dead code", () => {
     expect(manifest.methods["probe"]?.operations).toEqual(["get_users_me"])
 
     // `events_list` reads the identity and one feed's own read, for every feed, with nothing else.
+    const eventsHandlers = createHandlers({
+      manifest,
+      version: "0.0.0-beta.4",
+      hostVersion: "2.6.7",
+      profiles: plan.value.accounts,
+      provider,
+      observations: createObservations(),
+      cost: SYNTHETIC_COST_AUTHORITY,
+      maxCalls: 6,
+      now: () => Date.parse("2026-11-25T12:00:00.000Z"),
+      problems: () => [],
+    })
     const seen = new Set<string>()
     for (const feed of FEEDS) {
       const at = called.length
-      await handlers.events_list!.run({ source: feed, since: "2026-11-01T00:00:00.000Z" }, call)
+      await eventsHandlers.events_list!.run({ source: feed, since: "2026-11-01T00:00:00.000Z" }, call)
       for (const tool of called.slice(at)) seen.add(tool)
     }
     const ran = [...seen].sort()

@@ -6,6 +6,7 @@
 import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { Observations } from "../accounts.js"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
+import { createReadCache, type ReadCache } from "../provider/cache.js"
 import type { Provider } from "../provider/index.js"
 import type { CostAuthority } from "./paid.js"
 import {
@@ -38,6 +39,7 @@ interface HandlerDeps {
   readonly profiles: Parameters<typeof statusHandler>[0]["profiles"]
   readonly provider: Provider
   readonly observations: Observations
+  readonly readCache?: ReadCache | undefined
   /** Reviewed X pricing, finite bound and current ceiling from a trusted host; absent on plain OpenCode. */
   readonly cost?: CostAuthority | undefined
   readonly maxCalls: number
@@ -48,21 +50,24 @@ interface HandlerDeps {
 
 /** Every handler, by the method name the manifest declares. */
 export function createHandlers(deps: HandlerDeps): HandlerTable {
+  const readCache = deps.readCache ?? createReadCache({ now: deps.now })
+  const withCache = { ...deps, readCache }
   const actions = {
     manifest: deps.manifest,
     provider: deps.provider,
     observations: deps.observations,
+    readCache,
     cost: deps.cost,
     now: deps.now,
   }
   return {
     status: statusHandler(deps),
-    accounts_list: accountsListHandler(deps),
-    probe: probeHandler(deps),
-    events_list: eventsListHandler(deps),
-    dms_inbox: dmsInboxHandler(deps),
+    accounts_list: accountsListHandler(withCache),
+    probe: probeHandler(withCache),
+    events_list: eventsListHandler(withCache),
+    dms_inbox: dmsInboxHandler(withCache),
     plan_revoke: planRevokeHandler(),
-    revoke: revokeHandler(deps),
+    revoke: revokeHandler(withCache),
     plan_post_create: planPostCreateHandler(actions),
     commit_post_create: commitPostCreateHandler(actions),
     plan_chat_send: planChatSendHandler(actions),

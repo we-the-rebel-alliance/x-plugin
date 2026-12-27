@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.0-beta.4 (2026-12-27)
+
+- **Bounded polling and home timeline limits:** removes the per-poll `until_id` gap-check read on `mentions` and `timeline`, reduces steady-state follow-up poll page sizes to `10` (`POLL_PAGE_SIZE` / `BOOKMARK_POLL_PAGE`), keeps initial catch-ups and narrowed burst continuations at full page sizes (`100` / `50`), clips initial `x.timeline` catch-ups to X's documented 7-day window (reporting `gap: { reason: "expired" }` once when clipped), detects >7-day idle polls locally, and guards single-call timeline walks at 3,200 posts.
+- **Per-account caching:** caches `get_users_me` identity (1-hour TTL) and author profiles (`includes.users`) per alias, omits `expansions: "author_id"` on follow-up feed polls to reuse cached authors without redundant expansion reads, and clears cached entries on `NEEDS_SIGN_IN` or `revoke`.
+- **Owner-bound cursors:** binds `events_list` cursors to a 16-hex-char SHA-256 digest of X's immutable numeric user ID (`oh`), refusing cursors with `CURSOR_INVALID` when a different X account signs in under the same alias.
+- **Documented pricing and pre-connect estimate:** updates `fixtures/pricing.json` with X's official pricing and timeline-limit documentation URLs (`https://docs.x.com/x-api/getting-started/pricing`, `https://docs.x.com/x-api/posts/timelines/introduction`, retrieved `2026-12-27`), and adds the one-sentence typical monthly estimate (~$8-$12/month, fetched once and shared by consumers) to `presentation.v1.json` and `package.json`.
+
 ## 0.0.0-beta.3 (2026-12-27)
 
 - **Contract:** moves to `plugin-contract` v0.0.0-beta.3, commit `adf52f959f68bab604d8a28c457f7d60a1517986`.

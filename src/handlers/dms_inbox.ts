@@ -9,6 +9,8 @@ import type { JsonSchema, Manifest } from "@we-the-rebel-alliance/plugin-contrac
 import { outputValidator } from "@we-the-rebel-alliance/plugin-contract/outputs"
 import { refusal, RegisterError, type MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { Observations } from "../accounts.js"
+import type { ReadCache } from "../provider/cache.js"
+import { ProviderError } from "../provider/errors.js"
 import type { Provider } from "../provider/index.js"
 import { DMS } from "../provider/index.js"
 import { beginPaidRead, costRequestOf, settleReadCounts, type CostAuthority, type CostUnitCount } from "./paid.js"
@@ -113,6 +115,7 @@ interface DmsInboxDeps {
   readonly manifest: Manifest
   readonly provider: Provider
   readonly observations: Observations
+  readonly readCache?: ReadCache | undefined
   readonly cost?: CostAuthority | undefined
   readonly now: () => number
 }
@@ -170,6 +173,7 @@ export function dmsInboxHandler(deps: DmsInboxDeps) {
         const complete = kept.length === items.length && !dropped
         return answer(kept, complete ? unread : null)
       } catch (error) {
+        if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account)
         observeFailure(deps.observations, call.account, error)
         throw withCostEvidence(error, meter.counts())
       }

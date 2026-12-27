@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/x-plugin 0.0.0-beta.3. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/x-plugin 0.0.0-beta.4. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -29263,6 +29263,79 @@ async function revokeAliasConnection(ctx, options, alias, signal, send = globalT
   }).catch(() => void 0);
 }
 
+// src/provider/cache.ts
+var DEFAULT_ME_TTL_MS = 60 * 60 * 1e3;
+var DEFAULT_MAX_AUTHORS = 5e3;
+function createReadCache(options = {}) {
+  const meTtlMs = options.meTtlMs ?? DEFAULT_ME_TTL_MS;
+  const maxAuthors = options.maxAuthorsPerAccount ?? DEFAULT_MAX_AUTHORS;
+  const now = options.now ?? Date.now;
+  const meByAccount = /* @__PURE__ */ new Map();
+  const lastUserIdByAccount = /* @__PURE__ */ new Map();
+  const authorsByAccount = /* @__PURE__ */ new Map();
+  const authorsFor = (account) => {
+    let map2 = authorsByAccount.get(account);
+    if (map2 === void 0) {
+      map2 = /* @__PURE__ */ new Map();
+      authorsByAccount.set(account, map2);
+    }
+    return map2;
+  };
+  return {
+    getMe(account) {
+      const entry = meByAccount.get(account);
+      if (entry === void 0) return void 0;
+      if (now() - entry.at >= meTtlMs) {
+        meByAccount.delete(account);
+        return void 0;
+      }
+      return entry.user;
+    },
+    setMe(account, user) {
+      const previousId = lastUserIdByAccount.get(account);
+      if (previousId !== void 0 && previousId !== user.id) {
+        authorsByAccount.delete(account);
+      }
+      lastUserIdByAccount.set(account, user.id);
+      meByAccount.set(account, { user, at: now() });
+    },
+    getAuthor(account, id2) {
+      const map2 = authorsByAccount.get(account);
+      const entry = map2?.get(id2);
+      if (map2 === void 0 || entry === void 0) return void 0;
+      map2.delete(id2);
+      map2.set(id2, entry);
+      return entry;
+    },
+    rememberAuthors(account, posts) {
+      if (maxAuthors <= 0) return;
+      const map2 = authorsFor(account);
+      for (const post of posts) {
+        const author = post.author;
+        if (author === void 0 || author.username === void 0 && author.name === void 0) continue;
+        const existing = map2.get(author.id);
+        if (existing !== void 0) map2.delete(author.id);
+        const username = author.username ?? existing?.username;
+        const name = author.name ?? existing?.name;
+        map2.set(author.id, {
+          id: author.id,
+          ...username === void 0 ? {} : { username },
+          ...name === void 0 ? {} : { name }
+        });
+        if (map2.size > maxAuthors) {
+          const oldest = map2.keys().next().value;
+          if (oldest !== void 0) map2.delete(oldest);
+        }
+      }
+    },
+    clear(account) {
+      meByAccount.delete(account);
+      lastUserIdByAccount.delete(account);
+      authorsByAccount.delete(account);
+    }
+  };
+}
+
 // src/handlers/paid.ts
 var UNIT_COUNT_SCHEMA = {
   type: "object",
@@ -29510,7 +29583,7 @@ function unknownPlanCost(base) {
     kind: "unknown",
     unit: posts ? "posts" : "calls",
     limit: total > 0 ? total : 1,
-    note: "X's USD price is not evidenced; the limit bounds metered units."
+    note: "X's effective per-call USD price depends on app type and UTC-day deduplication; the limit bounds metered units."
   };
 }
 async function previewCost(authority, base, now) {
@@ -29992,6 +30065,7 @@ function actionRequest(deps, call, action2, method, units) {
 }
 async function ownerFor(deps, call) {
   const identity = await deps.provider.me(call.account, call);
+  deps.readCache?.setMe(call.account, identity.user);
   observeOwner(deps.observations, call.account, identity.user);
   return identity.user;
 }
@@ -30174,6 +30248,7 @@ function commitPostCreateHandler(deps) {
         id2 = newId("create_posts", result, isSnowflake);
         measured = settleCommitUsage(result.usage, POST_UNITS, approved?.bound.usd_micros, quote?.ceiling.usd_micros, [], "commit_post_create");
       } catch (error2) {
+        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account);
         observeFailure(deps.observations, call.account, error2);
         throw error2;
       }
@@ -30334,6 +30409,7 @@ function commitChatSendHandler(deps) {
         payloadOf("send_chat_message", result);
         measured = settleCommitUsage(result.usage, CHAT_SEND_UNITS, approved?.bound.usd_micros, quote?.ceiling.usd_micros, [], "commit_chat_send");
       } catch (error2) {
+        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account);
         observeFailure(deps.observations, call.account, error2);
         throw error2;
       }
@@ -30431,6 +30507,7 @@ function commitBookmarkAddHandler(deps) {
           trust: "untrusted"
         };
       } catch (error2) {
+        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account);
         observeFailure(deps.observations, call.account, error2);
         throw withCostEvidence(error2, meter.counts());
       }
@@ -30485,6 +30562,7 @@ function commitBookmarkRemoveHandler(deps) {
           trust: "untrusted"
         };
       } catch (error2) {
+        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account);
         observeFailure(deps.observations, call.account, error2);
         throw withCostEvidence(error2, meter.counts());
       }
@@ -30559,6 +30637,7 @@ function commitChatReadHandler(deps) {
         payloadOf("mark_chat_conversation_read", result);
         measured = settleCommitUsage(result.usage, CHAT_STATE_UNITS, approved?.bound.usd_micros, quote?.ceiling.usd_micros, [], "commit_chat_read");
       } catch (error2) {
+        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account);
         observeFailure(deps.observations, call.account, error2);
         throw error2;
       }
@@ -30602,6 +30681,7 @@ function commitChatArchiveHandler(deps) {
         payloadOf("archive_chat_conversation", result);
         measured = settleCommitUsage(result.usage, CHAT_STATE_UNITS, approved?.bound.usd_micros, quote?.ceiling.usd_micros, [], "commit_chat_archive");
       } catch (error2) {
+        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account);
         observeFailure(deps.observations, call.account, error2);
         throw error2;
       }
@@ -30756,6 +30836,7 @@ function commitArticleDraftHandler(deps) {
         id2 = newId("article_create_draft", result, isArticleId);
         measured = settleCommitUsage(result.usage, ARTICLE_UNITS, approved?.bound.usd_micros, quote?.ceiling.usd_micros, [], "commit_article_draft");
       } catch (error2) {
+        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account);
         observeFailure(deps.observations, call.account, error2);
         throw error2;
       }
@@ -30810,7 +30891,9 @@ function accountsListHandler(deps) {
       const byName = new Map(servers.map((server) => [server.name, server]));
       const attempted = deps.profiles.filter((profile) => {
         const state = byName.get(serverFor(profile.alias));
-        return state === void 0 || state.status === "connected";
+        const connected = state === void 0 || state.status === "connected";
+        if (!connected) deps.readCache?.clear(profile.alias);
+        return connected;
       });
       const targets = attempted.map((profile) => ({
         account: profile.alias,
@@ -30830,6 +30913,7 @@ function accountsListHandler(deps) {
       for (const profile of attempted) {
         try {
           const answer = await provider.me(profile.alias, call);
+          deps.readCache?.setMe(profile.alias, answer.user);
           observeOwner(deps.observations, profile.alias, answer.user);
           accounts.push({
             account: profile.alias,
@@ -30838,7 +30922,8 @@ function accountsListHandler(deps) {
             ...answer.user.name === void 0 ? {} : { name: answer.user.name },
             active: true
           });
-        } catch {
+        } catch (error2) {
+          if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) deps.readCache?.clear(profile.alias);
         }
       }
       const measured = settleReadCounts(meter.counts(), units, "accounts_list");
@@ -30954,6 +31039,7 @@ function dmsInboxHandler(deps) {
         const complete = kept.length === items.length && !dropped;
         return answer(kept, complete ? unread : null);
       } catch (error2) {
+        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account);
         observeFailure(deps.observations, call.account, error2);
         throw withCostEvidence(error2, meter.counts());
       }
@@ -30962,8 +31048,13 @@ function dmsInboxHandler(deps) {
 }
 
 // src/handlers/feed.ts
+import { createHash as createHash7 } from "node:crypto";
 var PAGE_SIZE = 100;
+var POLL_PAGE_SIZE = 10;
 var BOOKMARK_PAGE = 50;
+var BOOKMARK_POLL_PAGE = 10;
+var TIMELINE_MAX_POSTS = 3200;
+var TIMELINE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1e3;
 var KNOWN_BOOKMARKS = 5;
 var BOOKMARK_REACH = 800;
 var BOOKMARK_MARGIN = 100;
@@ -30973,7 +31064,14 @@ var FIELDS3 = {
   "post.fields": "created_at,author_id,conversation_id,text,note_tweet",
   "user.fields": "username,name"
 };
+var FIELDS_NO_EXPANSIONS = {
+  "post.fields": "created_at,author_id,conversation_id,text,note_tweet"
+};
 var POST_ID = /^\d{1,19}$/;
+var OWNER_HASH = /^[0-9a-f]{16}$/;
+function ownerDigest(user) {
+  return createHash7("sha256").update(`x-owner:${user.id}`).digest("hex").slice(0, 16);
+}
 var LABELS = { mentions: "mention", bookmarks: "bookmark", timeline: "timeline" };
 var byId = (left, right) => BigInt(left.id) < BigInt(right.id) ? -1 : BigInt(left.id) > BigInt(right.id) ? 1 : 0;
 var byOldest = (left, right) => {
@@ -30994,8 +31092,9 @@ function shorten(text6, max) {
   if (code >= 55296 && code <= 56319) end -= 1;
   return `${text6.slice(0, end)}\u2026`;
 }
-function postEvent(account, feed, post) {
-  const author = post.author;
+function postEvent(account, feed, post, readCache) {
+  const cached2 = post.author !== void 0 && post.author.username === void 0 && post.author.name === void 0 ? readCache?.getAuthor(account, post.author.id) : void 0;
+  const author = cached2 === void 0 ? post.author : { id: post.author.id, ...cached2.username === void 0 ? {} : { username: cached2.username }, ...cached2.name === void 0 ? {} : { name: cached2.name } };
   const first = post.text.split("\n").find((line) => line.trim() !== "")?.trim() ?? "";
   return makeEvent({
     source: feed,
@@ -31025,42 +31124,67 @@ function postEvent(account, feed, post) {
 async function walkFeed(walk) {
   return walk.feed === "bookmarks" ? bookmarks(walk) : window(walk);
 }
-function pageInput(me, size, extra) {
-  return { id: me.id, max_results: size, ...FIELDS3, ...extra };
+function pageInput(me, size, extra, expandAuthors = true) {
+  return { id: me.id, max_results: size, ...expandAuthors ? FIELDS3 : FIELDS_NO_EXPANSIONS, ...extra };
 }
 async function window(walk) {
-  const { provider, account, feed, me, limit, maxBytes, now, call } = walk;
+  const { provider, account, feed, me, limit, maxBytes, now, call, readCache } = walk;
   const state = walk.state;
   const start = state.p === void 0 && (state.t ?? 0) > now;
   if (start) return { state, events: [], more: false, cost: { posts: 0, authors: 0, users: 0 } };
   let reads = walk.reads;
   let cost2 = { posts: 0, authors: 0, users: 0 };
   let gap;
-  if (state.p !== void 0 && reads >= 2) {
-    const check2 = await provider.page(account, feed, { id: me.id, max_results: 5, until_id: (BigInt(state.p) + 1n).toString(), "post.fields": "created_at" }, call);
-    reads -= 1;
-    cost2 = add(cost2, { posts: check2.posts_read, authors: check2.authors_read, users: 0 });
-    if (check2.posts.length === 0) gap = { reason: "expired", since: iso(state.w ?? state.t ?? now) };
+  const isPoll = state.p !== void 0 && state.u === void 0 && state.d === void 0;
+  const isInitialTimeline = feed === "timeline" && state.p === void 0 && state.u === void 0 && state.w === void 0;
+  const isIdleTimelineCheck = state.u === void 0 && state.d === void 0 && (isPoll || state.w !== void 0);
+  const timelineFloor = feed === "timeline" ? now - TIMELINE_MAX_AGE_MS : void 0;
+  let effectiveStart = state.t ?? 0;
+  if (feed === "timeline" && timelineFloor !== void 0) {
+    if (isIdleTimelineCheck && now - (state.w ?? state.t ?? now) > TIMELINE_MAX_AGE_MS) {
+      effectiveStart = timelineFloor;
+      gap = { reason: "expired", since: iso(state.w ?? state.t ?? now) };
+    } else if (isInitialTimeline && (state.t ?? 0) < timelineFloor) {
+      effectiveStart = timelineFloor;
+      gap = { reason: "expired", since: iso(state.t ?? timelineFloor) };
+    }
   }
+  const nextStateBase = state.p === void 0 && effectiveStart !== state.t ? { ...state, t: effectiveStart } : state;
   const found = /* @__PURE__ */ new Map();
   let token;
   let complete = false;
   const followed = /* @__PURE__ */ new Set();
+  const pageSize = Math.min(limit, isPoll ? POLL_PAGE_SIZE : PAGE_SIZE);
+  const expandAuthors = !isPoll;
   while (reads > 0) {
-    const time4 = state.p === void 0 ? iso(Math.max(state.t ?? 0, X_EARLIEST)) : void 0;
-    const input = pageInput(me, Math.min(limit, PAGE_SIZE), {
-      ...time4 === void 0 ? { since_id: state.p } : { start_time: time4 },
-      ...state.u === void 0 ? {} : { until_id: state.u },
-      ...token === void 0 ? {} : { pagination_token: token }
-    });
+    const time4 = nextStateBase.p === void 0 ? iso(Math.max(effectiveStart, X_EARLIEST)) : void 0;
+    const input = pageInput(
+      me,
+      pageSize,
+      {
+        ...time4 === void 0 ? { since_id: nextStateBase.p } : { start_time: time4 },
+        ...nextStateBase.u === void 0 ? {} : { until_id: nextStateBase.u },
+        ...token === void 0 ? {} : { pagination_token: token }
+      },
+      expandAuthors
+    );
     const page = await provider.page(account, feed, input, call);
     reads -= 1;
     cost2 = add(cost2, { posts: page.posts_read, authors: page.authors_read, users: 0 });
+    readCache?.rememberAuthors(account, page.posts);
     for (const post of page.posts) {
-      if (post.created < (state.t ?? 0)) continue;
-      if (state.p !== void 0 && BigInt(post.id) <= BigInt(state.p)) continue;
-      if (state.u !== void 0 && BigInt(post.id) >= BigInt(state.u)) continue;
+      if (post.created < effectiveStart) continue;
+      if (nextStateBase.p !== void 0 && BigInt(post.id) <= BigInt(nextStateBase.p)) continue;
+      if (nextStateBase.u !== void 0 && BigInt(post.id) >= BigInt(nextStateBase.u)) continue;
       found.set(post.id, post);
+    }
+    if (feed === "timeline" && found.size >= TIMELINE_MAX_POSTS) {
+      complete = true;
+      if (page.next !== void 0 && gap === void 0) {
+        const oldest = [...found.values()].sort(byId)[0];
+        gap = { reason: "expired", since: iso(oldest?.created ?? effectiveStart) };
+      }
+      break;
     }
     if (page.next === void 0 || followed.has(page.next)) {
       complete = true;
@@ -31077,33 +31201,40 @@ async function window(walk) {
     cost: cost2,
     ...gap === void 0 ? {} : { gap }
   });
+  if (!complete && posts.length > 0 && nextStateBase.p !== void 0 && BigInt(posts[0].id) <= BigInt(nextStateBase.p) + 1n) {
+    complete = true;
+  }
   if (!complete) {
-    return answer(posts.length === 0 ? state : { ...state, u: posts[0].id, d: 1 }, [], true);
+    return answer(posts.length === 0 ? nextStateBase : { ...nextStateBase, u: posts[0].id, d: 1 }, [], true);
   }
   if (posts.length === 0) {
-    if (state.u === void 0) return answer(state, [], false);
-    const more = state.d === 1;
-    return answer({ ...state, p: (BigInt(state.u) - 1n).toString(), u: void 0, d: void 0 }, [], more);
+    if (nextStateBase.u === void 0) {
+      const ackTip2 = feed === "timeline" ? { w: now } : {};
+      return answer({ ...nextStateBase, d: void 0, ...ackTip2 }, [], false);
+    }
+    const more = nextStateBase.d === 1;
+    const ackTip = !more && feed === "timeline" ? { w: now } : {};
+    return answer({ ...nextStateBase, p: (BigInt(nextStateBase.u) - 1n).toString(), u: void 0, d: more ? 1 : void 0, ...ackTip }, [], more);
   }
-  const events2 = posts.map((post) => postEvent(account, feed, post));
+  const events2 = posts.map((post) => postEvent(account, feed, post, readCache));
   const count = fitPage(events2, limit, maxBytes);
   const listed = events2.slice(0, count);
   const lastListed = posts[count - 1];
-  if (lastListed === void 0) return answer(state, [], true);
+  if (lastListed === void 0) return answer(nextStateBase, [], true);
   if (count < posts.length) {
     const end = posts.at(-1);
-    if (end === void 0) return answer(state, [], true);
-    const cap = state.u ?? (BigInt(end.id) + 1n).toString();
-    return answer({ ...state, p: lastListed.id, u: cap, w: lastListed.created }, listed, true);
+    if (end === void 0) return answer(nextStateBase, [], true);
+    const cap = nextStateBase.u ?? (BigInt(end.id) + 1n).toString();
+    return answer({ ...nextStateBase, p: lastListed.id, u: cap, w: lastListed.created, ...nextStateBase.u === void 0 ? { d: void 0 } : {} }, listed, true);
   }
-  if (state.u !== void 0) {
-    const more = state.d === 1;
-    return answer({ ...state, p: (BigInt(state.u) - 1n).toString(), u: void 0, d: void 0, w: lastListed.created }, listed, more);
+  if (nextStateBase.u !== void 0) {
+    const more = nextStateBase.d === 1;
+    return answer({ ...nextStateBase, p: (BigInt(nextStateBase.u) - 1n).toString(), u: void 0, d: more ? 1 : void 0, w: !more && feed === "timeline" ? now : lastListed.created }, listed, more);
   }
-  return answer({ ...state, p: lastListed.id, w: lastListed.created }, listed, false);
+  return answer({ ...nextStateBase, p: lastListed.id, w: feed === "timeline" ? now : lastListed.created, d: void 0 }, listed, false);
 }
 async function bookmarks(walk) {
-  const { provider, account, me, limit, maxBytes, now, call } = walk;
+  const { provider, account, me, limit, maxBytes, now, call, readCache } = walk;
   const state = walk.state;
   let reads = walk.reads;
   let cost2 = { posts: 0, authors: 0, users: 0 };
@@ -31142,9 +31273,10 @@ async function bookmarks(walk) {
       const page = await provider.page(account, "bookmarks", pageInput(me, size, { ...FIELDS3, ...token2 === void 0 ? {} : { pagination_token: token2 } }), call);
       reads -= 1;
       cost2 = add(cost2, { posts: page.posts_read, authors: page.authors_read, users: 0 });
+      readCache?.rememberAuthors(account, page.posts);
       newest2 = [...newest2 ?? [], ...page.posts.map((post) => post.id)].filter((id2, index, all) => all.indexOf(id2) === index).slice(0, KNOWN_BOOKMARKS);
       const posts = skipNow2.length === 0 ? page.posts : page.posts.filter((post) => !skipNow2.includes(post.id));
-      const events2 = posts.filter((post) => post.created >= start).map((post) => postEvent(account, "bookmarks", post)).sort(byOldest);
+      const events2 = posts.filter((post) => post.created >= start).map((post) => postEvent(account, "bookmarks", post, readCache)).sort(byOldest);
       const fit = fitPage(events2, limit - listed2.length, maxBytes);
       if (fit < events2.length) {
         const kept = events2.slice(0, fit);
@@ -31188,15 +31320,16 @@ async function bookmarks(walk) {
   while (true) {
     const room = limit - listed.length;
     if (reads <= 0 || room <= 0) return answer(stateOf2(true), listedPage(), true);
-    const size = Math.min(BOOKMARK_PAGE, room);
-    const page = await provider.page(account, "bookmarks", pageInput(me, size, { ...FIELDS3, ...token === void 0 ? {} : { pagination_token: token } }), call);
+    const size = Math.min(BOOKMARK_POLL_PAGE, room);
+    const page = await provider.page(account, "bookmarks", pageInput(me, size, token === void 0 ? {} : { pagination_token: token }, false), call);
     reads -= 1;
     cost2 = add(cost2, { posts: page.posts_read, authors: page.authors_read, users: 0 });
+    readCache?.rememberAuthors(account, page.posts);
     newest = [...newest ?? [], ...page.posts.map((post) => post.id)].filter((id2, index, all) => all.indexOf(id2) === index).slice(0, KNOWN_BOOKMARKS);
     const posts = skipNow.length === 0 ? page.posts : page.posts.filter((post) => !skipNow.includes(post.id));
     const stop = posts.findIndex((post) => known.includes(post.id));
     const fresh = (stop === -1 ? posts : posts.slice(0, stop)).filter((post) => post.created >= start);
-    const events2 = fresh.map((post) => postEvent(account, "bookmarks", post)).sort(byOldest);
+    const events2 = fresh.map((post) => postEvent(account, "bookmarks", post, readCache)).sort(byOldest);
     const fit = fitPage(events2, limit - listed.length, maxBytes);
     if (fit < events2.length) {
       const kept = events2.slice(0, fit);
@@ -31223,31 +31356,41 @@ var checked = (value) => value === 1 ? 1 : void 0;
 var tokenValue = (value) => typeof value === "string" && /^[A-Za-z0-9_.:-]{1,200}$/.test(value) ? value : void 0;
 var ids = (value) => Array.isArray(value) && value.length <= KNOWN_BOOKMARKS && value.every((entry) => typeof entry === "string" && POST_ID.test(entry)) ? value : void 0;
 var listedIds = (value) => Array.isArray(value) && value.length > 0 && value.length <= BOOKMARK_PAGE && value.every((entry) => typeof entry === "string" && POST_ID.test(entry)) ? value : void 0;
+var ownerHashValue = (value) => typeof value === "string" && OWNER_HASH.test(value) ? value : void 0;
 var record4 = (value) => typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
 function windowState(value) {
   const data = record4(value);
-  const [p, t, u, w, d] = [optional2(data["p"], id), optional2(data["t"], time3), optional2(data["u"], id), optional2(data["w"], time3), optional2(data["d"], checked)];
-  if (p === false || t === false || u === false || w === false || d === false || p === void 0 && t === void 0) return void 0;
+  const [p, t, u, w, d, oh] = [
+    optional2(data["p"], id),
+    optional2(data["t"], time3),
+    optional2(data["u"], id),
+    optional2(data["w"], time3),
+    optional2(data["d"], checked),
+    optional2(data["oh"], ownerHashValue)
+  ];
+  if (p === false || t === false || u === false || w === false || d === false || oh === false || oh === void 0 || p === void 0 && t === void 0) return void 0;
   return {
     ...p === void 0 ? {} : { p },
     ...t === void 0 ? {} : { t },
     ...u === void 0 ? {} : { u },
     ...w === void 0 ? {} : { w },
-    ...d === void 0 ? {} : { d }
+    ...d === void 0 ? {} : { d },
+    oh
   };
 }
 function bookmarkState(value) {
   const data = record4(value);
-  const [k, t, r, n, w, o, s] = [
+  const [k, t, r, n, w, o, s, oh] = [
     optional2(data["k"], ids),
     optional2(data["t"], time3),
     optional2(data["r"], tokenValue),
     optional2(data["n"], ids),
     optional2(data["w"], time3),
     optional2(data["o"], checked),
-    optional2(data["s"], listedIds)
+    optional2(data["s"], listedIds),
+    optional2(data["oh"], ownerHashValue)
   ];
-  if (k === false || t === false || r === false || n === false || w === false || o === false || s === false || k === void 0 && t === void 0 && o === void 0) return void 0;
+  if (k === false || t === false || r === false || n === false || w === false || o === false || s === false || oh === false || oh === void 0 || k === void 0 && t === void 0 && o === void 0) return void 0;
   return {
     ...k === void 0 ? {} : { k },
     ...t === void 0 ? {} : { t },
@@ -31255,7 +31398,8 @@ function bookmarkState(value) {
     ...n === void 0 ? {} : { n },
     ...w === void 0 ? {} : { w },
     ...o === void 0 ? {} : { o },
-    ...s === void 0 ? {} : { s }
+    ...s === void 0 ? {} : { s },
+    oh
   };
 }
 var feedState = (feed, value) => feed === "bookmarks" ? bookmarkState(value) : windowState(value);
@@ -31342,8 +31486,18 @@ function eventsListHandler(deps) {
       const meter = createCostMeter();
       const provider = meteredProvider(deps.provider, meter);
       try {
-        const identity = await provider.me(call.account, call);
-        observeOwner(deps.observations, call.account, identity.user);
+        const cachedMe = deps.readCache?.getMe(call.account);
+        const identity = cachedMe === void 0 ? await provider.me(call.account, call) : { user: cachedMe, cost: { posts: 0, authors: 0, users: 0 } };
+        if (cachedMe === void 0) {
+          deps.readCache?.setMe(call.account, identity.user);
+          observeOwner(deps.observations, call.account, identity.user);
+        }
+        const digest = ownerDigest(identity.user);
+        if (parsed.value.cursor !== void 0 && state.oh !== digest) {
+          throw new RegisterError(
+            refusal("CURSOR_INVALID", `the cursor belongs to a different X account owner for alias "${call.account}"`, `Call events_list without a cursor, with since, to start again.`)
+          );
+        }
         const read = await walkFeed({
           provider,
           account: call.account,
@@ -31355,11 +31509,16 @@ function eventsListHandler(deps) {
           maxBytes: declared === void 0 ? 65536 : maxBytesOf(declared),
           reads: deps.maxCalls - 1,
           now,
-          call
+          call,
+          readCache: deps.readCache
         });
+        if (cachedMe !== void 0) observeOwner(deps.observations, call.account, identity.user);
         const screened = screenEvents(read.events);
         const measured = settleReadCounts(meter.counts(), units, "events_list");
-        const cursor = encodeBoundCursor({ plugin: PLUGIN, source: feed, account: call.account }, read.state);
+        const cursor = encodeBoundCursor(
+          { plugin: PLUGIN, source: feed, account: call.account },
+          { ...read.state, oh: digest }
+        );
         const gap = read.gap;
         const result = eventsListResult(
           { source: feed, account: call.account, owner: ownerOf2(identity.user) },
@@ -31376,6 +31535,7 @@ function eventsListHandler(deps) {
         );
         return result;
       } catch (error2) {
+        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account);
         observeFailure(deps.observations, call.account, error2);
         throw withCostEvidence(error2, meter.counts());
       }
@@ -31418,6 +31578,7 @@ function probeHandler(deps) {
       const provider = meteredProvider(deps.provider, meter);
       try {
         const answer = await provider.me(call.account, call);
+        deps.readCache?.setMe(call.account, answer.user);
         observeOwner(deps.observations, call.account, answer.user);
         const measured = settleReadCounts(meter.counts(), units, "probe");
         return probeResult(
@@ -31425,6 +31586,7 @@ function probeHandler(deps) {
           { cost: { units: measured } }
         );
       } catch (error2) {
+        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account);
         observeFailure(deps.observations, call.account, error2);
         throw withCostEvidence(error2, meter.counts());
       }
@@ -31488,6 +31650,7 @@ function revokeHandler(deps) {
       plannedPlan(call.plan, "revoke", (output) => output["account"] === call.account && output["revoked"] === true);
       call.signal.throwIfAborted();
       deps.observations.clear(call.account);
+      deps.readCache?.clear(call.account);
       await deps.revokeAccount?.(call.account, call.signal);
       return { output: { account: call.account, revoked: true }, trust: TRUST };
     }
@@ -31538,21 +31701,24 @@ function statusHandler(deps) {
 
 // src/handlers/index.ts
 function createHandlers(deps) {
+  const readCache = deps.readCache ?? createReadCache({ now: deps.now });
+  const withCache = { ...deps, readCache };
   const actions = {
     manifest: deps.manifest,
     provider: deps.provider,
     observations: deps.observations,
+    readCache,
     cost: deps.cost,
     now: deps.now
   };
   return {
     status: statusHandler(deps),
-    accounts_list: accountsListHandler(deps),
-    probe: probeHandler(deps),
-    events_list: eventsListHandler(deps),
-    dms_inbox: dmsInboxHandler(deps),
+    accounts_list: accountsListHandler(withCache),
+    probe: probeHandler(withCache),
+    events_list: eventsListHandler(withCache),
+    dms_inbox: dmsInboxHandler(withCache),
     plan_revoke: planRevokeHandler(),
-    revoke: revokeHandler(deps),
+    revoke: revokeHandler(withCache),
     plan_post_create: planPostCreateHandler(actions),
     commit_post_create: commitPostCreateHandler(actions),
     plan_chat_send: planChatSendHandler(actions),

@@ -21,7 +21,8 @@ question; a missing price is no reason to refuse, and the question says the pric
 It is for a person who reads X through an agent, and for a team that keeps a work account and a personal one apart.
 Each alias signs in with the person's own X developer app, so one alias's token never reads another alias's posts. Every
 X call is metered to that app's developer account, every metered call asks for confirmation even under `all`, and each
-page reports measured units while disclosing that X's unit prices are not evidenced in this repository.
+page reports measured units; documented X unit rates are recorded in `fixtures/pricing.json` (retrieved `2026-12-27`),
+while effective per-call USD depends on app type and 24-hour UTC deduplication.
 
 ## How it fits together
 

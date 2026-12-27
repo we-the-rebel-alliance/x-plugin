@@ -4,6 +4,8 @@ import { TRUST } from "@we-the-rebel-alliance/plugin-contract/events"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
 import { serverFor, type Observations } from "../accounts.js"
+import type { ReadCache } from "../provider/cache.js"
+import { ProviderError } from "../provider/errors.js"
 import type { Provider } from "../provider/index.js"
 import { beginPaidRead, costRequestOf, settleReadCounts, type CostAuthority, type CostUnitCount } from "./paid.js"
 import { createCostMeter, EMPTY, meteredProvider, observeOwner } from "./shared.js"
@@ -38,6 +40,7 @@ interface AccountsListDeps {
   readonly profiles: readonly AccountProfile[]
   readonly provider: Provider
   readonly observations: Observations
+  readonly readCache?: ReadCache | undefined
   readonly cost?: CostAuthority | undefined
   readonly now: () => number
 }
@@ -55,7 +58,9 @@ export function accountsListHandler(deps: AccountsListDeps) {
       const byName = new Map(servers.map((server) => [server.name, server] as const))
       const attempted = deps.profiles.filter((profile) => {
         const state = byName.get(serverFor(profile.alias))
-        return state === undefined || state.status === "connected"
+        const connected = state === undefined || state.status === "connected"
+        if (!connected) deps.readCache?.clear(profile.alias)
+        return connected
       })
       const targets = attempted.map((profile) => ({
         account: profile.alias,
@@ -75,6 +80,7 @@ export function accountsListHandler(deps: AccountsListDeps) {
       for (const profile of attempted) {
         try {
           const answer = await provider.me(profile.alias, call)
+          deps.readCache?.setMe(profile.alias, answer.user)
           observeOwner(deps.observations, profile.alias, answer.user)
           accounts.push({
             account: profile.alias,
@@ -83,7 +89,8 @@ export function accountsListHandler(deps: AccountsListDeps) {
             ...(answer.user.name === undefined ? {} : { name: answer.user.name }),
             active: true,
           })
-        } catch {
+        } catch (error) {
+          if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) deps.readCache?.clear(profile.alias)
           // A signed-out or unavailable alias is omitted; status reports its state.
         }
       }

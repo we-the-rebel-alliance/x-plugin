@@ -29,7 +29,7 @@ that belong to a declared action ask every time (the action shows more before yo
 every restored metered tool asks every time through the per-call classifier, and `read-only` denies every non-read call.
 On plain OpenCode, metered own methods (`accounts_list` when connected, `probe`, `events_list`, `dms_inbox` and every
 `commit_*`) run after the person approves the forced confirmation question; a missing price is no reason to refuse,
-and the question says the price is unknown. X's unit prices are not evidenced in this repository: the sources declare
+and the question says the price is unknown. Documented X unit rates are recorded in `fixtures/pricing.json` (retrieved `2026-12-27`), while effective per-call USD depends on app type and 24-hour UTC deduplication, so the sources declare
 `cost: { class: "metered" }` with no price units, and a host cost authority enforces a finite microdollar bound and
 current ceiling only when configured. A commit without reported MCP `usage` succeeds when no USD bound is set. Every
 metered read and change asks the host even under `access: all`, and each action declares its combined effects; no
@@ -40,14 +40,14 @@ grant, and a commit nudges `rpc.x.changed` for each source it changed.
 
 ## Publishes
 
-`v0.0.0-beta.3` is a beta release for OpenCode 2.6.7 with contract capabilities wire version 2. Its three files are:
+`v0.0.0-beta.4` is a beta release for OpenCode 2.6.7 with contract capabilities wire version 2. Its three files are:
 
-- `we-the-rebel-alliance-x-plugin-0.0.0-beta.3.tgz`, the packed plugin. It installs through the `./server` entry for
+- `we-the-rebel-alliance-x-plugin-0.0.0-beta.4.tgz`, the packed plugin. It installs through the `./server` entry for
   OpenCode's plugin API and carries the contract's manifest at wire version 2.
 - `conformance.json`, the `plugin-kit` conformance report for `@we-the-rebel-alliance/plugin-contract` `v0.0.0-beta.3`.
 - `SHA256SUMS`, the SHA-256 digest of the tarball and the conformance report.
 
-Install `github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.3`; `dist/` is committed, so
+Install `github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.4`; `dist/` is committed, so
 the install runs no build. Nothing is published to npm.
 
 ## Consumes

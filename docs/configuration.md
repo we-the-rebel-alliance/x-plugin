@@ -19,7 +19,7 @@ The options and their defaults, generated from `capabilities.options`.
 ## Install
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.3
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.4
 ```
 
 ## One account
@@ -32,7 +32,7 @@ the app's OAuth 2.0 client id.
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.3",
+      "package": "github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.4",
       "options": {
         "access": "ask-changes",
         "accounts": {
@@ -66,8 +66,9 @@ Sign in to `x-work` and `x-personal` separately. With two aliases a call that na
 ## Metered reads and priced bounds
 
 `maxCalls` bounds the X reads one `events_list` call makes, the account lookup included; the default is 4. Each page
-reports the measured counts it returned in `cost.units`. X's unit prices are not evidenced in this repository: no
-pricing document URL, retrieval date or price revision is recorded, so the sources declare
+reports the measured counts it returned in `cost.units`. Documented X unit rates are recorded in `fixtures/pricing.json`
+(retrieved `2026-12-27` from `https://docs.x.com/x-api/getting-started/pricing`), while effective per-call USD depends on
+app type and 24-hour UTC deduplication, so the sources declare
 `cost: { class: "metered" }` with no price units and no USD amount is derived. Every metered call asks the host even
 under `access: all`. A change preview carries a structured cost with a host-verified finite microdollar bound, current
 ceiling and price provenance, or discloses that the unit price and USD bound are unknown. Raw pass-through MCP writes

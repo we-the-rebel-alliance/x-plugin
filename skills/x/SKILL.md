@@ -1,6 +1,6 @@
 ---
 name: x
-description: "X: posts, profiles, x.com links, mentions, timelines, bookmarks, chat inbox, trends, news, credit balance, sign-in. Metered calls ask every time and report measured units when returned; X prices are unknown. Feeds personal; new post public. For any change use x-write."
+description: "X: posts, profiles, x.com links, mentions, timelines, bookmarks, chat inbox, trends, news, credit balance, sign-in. Metered calls ask every time and report measured units when returned; see fixtures/pricing.json for documented rates. Feeds personal; new post public. For any change use x-write."
 ---
 # X
 
@@ -38,8 +38,9 @@ the x-work_ prefix is `work`'s server `x-work`, and the x_ prefix is `default`'s
 
 Every metered call asks the host for confirmation even under `access: all`, including `accounts_list`, `probe`,
 `events_list`, `dms_inbox`, every vendor read tool, every restored raw write, send, delete, export and admin tool and
-every sensitive read. X's unit prices are not evidenced in this
-repository: no pricing document URL, retrieval date or price revision is recorded. Never invent a rate, convert an
+every sensitive read. Documented X unit rates are recorded in `fixtures/pricing.json` (retrieved `2026-12-27` from
+`https://docs.x.com/x-api/getting-started/pricing`), though effective per-call USD depends on app type and 24-hour UTC
+deduplication. Never invent a rate, convert an
 unpriced count to dollars or state an unknown cost as fact. Use the structured preview cost when a host supplies a
 finite bound and provenance, or say that the unit price and USD bound are unknown and wait for the host ask. If a
 refusal happens after a metered read, the refusal names the actual units X reported, discloses that their USD price is
@@ -53,8 +54,9 @@ usage after dispatch is uncertain: keep the reservation, report what is known an
 
 ## The metered reads
 
-Every vendor read below asks even under `all`; say that X exposes no evidenced unit price and never quote a dollar
-rate before the call.
+Every vendor read below asks even under `all`; note that effective per-call USD depends on app type and 24-hour UTC
+deduplication (documented rates are in `fixtures/pricing.json`, retrieved `2026-12-27`), and never quote a per-call dollar
+total before the call.
 
 - A handle question starts with `tools.x.get_users_by_username`: `username`, `user.fields`
   "username,name,public_metrics" as one comma-separated string, never an array. A miss: say only that X returned not

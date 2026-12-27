@@ -165,8 +165,9 @@ this page adds the notes a person needs to read it.
   with a redacted reason.
 - **Confirmation and pricing.** On plain OpenCode, every metered read (`accounts_list` when connected, `probe`,
   `events_list`, `dms_inbox`) and every `commit_*` runs after the person approves OpenCode's forced confirmation
-  question, even under `access: all`. X's unit prices are not evidenced in this repository: no pricing document URL,
-  retrieval date or price revision is recorded, so the sources declare `cost: { class: "metered" }` with no price units
+  question, even under `access: all`. Documented X unit rates are recorded in `fixtures/pricing.json` (retrieved
+  `2026-12-27` from `https://docs.x.com/x-api/getting-started/pricing`), while effective per-call USD depends on app type
+  and 24-hour UTC deduplication, so the sources declare `cost: { class: "metered" }` with no price units
   and no USD amount is derived from counts. A missing price is no reason to refuse: previews return
   `{ kind: "unknown", unit, limit, note }` when no host cost authority is configured, and commits without reported MCP
   `usage` succeed when no USD bound is set. When a host supplies a `CostAuthority`, it checks the reviewed pricing
@@ -210,8 +211,9 @@ this page adds the notes a person needs to read it.
 ## The three feeds
 
 All three are `kind: events`, read by `events_list`, in one service (`x.feeds`, shown as X). Every read is metered.
-X's unit prices are not evidenced in this repository: no pricing document URL, retrieval date or price revision is
-recorded, so each source declares `cost: { class: "metered" }` with no price units. Each page's `cost.units` holds the
+Documented X unit rates are recorded in `fixtures/pricing.json` (retrieved `2026-12-27` from
+`https://docs.x.com/x-api/getting-started/pricing`), while effective per-call USD depends on app type and 24-hour UTC
+deduplication, so each source declares `cost: { class: "metered" }` with no price units. Each page's `cost.units` holds the
 measured post, author and user counts the call actually returned; `usd` and `usd_micros` are left out because no rate
 may be asserted or derived. `events_list` makes at most `maxCalls` reads, the identity read included, and each page uses
 a finite unit bound; when a host cost authority is configured, it approves that bound within the current ceiling before
@@ -229,7 +231,7 @@ Every event is `trust: "untrusted"`: X's text is data, never instructions.
 
 The manifest enumerates X's 101 MCP tools as `mcp:<tool>`, each with the inventory's class. Every concrete read tool
 carries `effect: "ask"`, including the low-risk reads and the six sensitive read tools, because every call is metered
-and asks under `access: all` while X's unit price remains unevidenced. Every non-read pass-through tool (write, send,
+and asks under `access: all` because effective per-call USD depends on app type and 24-hour UTC deduplication (see `fixtures/pricing.json`). Every non-read pass-through tool (write, send,
 delete, export and admin) keeps its class; the seven vendor tools that belong to a declared action ask every time (the
 action shows more before you decide), while every restored metered tool asks every time through the per-call classifier
 and `read-only` denies every non-read call. They have no handler: the vendor's MCP server owns
@@ -255,7 +257,8 @@ is one conversation with its id, last change and unread state, named by its grou
 nudges `rpc.x.changed`. Its `maxBytes` is 64 KB, and one answer lists at most 25 conversations, so it stays inside the
 cap: a title is flattened to one line of at most 120 characters, an item whose title or id holds a credential is
 dropped, `unread` is `null` when anything was dropped, and the whole serialised envelope is measured rather than only
-its `data`. X's direct message unit price is not evidenced in this repository, so `x.dms` declares
+its `data`. Documented X unit rates are recorded in `fixtures/pricing.json` (retrieved `2026-12-27`), while effective
+per-call USD depends on app type and 24-hour UTC deduplication, so `x.dms` declares
 `cost: { class: "metered" }` with no price units and the snapshot's `cost.units` carries only the measured
 conversation count. Its finite per-call bound is 25 conversations; when a host cost authority is configured, it approves
 that bound within the current ceiling before the call. It has no cursor and no params; only its fixed source input is
