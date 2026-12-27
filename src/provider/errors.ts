@@ -32,4 +32,4 @@ export interface ServerState {
 }
 
 /** The sign-in sentence for an alias and its server. */
-export const signInNext = (server: string) => `Sign in to X for this account: run /connect and choose ${server}, or opencode mcp auth ${server}.`
+export const signInNext = (server: string) => `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}.`

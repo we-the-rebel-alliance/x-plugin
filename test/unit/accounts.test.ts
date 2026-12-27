@@ -1,9 +1,12 @@
 // The profile, the MCP server it builds, and the options an installation can get wrong.
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync, statSync } from "node:fs"
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
-import { maxCallsOf, revokeAliasConnection, serverConfig } from "../../src/accounts.js"
+import { maxCallsOf, revokeAliasConnection, serverConfig, serverSignal } from "../../src/accounts.js"
 import { manifest } from "../../src/manifest.js"
 import { OAUTH_PORT_ENV, OAUTH_REDIRECT_ENV } from "../../src/oauth.js"
+import { signInNext } from "../../src/provider/errors.js"
 import { X_ENDPOINT, X_REDIRECT_URI, X_REVOKE_URL, X_SCOPES } from "../../src/provider/index.js"
 
 const ENV = "X_TEST_CLIENT_SECRET"
@@ -168,4 +171,35 @@ test("the connection screen describes the requested X scopes, with no extra or h
   expect(connection.instructions).toContain("requested")
   expect(connection.instructions).toContain("granted")
   expect(connection.setup).toEqual({ kind: "provider_registration", audience: "admin" })
+})
+
+describe("serverSignal and sign-in instructions", () => {
+  test("pending is not ready and needs_auth without an error covers first or lapsed sign-in", () => {
+    expect(serverSignal({ name: "x-work", status: "pending" })).toEqual({
+      state: "error",
+      reason: "the server is still connecting",
+    })
+    expect(serverSignal({ name: "x-work", status: "needs_auth" })).toEqual({
+      state: "needs_sign_in",
+      reason: "x-work needs a sign-in.",
+    })
+    expect(serverSignal({ name: "x-work", status: "connected" })).toEqual({ state: "ready" })
+  })
+
+  test("no source file sends a person to /connect for an MCP server", () => {
+    const srcRoot = fileURLToPath(new URL("../../src", import.meta.url))
+    const walk = (dir: string, out: string[] = []): string[] => {
+      for (const entry of readdirSync(dir)) {
+        const full = join(dir, entry)
+        if (statSync(full).isDirectory()) walk(full, out)
+        else if (full.endsWith(".ts")) out.push(full)
+      }
+      return out
+    }
+    const offenders = walk(srcRoot).filter((file) => readFileSync(file, "utf8").includes("/connect"))
+    expect(offenders).toEqual([])
+    const step = signInNext("x-work")
+    expect(step).toBe("Open /mcps, choose x-work and sign in, or run: opencode mcp auth x-work.")
+    expect(step.length).toBeLessThanOrEqual(200)
+  })
 })

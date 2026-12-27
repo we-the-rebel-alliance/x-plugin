@@ -124,12 +124,13 @@ load `x-write`.
 
 ## Sign-in and status
 
-OpenCode owns sign-in: run `/connect` and choose X, or `opencode mcp auth x` for the `default` alias and
-`opencode mcp auth x-work` for `work`. The host shows the requested scopes before sign-in and the scopes X actually
-granted after it; a connection is not verified merely because a browser callback returned. Never ask for a password or
-token and never render provider-controlled sign-in HTML. `tools.x.status` gives each alias's state and one next step.
-`needs_sign_in` means that alias's token expired: sign that alias in again. `SCOPE_MISSING` on a call means the X app
-lacks the scope: the host offers a fresh sign-in for that alias with the scope; do not retry the call in a loop.
+OpenCode owns sign-in: open `/mcps`, choose `x` (or `x-<alias>`) and sign in, or run `opencode mcp auth x` for the
+`default` alias and `opencode mcp auth x-work` for `work`. The host shows the requested scopes before sign-in and the
+scopes X actually granted after it; a connection is not verified merely because a browser callback returned. Never ask
+for a password or token and never render provider-controlled sign-in HTML. `tools.x.status` gives each alias's state
+and one next step. `needs_sign_in` means that alias needs a sign-in: sign in to its server. `SCOPE_MISSING` on a call
+means the X app lacks the scope: the host offers a fresh sign-in for that alias with the scope; do not retry the call
+in a loop.
 `UNAVAILABLE` means X could not be reached or the outcome is uncertain: read status and check X usage, and do not retry
 automatically.
 

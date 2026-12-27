@@ -47,9 +47,15 @@ export function statusHandler(deps: StatusDeps) {
       for (const profile of deps.profiles) {
         signals[profile.alias] = signalOf(serverSignal(byName.get(serverFor(profile.alias))), deps.observations.failureOf(profile.alias), deps.observations.ownerOf(profile.alias))
       }
+      const pending = new Set(
+        deps.profiles
+          .filter((profile) => byName.get(serverFor(profile.alias))?.status === "pending" && deps.observations.failureOf(profile.alias) === undefined)
+          .map((profile) => profile.alias),
+      )
       const accounts = accountStatuses(deps.profiles, signals)
-      accountEvents.record(accounts, { traceparent: call.traceparent, tracestate: call.tracestate })
-      return statusAnswer({
+      // A server that is connecting says nothing about the account, so the recorder keeps the state it last saw.
+      accountEvents.record(accounts.filter((account) => !pending.has(account.alias)), { traceparent: call.traceparent, tracestate: call.tracestate })
+      const answer = statusAnswer({
         manifest: deps.manifest,
         version: deps.version,
         hostVersion: deps.hostVersion,
@@ -57,6 +63,10 @@ export function statusHandler(deps: StatusDeps) {
         problems,
         unguardedAgents: await call.unguardedAgents(),
       })
+      if (pending.size > 0 && answer.state !== "error") {
+        return { ...answer, state: "error", nextStep: "Ask again in a few seconds." }
+      }
+      return answer
     },
   }
 }

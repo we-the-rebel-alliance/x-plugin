@@ -142,7 +142,8 @@ function unreachable(tool: string, server: string, state: ServerLookup): Provide
     return new ProviderError("UNAVAILABLE", `OpenCode lists no X MCP server named ${server}, so ${tool} cannot run`, `Add the ${server} MCP server, sign in, then read the status.`)
   }
   if (state.status === "needs_auth") {
-    return new ProviderError("NEEDS_SIGN_IN", `X's ${server} needs a sign-in: ${redacted(state.error ?? "the credential was refused")}`, signInNext(server))
+    const detail = state.error === undefined ? `${server} needs a sign-in` : `${server} needs a sign-in: ${redacted(state.error)}`
+    return new ProviderError("NEEDS_SIGN_IN", detail, signInNext(server))
   }
   if (state.status === "disabled") {
     return new ProviderError("UNAVAILABLE", `the ${server} MCP server is disabled, so ${tool} cannot run`, `Enable ${server} in the person's MCP settings.`)

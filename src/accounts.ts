@@ -206,11 +206,12 @@ export function signalOf(server: AccountSignal | undefined, failure: ObservedFai
   }
 }
 
-/** The account signal one MCP server state gives: a refused credential is `needs_sign_in`, never an older code. */
+/** The account signal one MCP server state gives: `pending` is not ready, and `needs_auth` covers first or lapsed sign-in. */
 export function serverSignal(state: ServerState | undefined): AccountSignal | undefined {
   if (state === undefined) return undefined
-  if (state.status === "connected" || state.status === "pending") return { state: "ready" }
-  if (state.status === "needs_auth") return { state: "needs_sign_in", reason: state.error ?? "X refused the credential" }
+  if (state.status === "connected") return { state: "ready" }
+  if (state.status === "pending") return { state: "error", reason: "the server is still connecting" }
+  if (state.status === "needs_auth") return { state: "needs_sign_in", reason: state.error ?? `${state.name} needs a sign-in.` }
   if (state.status === "disabled") return { state: "error", reason: "the X MCP server is disabled" }
   return { state: "error", reason: state.error ?? "the X MCP server failed" }
 }
