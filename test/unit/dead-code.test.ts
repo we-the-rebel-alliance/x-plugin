@@ -138,7 +138,7 @@ describe("no dead code", () => {
       const budgetFile = join(state, "daily-limits.json")
       const handlers = createHandlers({
         manifest,
-        version: "0.0.0-beta.5",
+        version: "0.0.0-beta.6",
         hostVersion: "2.6.7",
         profiles: plan.value.accounts,
         provider,
@@ -180,7 +180,7 @@ describe("no dead code", () => {
       // `events_list` reads the identity and one feed's own read, for every feed, with nothing else.
       const eventsHandlers = createHandlers({
         manifest,
-        version: "0.0.0-beta.5",
+        version: "0.0.0-beta.6",
         hostVersion: "2.6.7",
         profiles: plan.value.accounts,
         provider,

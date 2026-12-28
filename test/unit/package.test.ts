@@ -32,7 +32,7 @@ const npm = (...args: string[]) =>
 describe("the package", () => {
   test("is the standard's name, version, exports and files, with devDependencies only", () => {
     expect(pkg.name).toBe("@we-the-rebel-alliance/x-plugin")
-    expect(pkg.version).toBe("0.0.0-beta.5")
+    expect(pkg.version).toBe("0.0.0-beta.6")
     expect(pkg.exports).toEqual({
       "./server": "./dist/index.js",
       "./package.json": "./package.json",
@@ -45,7 +45,7 @@ describe("the package", () => {
     expect(pkg.dependencies).toBeUndefined()
     expect(pkg.peerDependencies).toBeUndefined()
     expect(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"]).toBe(
-      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.3",
+      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.9",
     )
     expect(pkg.devDependencies["@opencode/plugin"]).toBe("2.6.7")
     expect(pkg.devDependencies["@opencode/sdk"]).toBe("2.6.7")
