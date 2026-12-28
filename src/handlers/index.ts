@@ -48,6 +48,7 @@ interface HandlerDeps {
   readonly now: () => number
   readonly problems: () => readonly string[]
   readonly revokeAccount?: ((alias: string, signal: AbortSignal) => Promise<void>) | undefined
+  readonly broker?: Parameters<typeof statusHandler>[0]["broker"]
 }
 
 /** Every handler, by the method name the manifest declares. */

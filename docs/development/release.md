@@ -1,7 +1,7 @@
 # Release
 
 A release is a tag, not an npm package. A host installs a release as
-`github:we-the-rebel-alliance/x-plugin#v<version>`. `v0.0.0-beta.6` is a beta release for OpenCode 2.6.7.
+`github:we-the-rebel-alliance/x-plugin#v<version>`. `v0.0.10` is a release for OpenCode 2.6.7.
 
 ## Prepare the release
 
@@ -41,7 +41,7 @@ tarball carries the runtime, the skills and the icons, and nothing else.
 ## Install the release
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.6
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.10
 ```
 
 A Git install does not update by itself: remove the exact tag and add the next one.

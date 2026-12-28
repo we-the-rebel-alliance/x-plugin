@@ -42,6 +42,7 @@ interface AccountsListDeps {
   readonly observations: Observations
   readonly readCache?: ReadCache | undefined
   readonly cost?: CostAuthority | undefined
+  readonly broker?: { readonly isBroker: (alias: string) => boolean } | undefined
   readonly now: () => number
 }
 
@@ -54,9 +55,12 @@ export function accountsListHandler(deps: AccountsListDeps) {
     output: ACCOUNTS_SCHEMA,
     async run(_input: Readonly<Record<string, unknown>>, call: Pick<MethodCall, "account" | "door" | "sessionID" | "signal">) {
       call.signal.throwIfAborted()
-      const servers = await deps.provider.servers().catch(() => [])
+      const isBroker = (alias: string) => deps.broker?.isBroker(alias) === true
+      const hasOAuthAlias = deps.profiles.some((profile) => !isBroker(profile.alias))
+      const servers = hasOAuthAlias ? await deps.provider.servers().catch(() => []) : []
       const byName = new Map(servers.map((server) => [server.name, server] as const))
       const attempted = deps.profiles.filter((profile) => {
+        if (isBroker(profile.alias)) return true
         const state = byName.get(serverFor(profile.alias))
         const connected = state === undefined || state.status === "connected"
         // Keep the last verified owner in `owners.json` until an explicit auth error (`NEEDS_SIGN_IN`/`SCOPE_MISSING`) or `revoke`.

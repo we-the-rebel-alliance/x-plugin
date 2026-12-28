@@ -9,9 +9,45 @@ import { accountName, type AccountProfile, type AccountSignal } from "@we-the-re
 import type { Manifest, Owner } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { forwardsCallbackPort, redirectChoiceFrom, type RedirectChoice } from "./oauth.js"
 import { DEFAULT_DAILY_LIMITS, type DailyLimits } from "./provider/daily-budget.js"
+import { hasHostConnectorToken, type BrokerTokenCache } from "./provider/broker.js"
 import type { ServerState } from "./provider/errors.js"
 import { FEEDS, PLUGIN, redirectUriFor, X_CALLBACK_PORT, X_ENDPOINT, X_REVOKE_URL, X_SCOPES } from "./provider/index.js"
 import type { OwnerStore } from "./provider/owner-store.js"
+
+/** How one X account alias authenticates: OpenCode MCP OAuth or host connector-token broker. */
+type AccountAuthMode = "oauth" | "broker"
+
+/**
+ * Effective auth mode for one alias: explicit `mode` wins; any BYO developer app config (`clientId`, `X_CLIENT_ID`,
+ * `clientSecretEnv`, `redirectUri`, `oauth`) stays on `"oauth"`; otherwise a managed host connector bridge selects
+ * `"broker"`, and stock OpenCode stays on `"oauth"`.
+ */
+export function effectiveAuthMode(
+  account: AccountProfile,
+  options: Readonly<Record<string, unknown>>,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): AccountAuthMode {
+  const profile = account.profile ?? {}
+  const explicit = profile["mode"]
+  if (explicit === "broker" || explicit === "oauth") return explicit
+  const hasByoOAuth =
+    text(profile["clientId"]) !== undefined ||
+    text(profile["clientSecretEnv"]) !== undefined ||
+    text(profile["redirectUri"]) !== undefined ||
+    portOf(profile["callbackPort"]) !== undefined ||
+    profile["oauth"] !== undefined ||
+    text(options["clientId"]) !== undefined ||
+    text(options["clientSecretEnv"]) !== undefined ||
+    text(options["redirectUri"]) !== undefined ||
+    portOf(options["callbackPort"]) !== undefined ||
+    options["oauth"] !== undefined ||
+    text(env["X_CLIENT_ID"]) !== undefined ||
+    text(env["X_OAUTH_REDIRECT_URI"]) !== undefined ||
+    text(env["X_OAUTH_CALLBACK_PORT"]) !== undefined
+  if (hasByoOAuth) return "oauth"
+  if (text(options["connectorTokenEndpoint"]) !== undefined || hasHostConnectorToken(env)) return "broker"
+  return "oauth"
+}
 
 /** One X MCP server, as the host takes it. */
 interface RemoteServer {
@@ -281,8 +317,13 @@ export async function revokeAliasConnection(
   alias: string,
   signal: AbortSignal,
   send: typeof globalThis.fetch = globalThis.fetch,
+  broker?: { readonly isBroker: (alias: string) => boolean; readonly cache: BrokerTokenCache },
 ): Promise<void> {
   signal.throwIfAborted()
+  if (broker?.isBroker(alias) === true) {
+    broker.cache.invalidate(alias)
+    return
+  }
   const serverName = serverFor(alias)
   const mcpListed = await ctx.mcp.list().catch(() => undefined)
   const server = mcpListed?.data.find((entry) => entry.name === serverName)

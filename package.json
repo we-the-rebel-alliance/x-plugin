@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/x-plugin",
-  "version": "0.0.0-beta.6",
+  "version": "0.0.10",
   "private": true,
   "description": "X for OpenCode: X's MCP tools per account, and one events read each for mentions, bookmarks and the timeline",
   "license": "MIT",
@@ -95,6 +95,14 @@
           "additionalProperties": {
             "type": "object",
             "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "oauth",
+                  "broker"
+                ],
+                "description": "How this account authenticates: oauth uses OpenCode's MCP OAuth server, broker requests short-lived connector tokens from the host. When omitted, a managed host connector bridge selects broker unless a client ID or OAuth redirect is configured."
+              },
               "clientId": {
                 "type": "string",
                 "minLength": 1,
@@ -177,6 +185,11 @@
               "description": "The local port that address forwards to, from 1 to 65535. Set beside redirectUri."
             }
           }
+        },
+        "connectorTokenEndpoint": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional host connector-token broker URL for broker-mode accounts (defaults to OPENCODE_CONNECTOR_TOKEN_URL or the host bridge)."
         },
         "clientId": {
           "type": "string",
@@ -2853,7 +2866,7 @@
     "@opencode/plugin": "2.6.7",
     "@opencode/sdk": "2.6.7",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.9",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.1",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "vitest": "5.1.1",

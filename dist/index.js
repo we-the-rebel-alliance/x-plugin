@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/x-plugin 0.0.0-beta.6. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/x-plugin 0.0.10. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -7370,7 +7370,7 @@ var require_dist = __commonJS({
 // src/index.ts
 import { Plugin } from "@opencode/plugin";
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-62OUMTSC.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-3GXA6EEI.js
 import { randomBytes } from "node:crypto";
 var SUBJECT_KINDS = ["tenant", "acct", "org", "host", "agent", "session", "turn", "call", "routine", "device"];
 var PSEUDONYM_KINDS = ["tenant", "acct", "org", "host", "agent", "session", "turn", "call", "routine", "device", "ip", "ref"];
@@ -7420,7 +7420,7 @@ function traceHeaders(trace) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-4557PJBH.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-4MOQNNFW.js
 var PRIVATE_KEY_BLOCK = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|$)/g;
 var SHAPED = Object.freeze([
   // At a word start, with a key-like tail: 20 or more key characters, letters and digits.
@@ -7542,14 +7542,14 @@ function secretKinds(text6) {
   return [...new Set(secretFindings(text6).map((finding) => finding.kind))];
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-7T7Q52MR.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KFRRSU5C.js
 var __defProp2 = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
     __defProp2(target, name, { get: all[name], enumerable: true });
 };
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-74XNO7EZ.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-UOJDHX52.js
 var schemas_exports2 = {};
 __export(schemas_exports2, {
   ZodAny: () => ZodAny,
@@ -16174,7 +16174,7 @@ function preprocess(fn, schema) {
   });
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-L3NE5BTK.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-2ZM6CFJK.js
 var iso_exports = {};
 __export(iso_exports, {
   ZodISODate: () => ZodISODate,
@@ -16930,7 +16930,7 @@ function fromJSONSchema(schema, params) {
   return convertSchema(normalized, ctx);
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-XL6N6BMU.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-QOB3SVGX.js
 import { createHash } from "node:crypto";
 function canonicalJson(value) {
   return write(value, /* @__PURE__ */ new Set());
@@ -17542,7 +17542,7 @@ function validator(name, schema) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-3O2EYLES.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-HE247U2X.js
 import { createHash as createHash2 } from "node:crypto";
 import { isIPv4, isIPv6 } from "node:net";
 import { randomUUID } from "node:crypto";
@@ -18966,7 +18966,7 @@ function createEventLog(options) {
 }
 var SUBJECT_SET = new Set(SUBJECT_KINDS);
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-K5XC4CTG.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-S2LSFEXC.js
 var plain = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function paramSchemaOf(spec) {
   if (!plain(spec)) return void 0;
@@ -18987,7 +18987,7 @@ function paramSchemaProblems(spec, what) {
   return [];
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-OMJNFPQF.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-PDZJNHYP.js
 var MANIFEST_VERSION = 2;
 var OPENCODE_RANGE = "2.6.7";
 var TESTED_OPENCODE = OPENCODE_RANGE;
@@ -19034,7 +19034,7 @@ var SCOPE_KEY_KINDS = ["set", "scalar", "opaque"];
 var DETAIL_FIELDS = ["external_id", "kind", "occurred_at", "url", "thread", "actors", "labels", "hash"];
 var ACTION_EVENT_FIELDS = [...DETAIL_FIELDS, "source", "account", "reply_to", "audience", "domains"];
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-Z2CRGC6Z.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-YASOASEL.js
 import { createHash as createHash3 } from "node:crypto";
 var MAX_CURSOR_LENGTH = 1024;
 var CURSOR_VERSION = 2;
@@ -19081,7 +19081,7 @@ function decodeBoundCursor(binding, cursor) {
   return { ok: true, state };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-46UIKIBK.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-6HHIMZVK.js
 import { createHash as createHash4 } from "node:crypto";
 var URL_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]{0,31}$/;
 var URL_SCHEMES_MAX = 8;
@@ -19984,7 +19984,7 @@ function eventsListResult(identity, events2, cursor, more, extras = {}) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-QY6X6X4M.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-5Z7WPNTT.js
 var text2 = (max) => string2().max(max);
 var httpsUrl = string2().max(2048).refine((value) => {
   try {
@@ -20178,7 +20178,7 @@ function inlineOutputSchema(schema) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-LFWWEA7S.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-JWQ44YFG.js
 var CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 var ACCOUNT_ALIAS = /^[a-z][a-z0-9_]{0,31}$/;
 var KID = /^[A-Za-z0-9._:-]{1,64}$/;
@@ -20230,7 +20230,7 @@ function hashProblem(value, what) {
   return typeof value === "string" && HASH.test(value) ? void 0 : `${what} is not a sha256:<64 lowercase hex digits> hash`;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-P5RZU5T7.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-O6WZOBU5.js
 var plain2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var METHOD_NAME = /^[a-z][a-z0-9_]*$/;
 var MCP_METHOD_NAME = /^mcp:(?:[A-Za-z0-9][A-Za-z0-9_.-]{0,99}|\*)$/;
@@ -20309,6 +20309,7 @@ var accountsAttribution = strictObject({
 var accountsInfo = strictObject({
   via: _enum(ACCOUNT_MECHANISMS),
   profile: strictObject({ $ref: literal(PROFILE_REF, { error: `must be { "$ref": "${PROFILE_REF}" }` }) }).describe("A JSON-Schema $ref to the profile schema in options.").optional(),
+  dynamicProfile: record(string2(), unknown()).describe("Optional closed JSON Schema governing runtime-added account profiles (accounts_add), separate from static options.accounts.").optional(),
   owner: string2().regex(SCHEME, { error: "must be a scheme such as mailto" }),
   attribution: accountsAttribution.optional()
 }).describe("How accounts work. Absent: the plugin signs in to nothing.");
@@ -21172,7 +21173,7 @@ function maxBytesOf(source2) {
   return source2.maxBytes ?? MAX_BYTES_DEFAULT;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-ZQU4I26V.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-UDMMPCPN.js
 import { readFileSync as readFileSync2 } from "node:fs";
 import { homedir } from "node:os";
 import { resolve as resolve2 } from "node:path";
@@ -21401,6 +21402,13 @@ async function resolveFromEndpoint(endpoint, audience, account, options, isExpli
         "Check the declared audience and project, then try again."
       );
     }
+    if (response.status === 429) {
+      return fail(
+        "RATE_LIMITED",
+        `the host rate-limited resource token requests for ${audience}`,
+        "Wait briefly, then try again."
+      );
+    }
     if (response.status < 200 || response.status >= 300) {
       const detail2 = safeDetail(plain3(body) ? body["message"] ?? body["error"] : body);
       return fail(
@@ -21452,12 +21460,30 @@ async function resolveFromBridge(bridge, audience, account, options, source2) {
       });
     }
     if (plain3(raw) && raw["ok"] === false) {
-      const code = raw["code"];
+      const status = typeof raw["status"] === "number" ? raw["status"] : void 0;
+      const trimmedCode = typeof raw["code"] === "string" ? raw["code"].trim() : "";
+      const upperCode = trimmedCode.toUpperCase();
+      const lowerCode = trimmedCode.toLowerCase();
       const detail2 = safeDetail(raw["what"] ?? raw["message"] ?? raw["error"]);
-      const next = safeDetail(raw["next"]) || (options.project === void 0 ? "Sign in, or ask the host to grant this session access." : "Ask the host owner or operator to allow this audience and project membership.");
-      if (code === "PERMISSION_DENIED" || code === "INPUT_INVALID" || code === "UNAVAILABLE" || code === "NEEDS_SIGN_IN") {
-        return fail(code, detail2 === "" ? `the host could not issue a resource token for ${audience}` : detail2, next);
+      const rawNext = safeDetail(raw["next"]);
+      const defaultNext = options.project === void 0 ? "Sign in, or ask the host to grant this session access." : "Ask the host owner or operator to allow this audience and project membership.";
+      const isDeniedCode = upperCode === "PERMISSION_DENIED" || lowerCode === "forbidden" || lowerCode === "access_denied" || lowerCode === "scope_not_allowed" || lowerCode === "principal_disabled" || upperCode === "PROJECT_UNBOUND" || upperCode === "PROJECT_FORBIDDEN";
+      if (isDeniedCode || status === 403 || status === 404) {
+        return fail("PERMISSION_DENIED", detail2 === "" ? `the host could not issue a resource token for ${audience}` : detail2, rawNext || defaultNext);
       }
+      if (upperCode === "INPUT_INVALID" || lowerCode === "invalid_request" || upperCode === "PROJECT_INVALID" || upperCode === "PROJECT_UNKNOWN" || status === 400 || status === 422) {
+        return fail("INPUT_INVALID", detail2 === "" ? `the host could not issue a resource token for ${audience}` : detail2, rawNext || defaultNext);
+      }
+      if (upperCode === "NEEDS_SIGN_IN" || status === 401) {
+        return fail("NEEDS_SIGN_IN", detail2 === "" ? `the host could not issue a resource token for ${audience}` : detail2, rawNext || defaultNext);
+      }
+      if (upperCode === "UNAVAILABLE" || lowerCode === "unavailable" || status !== void 0 && status >= 500) {
+        return fail("UNAVAILABLE", detail2 === "" ? `the host could not issue a resource token for ${audience}` : detail2, rawNext || defaultNext);
+      }
+      if (upperCode === "RATE_LIMITED" || lowerCode === "rate_limited" || upperCode === "OVERLOADED" || lowerCode === "overloaded" || status === 429) {
+        return fail("RATE_LIMITED", detail2 === "" ? `the host rate-limited resource token requests for ${audience}` : detail2, rawNext || "Wait briefly, then try again.");
+      }
+      return fail("NEEDS_SIGN_IN", detail2 === "" ? `the host could not issue a resource token for ${audience}` : detail2, rawNext || defaultNext);
     }
     const parsed = parseTokenPayload(raw, audience, source2, Date.now());
     if (parsed !== void 0) return projectScopedResult(parsed, audience, options.project);
@@ -21470,18 +21496,25 @@ async function resolveFromBridge(bridge, audience, account, options, source2) {
     const status = plain3(error2) && typeof error2["status"] === "number" ? error2["status"] : void 0;
     const rawCode = plain3(error2) && typeof error2["code"] === "string" ? error2["code"].trim() : "";
     const upper = rawCode.toUpperCase();
-    if (status === 403 || status === 404 || upper === "PERMISSION_DENIED" || rawCode === "forbidden" || rawCode === "access_denied" || rawCode === "scope_not_allowed" || upper === "PROJECT_UNBOUND" || upper === "PROJECT_FORBIDDEN") {
+    const lower = rawCode.toLowerCase();
+    if (status === 403 || status === 404 || upper === "PERMISSION_DENIED" || lower === "forbidden" || lower === "access_denied" || lower === "scope_not_allowed" || lower === "principal_disabled" || upper === "PROJECT_UNBOUND" || upper === "PROJECT_FORBIDDEN") {
       return fail(
         "PERMISSION_DENIED",
         `the host denied a resource token for ${audience}${options.project === void 0 ? "" : ` in project ${options.project}`}`,
         options.project === void 0 ? "Ask your workspace administrator to allow this resource." : "Ask your workspace administrator to allow this audience and project membership."
       );
     }
-    if (status === 400 || status === 422 || upper === "INPUT_INVALID" || rawCode === "invalid_request" || upper === "PROJECT_INVALID" || upper === "PROJECT_UNKNOWN") {
+    if (status === 400 || status === 422 || upper === "INPUT_INVALID" || lower === "invalid_request" || upper === "PROJECT_INVALID" || upper === "PROJECT_UNKNOWN") {
       return fail("INPUT_INVALID", `the host rejected the resource token request for ${audience}`, "Check the declared audience and project, then try again.");
     }
-    if (status !== void 0 && status >= 500 || upper === "UNAVAILABLE" || rawCode === "unavailable") {
+    if (status === 401 || upper === "NEEDS_SIGN_IN") {
+      return fail("NEEDS_SIGN_IN", `the host could not authenticate the resource token request for ${audience}`, "Sign in, then try again.");
+    }
+    if (status !== void 0 && status >= 500 || upper === "UNAVAILABLE" || lower === "unavailable") {
       return fail("UNAVAILABLE", `the host resource token service is unavailable for ${audience}`, "Check the host resource token service and try again.");
+    }
+    if (status === 429 || upper === "RATE_LIMITED" || lower === "rate_limited" || upper === "OVERLOADED" || lower === "overloaded") {
+      return fail("RATE_LIMITED", `the host rate-limited resource token requests for ${audience}`, "Wait briefly, then try again.");
     }
     return fail(
       "NEEDS_SIGN_IN",
@@ -21730,23 +21763,53 @@ function readConnectorBridge(name) {
     return void 0;
   }
 }
-function classifyConnectorError(error2, kind) {
-  const codeField = plain3(error2) && typeof error2["code"] === "string" ? error2["code"] : void 0;
-  const detail2 = safeDetail(error2);
-  const lower = detail2.toLowerCase();
-  const prefix = codeField === "PERMISSION_DENIED" || codeField === "INPUT_INVALID" || codeField === "UNAVAILABLE" || codeField === "NEEDS_SIGN_IN" ? codeField : detail2.startsWith("PERMISSION_DENIED:") || lower.includes("forbidden") || lower.includes("scope_not_allowed") || lower.includes("principal_disabled") || lower.includes("403") ? "PERMISSION_DENIED" : detail2.startsWith("INPUT_INVALID:") || lower.includes("invalid") || lower.includes("400") ? "INPUT_INVALID" : detail2.startsWith("UNAVAILABLE:") || lower.includes("unavailable") || lower.includes("timeout") || lower.includes("network") || lower.includes("econn") || lower.includes("502") || lower.includes("503") ? "UNAVAILABLE" : "NEEDS_SIGN_IN";
+function classifyConnectorError(error2, kind, structuredDetail = "", structuredNext = "") {
+  const status = plain3(error2) && typeof error2["status"] === "number" ? error2["status"] : void 0;
+  const codeField = plain3(error2) && typeof error2["code"] === "string" ? error2["code"].trim() : void 0;
+  const upperCode = codeField?.toUpperCase();
+  const lowerCode = codeField?.toLowerCase();
+  const rawDetail = structuredDetail !== "" ? structuredDetail : safeDetail(error2);
+  const lower = rawDetail.toLowerCase();
+  const isDeniedCode = upperCode === "PERMISSION_DENIED" || lowerCode === "forbidden" || lowerCode === "access_denied" || lowerCode === "scope_not_allowed" || lowerCode === "principal_disabled";
+  const isInputCode = upperCode === "INPUT_INVALID" || lowerCode === "invalid_request";
+  const isUnavailableCode = upperCode === "UNAVAILABLE" || lowerCode === "unavailable";
+  const isNeedsSignInCode = upperCode === "NEEDS_SIGN_IN";
+  const isRateLimitedCode = upperCode === "RATE_LIMITED" || lowerCode === "rate_limited" || upperCode === "OVERLOADED" || lowerCode === "overloaded";
+  const prefix = (
+    // Consistent precedence with resourceToken and serviceTicket: denial > input > auth > unavailable > rate limit.
+    isDeniedCode || status === 403 || status === 404 ? "PERMISSION_DENIED" : isInputCode || status === 400 || status === 422 ? "INPUT_INVALID" : isNeedsSignInCode || status === 401 ? "NEEDS_SIGN_IN" : isUnavailableCode || status !== void 0 && status >= 500 ? "UNAVAILABLE" : isRateLimitedCode || status === 429 ? "RATE_LIMITED" : status !== void 0 ? "NEEDS_SIGN_IN" : rawDetail.startsWith("PERMISSION_DENIED:") ? "PERMISSION_DENIED" : rawDetail.startsWith("INPUT_INVALID:") ? "INPUT_INVALID" : rawDetail.startsWith("NEEDS_SIGN_IN:") ? "NEEDS_SIGN_IN" : rawDetail.startsWith("UNAVAILABLE:") ? "UNAVAILABLE" : rawDetail.startsWith("RATE_LIMITED:") ? "RATE_LIMITED" : lower.includes("forbidden") || lower.includes("scope_not_allowed") || lower.includes("principal_disabled") || /(?:status|http)\s*[:=]?\s*403\b/.test(lower) ? "PERMISSION_DENIED" : lower.includes("unauthorized") || /(?:status|http)\s*[:=]?\s*401\b/.test(lower) ? "NEEDS_SIGN_IN" : lower.includes("invalid") || /(?:status|http)\s*[:=]?\s*400\b/.test(lower) ? "INPUT_INVALID" : lower.includes("unavailable") || lower.includes("timeout") || lower.includes("network") || lower.includes("econn") || /(?:status|http)\s*[:=]?\s*50[23]\b/.test(lower) ? "UNAVAILABLE" : lower.includes("rate_limited") || lower.includes("rate limit") || lower.includes("too many requests") || lower.includes("overloaded") || /(?:status|http)\s*[:=]?\s*429\b|\b429\s+too\s+many\s+requests\b/.test(lower) ? "RATE_LIMITED" : "NEEDS_SIGN_IN"
+  );
+  const safeWhat = structuredDetail;
   switch (prefix) {
+    case "RATE_LIMITED":
+      return fail(
+        "RATE_LIMITED",
+        safeWhat === "" ? `the host rate-limited connector token requests for ${kind}` : safeWhat,
+        structuredNext || "Wait briefly, then try again."
+      );
     case "PERMISSION_DENIED":
-      return fail("PERMISSION_DENIED", detail2 === "" ? `the host denied a connector token for ${kind}` : detail2, "Ask your workspace administrator to allow this connector.");
+      return fail(
+        "PERMISSION_DENIED",
+        safeWhat === "" ? `the host denied a connector token for ${kind}` : safeWhat,
+        structuredNext || "Ask your workspace administrator to allow this connector."
+      );
     case "INPUT_INVALID":
-      return fail("INPUT_INVALID", detail2 === "" ? `the connector token request for ${kind} was invalid` : detail2, "Check the connector kind and requested scopes.");
+      return fail(
+        "INPUT_INVALID",
+        safeWhat === "" ? `the connector token request for ${kind} was invalid` : safeWhat,
+        structuredNext || "Check the connector kind and requested scopes."
+      );
     case "UNAVAILABLE":
-      return fail("UNAVAILABLE", detail2 === "" ? `the host connector token service is unavailable for ${kind}` : detail2, "Try again; if it keeps failing, check the host connector broker.");
+      return fail(
+        "UNAVAILABLE",
+        safeWhat === "" ? `the host connector token service is unavailable for ${kind}` : safeWhat,
+        structuredNext || "Try again; if it keeps failing, check the host connector broker."
+      );
     case "NEEDS_SIGN_IN":
       return fail(
         "NEEDS_SIGN_IN",
-        detail2 === "" ? `the host could not issue a connector token for ${kind}` : detail2,
-        `Authorize ${kind} in your workspace connector settings, then try again.`
+        safeWhat === "" ? `the host could not issue a connector token for ${kind}` : safeWhat,
+        structuredNext || `Authorize ${kind} in your workspace connector settings, then try again.`
       );
   }
 }
@@ -21812,6 +21875,13 @@ async function resolveConnectorFromEndpoint(endpoint, kind, account, options) {
       const detail2 = safeDetail(plain3(body) ? body["message"] ?? body["error"] : body);
       return fail("INPUT_INVALID", detail2 === "" ? `the host rejected the connector token request for ${kind}` : detail2, "Check the connector kind and requested scopes.");
     }
+    if (response.status === 429) {
+      return fail(
+        "RATE_LIMITED",
+        `the host rate-limited connector token requests for ${kind}`,
+        "Wait briefly, then try again."
+      );
+    }
     if (response.status < 200 || response.status >= 300) {
       const detail2 = safeDetail(plain3(body) ? body["message"] ?? body["error"] : body);
       return fail(
@@ -21861,13 +21931,9 @@ async function resolveConnectorFromBridge(bridge, kind, account, options) {
       raw = await bridge.token(kind, { ...callInput, session: options.sessionID });
     }
     if (plain3(raw) && raw["ok"] === false) {
-      const code = raw["code"];
       const detail2 = safeDetail(raw["what"] ?? raw["message"] ?? raw["error"]);
-      const next = safeDetail(raw["next"]) || `Authorize ${kind} in your workspace connector settings, then try again.`;
-      if (code === "PERMISSION_DENIED" || code === "INPUT_INVALID" || code === "UNAVAILABLE" || code === "NEEDS_SIGN_IN") {
-        return fail(code, detail2 === "" ? `the host could not issue a connector token for ${kind}` : detail2, next);
-      }
-      return classifyConnectorError({ code, message: detail2 }, kind);
+      const rawNext = safeDetail(raw["next"]);
+      return classifyConnectorError({ code: raw["code"], status: raw["status"] }, kind, detail2, rawNext);
     }
     const parsed = parseConnectorPayload(raw, kind, "host", Date.now());
     if (parsed !== void 0) return parsed;
@@ -21946,6 +22012,13 @@ async function connectorToken(kind, options = {}) {
 function isFunctionOnly(value) {
   return typeof value === "function";
 }
+function createConnectorTokenAccessor(defaults = {}) {
+  return {
+    token(kind, callOptions = {}) {
+      return connectorToken(kind, { ...defaults, ...callOptions });
+    }
+  };
+}
 var PROJECT_ROLES = ["owner", "manage", "edit", "view"];
 var ENV_NAME_RE = /^[A-Z_][A-Z0-9_]*$/;
 function resolveCredential(profile, env = process.env) {
@@ -21977,10 +22050,59 @@ function resolveCredential(profile, env = process.env) {
   return { ok: false, problems: [`options.accounts.${profile.alias}.credential.kind: must be "env" or "pasted"`] };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-3I6WT4AK.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-QXVJCGYA.js
 import { hostname as hostname3, userInfo } from "node:os";
 import { homedir as homedir2 } from "node:os";
 import { join } from "node:path";
+var DYNAMIC_ACCOUNT_PROFILE_FIELDS = [
+  "access",
+  "mode",
+  "method",
+  "auth",
+  "environment",
+  "region",
+  "accountId",
+  "clientId",
+  "attribution",
+  "features",
+  "scopes",
+  "oauth"
+];
+var DYNAMIC_OAUTH_FIELDS = ["clientId"];
+var ALLOWED_PROFILE_FIELD_SET = new Set(DYNAMIC_ACCOUNT_PROFILE_FIELDS);
+var ALLOWED_OAUTH_FIELD_SET = new Set(DYNAMIC_OAUTH_FIELDS);
+var MAX_IDENTIFIER_LEN = 256;
+var MAX_SCOPE_LEN = 256;
+var MAX_LIST_ITEMS = 64;
+var DYNAMIC_ACCOUNT_PROFILE_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    access: { type: "string", enum: ["read", "read-only", "ask-changes", "write", "all"] },
+    mode: { type: "string", minLength: 1, maxLength: 64 },
+    method: { type: "string", minLength: 1, maxLength: 64 },
+    auth: { type: "string", minLength: 1, maxLength: 64 },
+    environment: { type: "string", minLength: 1, maxLength: 64 },
+    region: { type: "string", minLength: 1, maxLength: 64 },
+    accountId: { type: "string", minLength: 1, maxLength: MAX_IDENTIFIER_LEN },
+    clientId: { type: "string", minLength: 1, maxLength: MAX_IDENTIFIER_LEN },
+    attribution: { type: "boolean" },
+    features: {
+      oneOf: [
+        { type: "array", maxItems: MAX_LIST_ITEMS, items: { type: "string", minLength: 1, maxLength: MAX_IDENTIFIER_LEN } },
+        { type: "object", additionalProperties: { type: "boolean" } }
+      ]
+    },
+    scopes: { type: "array", maxItems: MAX_LIST_ITEMS, items: { type: "string", minLength: 1, maxLength: MAX_SCOPE_LEN } },
+    oauth: {
+      type: "object",
+      properties: {
+        clientId: { type: "string", minLength: 1, maxLength: MAX_IDENTIFIER_LEN }
+      },
+      additionalProperties: false
+    }
+  },
+  additionalProperties: false
+};
 var plain4 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function localIdentity(identity = {}) {
   const user = identity.user ?? safeUser();
@@ -22167,9 +22289,8 @@ var ACCOUNTS_ADD_SCHEMA = {
       description: "Optional account alias: one lowercase letter, then up to 31 lowercase letters or digits (never default)."
     },
     profile: {
-      type: "object",
-      additionalProperties: true,
-      description: "Optional account profile matching the manifest's profile schema."
+      ...DYNAMIC_ACCOUNT_PROFILE_JSON_SCHEMA,
+      description: "Optional account profile matching the contract's closed allow-list and the manifest's profile schema."
     },
     label: {
       type: "string",
@@ -22848,14 +22969,14 @@ async function applyAccess(context, request) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-LH6RKXRG.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-VX3I2NKA.js
 var SEGMENT = "[A-Za-z0-9_$-]+(?:\\[\\])?";
 var PICK_PATH = new RegExp(`^${SEGMENT}(?:\\.${SEGMENT})*$`);
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-HK5DQ7BS.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-F2SBTNYG.js
 var DAY_MINUTES = 24 * 60;
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-X3WDZ6DS.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-NXIQWORR.js
 var plain5 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function shortfallOf(value) {
   if (!plain5(value)) return void 0;
@@ -22876,7 +22997,7 @@ function failure2(code, what, next, retryAfterSec) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-BCR6O7ZD.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-HUXVJQED.js
 var plain6 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function reject(code, what, next) {
   return { ok: false, code, what, next };
@@ -23038,7 +23159,7 @@ function parseHostCostCeiling(value) {
   return { ok: true, micros: value };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-WHNTIDMV.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-QLZBQIOU.js
 import { createHash as createHash5 } from "node:crypto";
 var GRANT_TYP = "plugin-contract-act+jwt";
 var GRANT_ALG = "Ed25519";
@@ -23179,7 +23300,7 @@ function canonicalScope2(scope2) {
   return out;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-4NELY6VY.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-LTFPDQB2.js
 import { createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { TextDecoder as TextDecoder2 } from "node:util";
 import { verify as verifySignature } from "node:crypto";
@@ -23610,7 +23731,7 @@ async function verify(request, requireStore) {
   return { ok: true, kid, claims: verified };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KIZ4Z4K3.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-S6OLMKIR.js
 import { createHash as createHash6, randomBytes as randomBytes2, randomUUID as randomUUID3 } from "node:crypto";
 import { chmodSync, existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync3 } from "node:fs";
 import { dirname as dirname2 } from "node:path";
@@ -25555,7 +25676,7 @@ async function authorizeHostExecution(provider, request) {
   return validateHostExecutionGrant(grant);
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-Y5UE56MY.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-ZETLDRVU.js
 var BUS_EVENTS = ["changed", "status", "account"];
 var BUS_STATES = ["ready", "needs_sign_in", "error"];
 var REASON_MAX2 = 160;
@@ -29753,6 +29874,17 @@ function createProvider(host2, mcpAllowance) {
   async function execute2(account, tool, input, call) {
     const context = call;
     context.signal.throwIfAborted();
+    if (host2.broker?.isBroker(account) === true) {
+      try {
+        const result = await host2.broker.callTool(account, tool, input, call);
+        context.signal.throwIfAborted();
+        return result;
+      } catch (error2) {
+        if (context.signal.aborted) throw error2;
+        if (error2 instanceof ProviderError) throw error2;
+        throw failure4(tool, error2, serverOf2(account), void 0);
+      }
+    }
     const server = serverOf2(account);
     const id2 = `${server}_${tool}`;
     const executor = (await host2.tools.list()).find((entry) => entry.id === id2);
@@ -30288,7 +30420,371 @@ function createDailyBudget(options = {}) {
   };
 }
 
+// src/provider/broker.ts
+import { randomUUID as randomUUID8 } from "node:crypto";
+var X_BROKER_KIND = "x";
+var REFRESH_MARGIN_MS = 3e4;
+var LOOPBACK_HOSTS2 = /* @__PURE__ */ new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+function validateConnectorTokenEndpoint(raw) {
+  const trimmed = raw.trim();
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error("OPTIONS_INVALID: options.connectorTokenEndpoint must be a valid URL. Next step: use an https:// URL or a loopback http:// URL.");
+  }
+  if (parsed.protocol === "https:") return parsed.toString();
+  if (parsed.protocol === "http:" && LOOPBACK_HOSTS2.has(parsed.hostname)) return parsed.toString();
+  throw new Error("OPTIONS_INVALID: options.connectorTokenEndpoint must use https:// (or http:// on loopback only). Next step: update or remove options.connectorTokenEndpoint.");
+}
+function usesHttpConnectorEndpoint(endpoint, env = process.env) {
+  if (typeof endpoint === "string" && endpoint.trim() !== "") return true;
+  const envUrl = env[CONNECTOR_TOKEN_URL_ENV];
+  return typeof envUrl === "string" && envUrl.trim() !== "";
+}
+function hasHostConnectorToken(env = process.env) {
+  if (usesHttpConnectorEndpoint(void 0, env)) return true;
+  try {
+    const target = globalThis;
+    const found = target[Symbol.for(DEFAULT_CONNECTOR_TOKEN_SYMBOL)];
+    if (typeof found === "function") return true;
+    if (typeof found === "object" && found !== null && !Array.isArray(found)) {
+      const bridge = found;
+      if (typeof bridge["connectorToken"] === "function" || typeof bridge["token"] === "function") return true;
+    }
+    const shared = target[Symbol.for(DEFAULT_RESOURCE_TOKEN_SYMBOL)];
+    if (typeof shared === "object" && shared !== null && !Array.isArray(shared)) {
+      if (typeof shared["connectorToken"] === "function") return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+var POLICY_DENIAL_RE = /(?:^|[^a-z])(principal_disabled|scope_not_allowed|unattended_ship_floor|access_denied|authority_denied)(?:$|[^a-z])/i;
+var UNCONFIGURED_RE = /not[\s_-]+(?:configured|set[\s_-]*up)|no\s+(?:oauth\s+)?client|missing\s+client|connector\s+(?:is\s+)?not[\s_-]+(?:configured|enabled|set[\s_-]*up)/i;
+var RATE_LIMIT_RE = /(?:\bHTTP\s*429\b|\banswered\s+429\b|\bstatus\s*[:=]?\s*429\b|\b429\s+too\s+many\s+requests\b|\btoo\s+many\s+requests\b|\brate[\s_-]*limit(?:ed|ing)?\b|\bslow[\s_-]*down\b|\boverloaded\b|\btoken\s+ceiling\s+reached\b|^\s*429\s*$)/i;
+var X_NOT_CONFIGURED_REASON = "Your administrator has not set up X yet";
+var X_NOT_CONFIGURED_NEXT = "Ask your organisation's administrator to set up X, then read status again.";
+function isNotConfiguredRefusal(code, message2) {
+  if (POLICY_DENIAL_RE.test(message2)) return false;
+  return (code === "PERMISSION_DENIED" || code === "NEEDS_SIGN_IN") && UNCONFIGURED_RE.test(message2);
+}
+var BrokerHttp401Error = class extends ProviderError {
+  constructor(tool) {
+    super("NEEDS_SIGN_IN", `X's ${tool} rejected the access token (HTTP 401)`, "Sign in to X again in your workspace connector settings.");
+  }
+};
+function normalizeExpiryMs(expiresAt, expiresIn, nowMs) {
+  if (expiresAt !== void 0 && Number.isFinite(expiresAt)) {
+    return expiresAt > 1e12 ? expiresAt : expiresAt * 1e3;
+  }
+  if (expiresIn !== void 0 && Number.isFinite(expiresIn)) {
+    return nowMs + Math.max(0, Math.floor(expiresIn)) * 1e3;
+  }
+  return void 0;
+}
+function cacheKeyOf(alias, sessionID) {
+  return `${alias}\0${sessionID ?? ""}`;
+}
+function scrubToken(message2, token) {
+  const trimmed = token.trim();
+  if (trimmed === "" || !message2.includes(trimmed)) return message2;
+  return message2.split(trimmed).join("[redacted]");
+}
+function failureFromConnector(result, alias) {
+  const what = redactReason(result.what.trim() !== "" ? result.what : `the host could not issue a connector token for X (${alias})`);
+  if (RATE_LIMIT_RE.test(result.what) || result.code === "RATE_LIMITED") {
+    return new ProviderError("RATE_LIMITED", what, "Wait for the rate limit window to reset and try again.");
+  }
+  if (isNotConfiguredRefusal(result.code, result.what)) {
+    return new ProviderError("NEEDS_SIGN_IN", X_NOT_CONFIGURED_REASON, X_NOT_CONFIGURED_NEXT);
+  }
+  if (result.code === "NEEDS_SIGN_IN") {
+    return new ProviderError(
+      "NEEDS_SIGN_IN",
+      what,
+      result.next.trim() !== "" ? redactReason(result.next) : `Authorise X for the account "${alias}" in your workspace connector settings, then try again.`
+    );
+  }
+  if (result.code === "PERMISSION_DENIED") {
+    return new ProviderError("SCOPE_MISSING", what, result.next.trim() !== "" ? redactReason(result.next) : "Ask your workspace administrator to allow X access for this account.");
+  }
+  if (result.code === "INPUT_INVALID") {
+    return new ProviderError("INPUT_INVALID", what, result.next.trim() !== "" ? redactReason(result.next) : "Check the X connector configuration and requested scopes.");
+  }
+  return new ProviderError("UNAVAILABLE", what, result.next.trim() !== "" ? redactReason(result.next) : "Try again; if it keeps failing, check the host connector broker.");
+}
+function createBrokerTokenCache(options = {}) {
+  const now = options.now ?? Date.now;
+  const scope2 = options.scopes !== void 0 && options.scopes.length > 0 ? options.scopes.join(" ") : void 0;
+  const accessor = createConnectorTokenAccessor({
+    ...options.endpoint === void 0 ? {} : { endpoint: options.endpoint },
+    ...options.orgId === void 0 ? {} : { orgId: options.orgId },
+    ...options.env === void 0 ? {} : { env: options.env },
+    ...options.fetch === void 0 ? {} : { fetch: options.fetch }
+  });
+  const cache2 = /* @__PURE__ */ new Map();
+  const keyGenerations = /* @__PURE__ */ new Map();
+  const aliasGenerations = /* @__PURE__ */ new Map();
+  const refreshedKeyGen = /* @__PURE__ */ new Map();
+  const refreshedKeyAliasGen = /* @__PURE__ */ new Map();
+  const keyGenOf = (key) => keyGenerations.get(key) ?? 0;
+  const aliasGenOf = (alias) => aliasGenerations.get(alias) ?? 0;
+  async function request(alias, callOptions = {}) {
+    const sessionID = callOptions.sessionID !== void 0 && callOptions.sessionID !== "" ? callOptions.sessionID : void 0;
+    return accessor.token(X_BROKER_KIND, {
+      account: alias,
+      ...sessionID === void 0 ? {} : { sessionID },
+      ...scope2 === void 0 ? {} : { scope: scope2, scopes: options.scopes },
+      ...callOptions.forceRefresh === true ? { forceRefresh: true } : {},
+      ...callOptions.signal === void 0 ? {} : { signal: callOptions.signal }
+    });
+  }
+  return {
+    async resolve(alias, callOptions = {}) {
+      const sessionID = callOptions.sessionID !== void 0 && callOptions.sessionID !== "" ? callOptions.sessionID : void 0;
+      const key = cacheKeyOf(alias, sessionID);
+      const keyGen = keyGenOf(key);
+      const aliasGen = aliasGenOf(alias);
+      const forceRefresh = callOptions.forceRefresh === true || (refreshedKeyGen.get(key) ?? 0) < keyGen || (refreshedKeyAliasGen.get(key) ?? 0) < aliasGen;
+      if (forceRefresh) {
+        cache2.delete(key);
+      } else {
+        const cached2 = cache2.get(key);
+        if (cached2 !== void 0 && (cached2.expiresAtMs === void 0 || now() + REFRESH_MARGIN_MS < cached2.expiresAtMs)) {
+          return cached2.token;
+        }
+      }
+      const result = await request(alias, {
+        ...sessionID === void 0 ? {} : { sessionID },
+        ...forceRefresh ? { forceRefresh: true } : {},
+        ...callOptions.signal === void 0 ? {} : { signal: callOptions.signal }
+      });
+      if (!result.ok) {
+        throw failureFromConnector(result, alias);
+      }
+      const expiresAtMs = normalizeExpiryMs(result.value.expiresAt, result.value.expiresIn, now());
+      if (keyGenOf(key) !== keyGen || aliasGenOf(alias) !== aliasGen) {
+        return result.value.accessToken;
+      }
+      if (forceRefresh) {
+        refreshedKeyGen.set(key, keyGen);
+        refreshedKeyAliasGen.set(key, aliasGen);
+      }
+      if (expiresAtMs !== void 0 && now() + REFRESH_MARGIN_MS < expiresAtMs) {
+        cache2.set(key, { token: result.value.accessToken, expiresAtMs });
+      } else if (expiresAtMs === void 0) {
+        cache2.set(key, { token: result.value.accessToken });
+      } else {
+        cache2.delete(key);
+      }
+      return result.value.accessToken;
+    },
+    async status(alias, callOptions = {}) {
+      try {
+        await this.resolve(alias, callOptions);
+        return { ok: true };
+      } catch (error2) {
+        if (error2 instanceof ProviderError) {
+          if (error2.what === X_NOT_CONFIGURED_REASON) {
+            return { ok: false, notConfigured: true, reason: X_NOT_CONFIGURED_REASON };
+          }
+          if (error2.code === "NEEDS_SIGN_IN") {
+            return { ok: false, notConfigured: false, state: "needs_sign_in", reason: error2.what, next: error2.next };
+          }
+          return { ok: false, notConfigured: false, state: "error", reason: error2.what, next: error2.next };
+        }
+        return { ok: false, notConfigured: false, state: "error", reason: redactReason(error2 instanceof Error ? error2.message : String(error2)) };
+      }
+    },
+    invalidate(alias, sessionID) {
+      if (sessionID !== void 0) {
+        const key = cacheKeyOf(alias, sessionID === "" ? void 0 : sessionID);
+        cache2.delete(key);
+        keyGenerations.set(key, keyGenOf(key) + 1);
+        return;
+      }
+      const prefix = `${alias}\0`;
+      aliasGenerations.set(alias, aliasGenOf(alias) + 1);
+      for (const existing of [...cache2.keys()]) {
+        if (existing.startsWith(prefix)) cache2.delete(existing);
+      }
+      for (const existing of [...keyGenerations.keys()]) {
+        if (existing.startsWith(prefix)) keyGenerations.delete(existing);
+      }
+      for (const existing of [...refreshedKeyGen.keys()]) {
+        if (existing.startsWith(prefix)) refreshedKeyGen.delete(existing);
+      }
+      for (const existing of [...refreshedKeyAliasGen.keys()]) {
+        if (existing.startsWith(prefix)) refreshedKeyAliasGen.delete(existing);
+      }
+    }
+  };
+}
+function parseJsonRpcResponse(raw, contentType, requestId) {
+  const trimmed = raw.trim();
+  if (trimmed === "") return void 0;
+  if (contentType.toLowerCase().includes("text/event-stream") || trimmed.startsWith("data:") || trimmed.startsWith("event:")) {
+    const dataLines = [];
+    for (const line of trimmed.split(/\r?\n/)) {
+      if (line.startsWith("data:")) {
+        const value = line.slice(5).trim();
+        if (value !== "" && value !== "[DONE]") dataLines.push(value);
+      }
+    }
+    let fallback;
+    let responseCandidate;
+    for (let i = dataLines.length - 1; i >= 0; i -= 1) {
+      const candidate = dataLines[i];
+      if (candidate === void 0) continue;
+      let parsed;
+      try {
+        parsed = JSON.parse(candidate);
+      } catch {
+        continue;
+      }
+      if (fallback === void 0) fallback = parsed;
+      if (isPlain(parsed) && ("result" in parsed || "error" in parsed)) {
+        if (requestId !== void 0 && parsed["id"] === requestId) return parsed;
+        if (responseCandidate === void 0) responseCandidate = parsed;
+      }
+    }
+    return responseCandidate ?? fallback;
+  }
+  return JSON.parse(trimmed);
+}
+function isPlain(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function extractResultText(result) {
+  const content = result["content"];
+  if (!Array.isArray(content)) return void 0;
+  for (const part of content) {
+    if (isPlain(part) && part["type"] === "text" && typeof part["text"] === "string" && part["text"].trim() !== "") {
+      return part["text"].trim();
+    }
+  }
+  return void 0;
+}
+async function callBrokerMcpTool(options) {
+  const send = options.fetch ?? globalThis.fetch;
+  const requestId = randomUUID8();
+  const response = await send(options.endpoint, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      authorization: `Bearer ${options.token}`
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: requestId,
+      method: "tools/call",
+      params: {
+        name: options.tool,
+        arguments: options.input
+      }
+    }),
+    redirect: "error",
+    ...options.signal === void 0 ? {} : { signal: options.signal }
+  });
+  const text6 = await response.text().catch(() => "");
+  if (response.status === 401) {
+    throw new BrokerHttp401Error(options.tool);
+  }
+  if (response.status === 403) {
+    throw new ProviderError("SCOPE_MISSING", `X's ${options.tool} was refused (HTTP 403)`, "Add the required scope to the X app and sign in to that account again.");
+  }
+  if (response.status === 429) {
+    throw new ProviderError("RATE_LIMITED", `X's ${options.tool} was rate-limited (HTTP 429)`, "Wait a short while, then call the method again.");
+  }
+  if (response.status < 200 || response.status >= 300) {
+    throw new ProviderError("UNAVAILABLE", `X's ${options.tool} answered HTTP ${response.status}`, "Read the plugin's status and check X usage before planning a new call; do not retry automatically.");
+  }
+  let parsed;
+  try {
+    parsed = parseJsonRpcResponse(text6, response.headers.get("content-type") ?? "", requestId);
+  } catch {
+    throw new ProviderError("UNAVAILABLE", `X's ${options.tool} returned unreadable JSON`, "Read the plugin's status before trying again.");
+  }
+  if (!isPlain(parsed)) {
+    throw new ProviderError("UNAVAILABLE", `X's ${options.tool} returned an unexpected MCP response`, "Read the plugin's status before trying again.");
+  }
+  const rpcError = parsed["error"];
+  if (isPlain(rpcError)) {
+    const rawMsg = typeof rpcError["message"] === "string" ? rpcError["message"] : "MCP error";
+    const detail2 = redactReason(scrubToken(rawMsg, options.token));
+    const lower = detail2.toLowerCase();
+    const code = /(?:^|\D)429\b|rate limit|too many requests/.test(lower) ? "RATE_LIMITED" : /(?:^|\D)401\b|unauthori[sz]ed|invalid[ _-]?token|token (?:expired|has expired)/.test(lower) ? "NEEDS_SIGN_IN" : /(?:^|\D)403\b|forbidden|scope/.test(lower) ? "SCOPE_MISSING" : "UNAVAILABLE";
+    throw new ProviderError(code, `X's ${options.tool} failed: ${detail2}`, code === "NEEDS_SIGN_IN" ? "Sign in to X again in your workspace connector settings." : "Read the plugin's status and check X usage before planning a new call; do not retry automatically.");
+  }
+  const result = parsed["result"];
+  if (!isPlain(result)) {
+    throw new ProviderError("UNAVAILABLE", `X's ${options.tool} returned no MCP result`, "Read the plugin's status before trying again.");
+  }
+  if (result["isError"] === true) {
+    const detail2 = redactReason(scrubToken(extractResultText(result) ?? "tool error", options.token));
+    const lower = detail2.toLowerCase();
+    const code = /(?:^|\D)429\b|rate limit|too many requests/.test(lower) ? "RATE_LIMITED" : /(?:^|\D)401\b|unauthori[sz]ed|invalid[ _-]?token|token (?:expired|has expired)/.test(lower) ? "NEEDS_SIGN_IN" : /(?:^|\D)403\b|forbidden|scope/.test(lower) ? "SCOPE_MISSING" : "UNAVAILABLE";
+    throw new ProviderError(code, `X's ${options.tool} failed: ${detail2}`, code === "NEEDS_SIGN_IN" ? "Sign in to X again in your workspace connector settings." : "Read the plugin's status and check X usage before planning a new call; do not retry automatically.");
+  }
+  const content = Array.isArray(result["content"]) ? result["content"] : void 0;
+  const output = result["structuredContent"] ?? result["output"];
+  return {
+    ...content === void 0 ? {} : { content },
+    ...output === void 0 ? {} : { output },
+    ...result["usage"] === void 0 ? {} : { usage: result["usage"] }
+  };
+}
+function createBrokerToolCaller(options) {
+  return async (account, tool, input, call) => {
+    const ctxCall = call;
+    const token = await options.cache.resolve(account, {
+      ...ctxCall.sessionID === void 0 ? {} : { sessionID: ctxCall.sessionID },
+      ...ctxCall.signal === void 0 ? {} : { signal: ctxCall.signal }
+    });
+    try {
+      return await callBrokerMcpTool({
+        endpoint: options.endpoint,
+        token,
+        tool,
+        input,
+        ...ctxCall.signal === void 0 ? {} : { signal: ctxCall.signal },
+        ...options.fetch === void 0 ? {} : { fetch: options.fetch }
+      });
+    } catch (error2) {
+      if (error2 instanceof BrokerHttp401Error && ctxCall.signal?.aborted !== true) {
+        options.cache.invalidate(account, ctxCall.sessionID ?? "");
+        const refreshed = await options.cache.resolve(account, {
+          ...ctxCall.sessionID === void 0 ? {} : { sessionID: ctxCall.sessionID },
+          forceRefresh: true,
+          ...ctxCall.signal === void 0 ? {} : { signal: ctxCall.signal }
+        });
+        return callBrokerMcpTool({
+          endpoint: options.endpoint,
+          token: refreshed,
+          tool,
+          input,
+          ...ctxCall.signal === void 0 ? {} : { signal: ctxCall.signal },
+          ...options.fetch === void 0 ? {} : { fetch: options.fetch }
+        });
+      }
+      throw error2;
+    }
+  };
+}
+
 // src/accounts.ts
+function effectiveAuthMode(account, options, env = process.env) {
+  const profile = account.profile ?? {};
+  const explicit = profile["mode"];
+  if (explicit === "broker" || explicit === "oauth") return explicit;
+  const hasByoOAuth = text5(profile["clientId"]) !== void 0 || text5(profile["clientSecretEnv"]) !== void 0 || text5(profile["redirectUri"]) !== void 0 || portOf2(profile["callbackPort"]) !== void 0 || profile["oauth"] !== void 0 || text5(options["clientId"]) !== void 0 || text5(options["clientSecretEnv"]) !== void 0 || text5(options["redirectUri"]) !== void 0 || portOf2(options["callbackPort"]) !== void 0 || options["oauth"] !== void 0 || text5(env["X_CLIENT_ID"]) !== void 0 || text5(env["X_OAUTH_REDIRECT_URI"]) !== void 0 || text5(env["X_OAUTH_CALLBACK_PORT"]) !== void 0;
+  if (hasByoOAuth) return "oauth";
+  if (text5(options["connectorTokenEndpoint"]) !== void 0 || hasHostConnectorToken(env)) return "broker";
+  return "oauth";
+}
 var text5 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
 var portOf2 = (value) => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 65535 ? value : void 0;
 function aliasRedirectUri(alias, profile, options, aliases) {
@@ -30451,8 +30947,12 @@ function serverSignal(state) {
   if (state.status === "disabled") return { state: "error", reason: "the X MCP server is disabled" };
   return { state: "error", reason: state.error ?? "the X MCP server failed" };
 }
-async function revokeAliasConnection(ctx, options, alias, signal, send = globalThis.fetch) {
+async function revokeAliasConnection(ctx, options, alias, signal, send = globalThis.fetch, broker) {
   signal.throwIfAborted();
+  if (broker?.isBroker(alias) === true) {
+    broker.cache.invalidate(alias);
+    return;
+  }
   const serverName = serverFor(alias);
   const mcpListed = await ctx.mcp.list().catch(() => void 0);
   const server = mcpListed?.data.find((entry) => entry.name === serverName);
@@ -32125,9 +32625,12 @@ function accountsListHandler(deps) {
     output: ACCOUNTS_SCHEMA,
     async run(_input, call) {
       call.signal.throwIfAborted();
-      const servers = await deps.provider.servers().catch(() => []);
+      const isBroker = (alias) => deps.broker?.isBroker(alias) === true;
+      const hasOAuthAlias = deps.profiles.some((profile) => !isBroker(profile.alias));
+      const servers = hasOAuthAlias ? await deps.provider.servers().catch(() => []) : [];
       const byName = new Map(servers.map((server) => [server.name, server]));
       const attempted = deps.profiles.filter((profile) => {
+        if (isBroker(profile.alias)) return true;
         const state = byName.get(serverFor(profile.alias));
         const connected = state === void 0 || state.status === "connected";
         if (!connected) deps.readCache?.clear(profile.alias);
@@ -33050,19 +33553,45 @@ function statusHandler(deps) {
     output: STATUS_SCHEMA,
     async run(_input, call) {
       const problems = [...deps.problems()];
+      const isBroker = (alias) => deps.broker?.isBroker(alias) === true;
+      const hasOAuthAlias = deps.profiles.some((profile) => !isBroker(profile.alias));
       let servers = [];
-      try {
-        servers = await deps.provider.servers();
-      } catch (error2) {
-        problems.push(`the OpenCode MCP server list could not be read: ${redactReason(error2 instanceof Error ? error2.message : String(error2))}`);
+      if (hasOAuthAlias) {
+        try {
+          servers = await deps.provider.servers();
+        } catch (error2) {
+          problems.push(`the OpenCode MCP server list could not be read: ${redactReason(error2 instanceof Error ? error2.message : String(error2))}`);
+        }
       }
       const byName = new Map(servers.map((server) => [server.name, server]));
       const signals = {};
+      const notConfiguredAliases = /* @__PURE__ */ new Set();
+      const brokerNextSteps = /* @__PURE__ */ new Map();
       for (const profile of deps.profiles) {
+        if (isBroker(profile.alias) && deps.broker !== void 0) {
+          const check2 = await deps.broker.cache.status(profile.alias, {
+            ...call.sessionID === void 0 ? {} : { sessionID: call.sessionID },
+            ...call.signal === void 0 ? {} : { signal: call.signal }
+          });
+          const owner = deps.observations.ownerOf(profile.alias);
+          if (check2.ok) {
+            signals[profile.alias] = signalOf({ state: "ready" }, deps.observations.failureOf(profile.alias), owner);
+          } else if (check2.notConfigured) {
+            notConfiguredAliases.add(profile.alias);
+            signals[profile.alias] = { state: "needs_sign_in", reason: X_NOT_CONFIGURED_REASON, ...owner === void 0 ? {} : { owner } };
+          } else if (check2.state === "needs_sign_in") {
+            signals[profile.alias] = { state: "needs_sign_in", reason: check2.reason, ...owner === void 0 ? {} : { owner } };
+            if (check2.next !== void 0 && check2.next.trim() !== "") brokerNextSteps.set(profile.alias, check2.next);
+          } else {
+            signals[profile.alias] = { state: "error", reason: check2.reason, ...owner === void 0 ? {} : { owner } };
+            problems.push(`Account "${profile.alias}": ${check2.next ?? check2.reason}`);
+          }
+          continue;
+        }
         signals[profile.alias] = signalOf(serverSignal(byName.get(serverFor(profile.alias))), deps.observations.failureOf(profile.alias), deps.observations.ownerOf(profile.alias));
       }
       const pending = new Set(
-        deps.profiles.filter((profile) => byName.get(serverFor(profile.alias))?.status === "pending" && deps.observations.failureOf(profile.alias) === void 0).map((profile) => profile.alias)
+        deps.profiles.filter((profile) => !isBroker(profile.alias) && byName.get(serverFor(profile.alias))?.status === "pending" && deps.observations.failureOf(profile.alias) === void 0).map((profile) => profile.alias)
       );
       const accounts = accountStatuses(deps.profiles, signals);
       accountEvents.record(accounts.filter((account) => !pending.has(account.alias)), { traceparent: call.traceparent, tracestate: call.tracestate });
@@ -33076,6 +33605,18 @@ function statusHandler(deps) {
       });
       if (pending.size > 0 && answer.state !== "error") {
         return { ...answer, state: "error", nextStep: "Ask again in a few seconds." };
+      }
+      if (problems.length === 0 && answer.state === "needs_sign_in") {
+        const needing = accounts.find((account) => account.state === "needs_sign_in");
+        if (needing !== void 0 && notConfiguredAliases.has(needing.alias)) {
+          return { ...answer, nextStep: X_NOT_CONFIGURED_NEXT };
+        }
+        if (needing !== void 0 && isBroker(needing.alias)) {
+          return {
+            ...answer,
+            nextStep: brokerNextSteps.get(needing.alias) ?? `Authorise X for the account "${needing.alias}" in your workspace connector settings, then read status again.`
+          };
+        }
       }
       return answer;
     }
@@ -33346,17 +33887,48 @@ var src_default = Plugin.define({
         byAlias: dailyLimits.byAlias,
         now: () => Date.now()
       });
-      const redirects = planRedirects(plan.value.accounts, options);
-      const accounts = await registerAccounts(ctx, {
-        manifest,
-        options,
-        server: (account) => serverConfig(account, options, aliases, redirects.get(account.alias))
+      const brokerAliases = new Set(
+        plan.value.accounts.filter((account) => effectiveAuthMode(account, options, process.env) === "broker").map((account) => account.alias)
+      );
+      const isBroker = (alias) => brokerAliases.has(alias);
+      const brokerEndpointRaw = typeof options["connectorTokenEndpoint"] === "string" && options["connectorTokenEndpoint"].trim() !== "" ? options["connectorTokenEndpoint"] : void 0;
+      const brokerEndpoint = brokerEndpointRaw === void 0 ? void 0 : validateConnectorTokenEndpoint(brokerEndpointRaw);
+      if (brokerAliases.size > 1 && usesHttpConnectorEndpoint(brokerEndpoint, process.env)) {
+        throw optionsError([
+          "multiple broker-mode accounts require the host in-process connector bridge because the HTTP connector-token endpoint does not carry account yet"
+        ]);
+      }
+      const oauthAccounts = plan.value.accounts.filter((account) => !isBroker(account.alias));
+      const brokerCache = createBrokerTokenCache({
+        endpoint: brokerEndpoint,
+        env: process.env,
+        scopes: X_SCOPES
       });
+      const broker = { isBroker, cache: brokerCache };
+      const redirects = planRedirects(oauthAccounts, options);
+      const accountProblems = [];
+      if (oauthAccounts.length > 0) {
+        const oauthAliases = oauthAccounts.map((account) => account.alias);
+        const oauthOptions = oauthAccounts.length === plan.value.accounts.length ? options : {
+          ...options,
+          accounts: Object.fromEntries(oauthAccounts.map((account) => [account.alias, account.profile ?? {}]))
+        };
+        const accounts = await registerAccounts(ctx, {
+          manifest,
+          options: oauthOptions,
+          server: (account) => serverConfig(account, options, oauthAliases, redirects.get(account.alias))
+        });
+        accountProblems.push(...accounts.problems);
+      }
       const mcpAllowance = createMcpActionAllowance({ plugin: manifest.plugin.name, aliases, manifest, routes: MCP_ROUTES });
       const provider = createProvider(
         {
           tools: ctx.tool,
-          servers: async () => serverStates(await ctx.mcp.list())
+          servers: async () => serverStates(await ctx.mcp.list()),
+          broker: {
+            isBroker,
+            callTool: createBrokerToolCaller({ endpoint: X_ENDPOINT, cache: brokerCache })
+          }
         },
         mcpAllowance
       );
@@ -33370,8 +33942,9 @@ var src_default = Plugin.define({
         dailyBudget,
         maxCalls,
         now: () => Date.now(),
-        problems: () => [...accounts.problems],
-        revokeAccount: (alias, signal) => revokeAliasConnection(ctx, options, alias, signal)
+        problems: () => [...accountProblems],
+        revokeAccount: (alias, signal) => revokeAliasConnection(ctx, options, alias, signal, void 0, broker),
+        broker
       });
       registration = await register(ctx, manifest, handlers, { telemetry: { version: VERSION }, mcpGuard: { actions: mcpAllowance, classifyMcpCall } });
       const registeredSkills = skills;

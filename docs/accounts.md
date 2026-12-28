@@ -8,6 +8,7 @@ Accounts are held by the **mcp** mechanism: the vendor's MCP server holds them.
 
 | Field | Type | Required |
 |---|---|---|
+| `mode` | `oauth` \| `broker` | no |
 | `clientId` | string | no |
 | `clientSecretEnv` | string | no |
 | `redirectUri` | string | no |
