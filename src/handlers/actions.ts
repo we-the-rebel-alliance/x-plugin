@@ -478,7 +478,10 @@ export function commitPostCreateHandler(deps: ActionDeps) {
         id = newId("create_posts", result, isSnowflake)
         measured = settleCommitUsage(result.usage, POST_UNITS, approved?.bound.usd_micros, quote?.ceiling.usd_micros, [], "commit_post_create")
       } catch (error) {
-        if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account)
+        if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) {
+          deps.readCache?.clear(call.account)
+          deps.observations.clear(call.account)
+        }
         observeFailure(deps.observations, call.account, error)
         throw error
       }
@@ -668,7 +671,10 @@ export function commitChatSendHandler(deps: ActionDeps) {
         payloadOf("send_chat_message", result)
         measured = settleCommitUsage(result.usage, CHAT_SEND_UNITS, approved?.bound.usd_micros, quote?.ceiling.usd_micros, [], "commit_chat_send")
       } catch (error) {
-        if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account)
+        if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) {
+          deps.readCache?.clear(call.account)
+          deps.observations.clear(call.account)
+        }
         observeFailure(deps.observations, call.account, error)
         throw error
       }
@@ -785,7 +791,10 @@ export function commitBookmarkAddHandler(deps: ActionDeps) {
           trust: "untrusted" as const,
         }
       } catch (error) {
-        if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account)
+        if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) {
+          deps.readCache?.clear(call.account)
+          deps.observations.clear(call.account)
+        }
         observeFailure(deps.observations, call.account, error)
         throw withCostEvidence(error, meter.counts())
       }
@@ -845,7 +854,10 @@ export function commitBookmarkRemoveHandler(deps: ActionDeps) {
           trust: "untrusted" as const,
         }
       } catch (error) {
-        if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account)
+        if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) {
+          deps.readCache?.clear(call.account)
+          deps.observations.clear(call.account)
+        }
         observeFailure(deps.observations, call.account, error)
         throw withCostEvidence(error, meter.counts())
       }
@@ -940,7 +952,10 @@ export function commitChatReadHandler(deps: ActionDeps) {
         payloadOf("mark_chat_conversation_read", result)
         measured = settleCommitUsage(result.usage, CHAT_STATE_UNITS, approved?.bound.usd_micros, quote?.ceiling.usd_micros, [], "commit_chat_read")
       } catch (error) {
-        if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account)
+        if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) {
+          deps.readCache?.clear(call.account)
+          deps.observations.clear(call.account)
+        }
         observeFailure(deps.observations, call.account, error)
         throw error
       }
@@ -989,7 +1004,10 @@ export function commitChatArchiveHandler(deps: ActionDeps) {
         payloadOf("archive_chat_conversation", result)
         measured = settleCommitUsage(result.usage, CHAT_STATE_UNITS, approved?.bound.usd_micros, quote?.ceiling.usd_micros, [], "commit_chat_archive")
       } catch (error) {
-        if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account)
+        if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) {
+          deps.readCache?.clear(call.account)
+          deps.observations.clear(call.account)
+        }
         observeFailure(deps.observations, call.account, error)
         throw error
       }
@@ -1165,7 +1183,10 @@ export function commitArticleDraftHandler(deps: ActionDeps) {
         id = newId("article_create_draft", result, isArticleId)
         measured = settleCommitUsage(result.usage, ARTICLE_UNITS, approved?.bound.usd_micros, quote?.ceiling.usd_micros, [], "commit_article_draft")
       } catch (error) {
-        if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account)
+        if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) {
+          deps.readCache?.clear(call.account)
+          deps.observations.clear(call.account)
+        }
         observeFailure(deps.observations, call.account, error)
         throw error
       }

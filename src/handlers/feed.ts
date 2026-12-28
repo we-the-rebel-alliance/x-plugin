@@ -19,6 +19,10 @@ const POLL_PAGE_SIZE = 10
 const BOOKMARK_PAGE = 50
 /** Follow-up poll page size for bookmarks. */
 const BOOKMARK_POLL_PAGE = 10
+/** Minimum `max_results` X's feed endpoints accept when bounding a page to remaining daily budget. */
+const MIN_X_PAGE_SIZE = 5
+/** Maximum number of non-contiguous emitted `[lo, hi]` skip spans retained in a window cursor (kept well under 1,024 chars even with 19-digit snowflakes). */
+const MAX_SKIP_SPANS = 8
 /** X's documented home timeline cap: at most 3,200 posts or 7 days. */
 const TIMELINE_MAX_POSTS = 3_200
 const TIMELINE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
@@ -55,11 +59,17 @@ const byOldest = (left: SourceEvent, right: SourceEvent): number => {
 }
 export const iso = (time: number) => new Date(time).toISOString()
 
-/** Where a timeline or mentions feed stands: after post `p`, from time `t` before any, below `u` while a window is narrowed, `w` the newest post it listed, and `oh` the owner digest. */
+type SkipSpan = readonly [string, string]
+
+/** Where a timeline or mentions feed stands: after post `p`, from time `t` before any, below `u` while a window is narrowed, `h` the newest post already listed above `u`, `k` strictly higher already-listed `[lo, hi]` spans, `w` the newest post it listed, and `oh` the owner digest. */
 interface WindowState {
   readonly p?: string
   readonly t?: number
   readonly u?: string
+  /** High-water post ID already listed above `u` when a daily budget paused the walk, so completion resumes after `h` without re-reading. */
+  readonly h?: string
+  /** Disjoint, strictly ascending `[lo, hi]` post-ID spans strictly above `h` that were already emitted on earlier paused days. */
+  readonly k?: readonly SkipSpan[]
   readonly w?: number
   /** Set while a narrowed window sits above an earlier walk that discarded newer posts. */
   readonly d?: 1
@@ -94,6 +104,12 @@ interface FeedRead {
   readonly cost: ReadCounts
 }
 
+/** Per-feed adapter for checking and persisting daily unique-post counts during a walk. */
+interface WalkDailyBudget {
+  remaining(): number
+  record(postIds: readonly string[]): void
+}
+
 /** One feed's walk inputs: who is signed in, where it stands, and what a call may spend. */
 interface FeedWalk {
   readonly provider: Provider
@@ -110,6 +126,50 @@ interface FeedWalk {
   readonly now: number
   readonly call: unknown
   readonly readCache?: ReadCache | undefined
+  readonly dailyBudget?: WalkDailyBudget | undefined
+}
+
+function drainedWindowState(base: WindowState, now: number, feed: Feed, lastCreated?: number): { readonly state: WindowState; readonly more: boolean } {
+  const resumeAfter = base.h ?? (BigInt(base.u ?? "1") - 1n).toString()
+  const [nextSpan, ...restSpans] = base.k ?? []
+  if (nextSpan !== undefined) {
+    return {
+      state: {
+        ...base,
+        p: resumeAfter,
+        u: nextSpan[0],
+        h: nextSpan[1],
+        k: restSpans.length > 0 ? restSpans : undefined,
+        d: 1,
+        ...(lastCreated === undefined ? {} : { w: lastCreated }),
+      },
+      more: true,
+    }
+  }
+  const more = base.d === 1
+  const ackTip = !more && feed === "timeline" ? { w: now } : lastCreated === undefined ? {} : { w: lastCreated }
+  return {
+    state: {
+      ...base,
+      p: resumeAfter,
+      u: undefined,
+      h: undefined,
+      k: undefined,
+      d: more ? 1 : undefined,
+      ...ackTip,
+    },
+    more,
+  }
+}
+
+/**
+ * Bound a feed request's `max_results` to the remaining daily budget without dropping below X's minimum of 5
+ * (unless the caller's own page size is already smaller than 5).
+ */
+function boundedPageSize(baseSize: number, remaining: number | undefined): number {
+  if (remaining === undefined || remaining >= baseSize) return baseSize
+  if (baseSize < MIN_X_PAGE_SIZE) return baseSize
+  return Math.max(MIN_X_PAGE_SIZE, remaining)
 }
 
 const add = (left: ReadCounts, right: ReadCounts): ReadCounts => ({
@@ -180,7 +240,7 @@ function pageInput(me: XUser, size: number, extra: Readonly<Record<string, unkno
  * authors. Home timeline initial catch-ups respect X's documented 7-day / 3,200-post limits.
  */
 async function window(walk: FeedWalk): Promise<FeedRead> {
-  const { provider, account, feed, me, limit, maxBytes, now, call, readCache } = walk
+  const { provider, account, feed, me, limit, maxBytes, now, call, readCache, dailyBudget } = walk
   const state = walk.state as WindowState
   const start = state.p === undefined && (state.t ?? 0) > now
   if (start) return { state, events: [], more: false, cost: { posts: 0, authors: 0, users: 0 } }
@@ -209,10 +269,17 @@ async function window(walk: FeedWalk): Promise<FeedRead> {
   const found = new Map<string, Post>()
   let token: string | undefined
   let complete = false
+  let budgetExhausted = false
   const followed = new Set<string>()
-  const pageSize = Math.min(limit, isPoll ? POLL_PAGE_SIZE : PAGE_SIZE)
+  const basePageSize = Math.min(limit, isPoll ? POLL_PAGE_SIZE : PAGE_SIZE)
   const expandAuthors = !isPoll
   while (reads > 0) {
+    const remaining = dailyBudget?.remaining()
+    if (remaining !== undefined && remaining <= 0) {
+      budgetExhausted = true
+      break
+    }
+    const pageSize = boundedPageSize(basePageSize, remaining)
     const time = nextStateBase.p === undefined ? iso(Math.max(effectiveStart, X_EARLIEST)) : undefined
     const input = pageInput(
       me,
@@ -228,6 +295,8 @@ async function window(walk: FeedWalk): Promise<FeedRead> {
     reads -= 1
     cost = add(cost, { posts: page.posts_read, authors: page.authors_read, users: 0 })
     readCache?.rememberAuthors(account, page.posts)
+    // Count every post returned by X before window/screening/byte filtering, and persist after every page.
+    dailyBudget?.record(page.posts.map((post) => post.id))
     for (const post of page.posts) {
       // Every page keeps the first listing's window start, so a post outside it never enters a later page.
       if (post.created < effectiveStart) continue
@@ -263,21 +332,57 @@ async function window(walk: FeedWalk): Promise<FeedRead> {
     // No integer post ID can exist between `p` and `posts[0]`, even if X sent a trailing `next_token` on a full page.
     complete = true
   }
+  if (!complete && !budgetExhausted && dailyBudget !== undefined && dailyBudget.remaining() <= 0) {
+    // Also detect exhaustion on the final allowed read (`reads === 0`) so already-billed posts are never discarded.
+    budgetExhausted = true
+  }
   if (!complete) {
+    // Emit already-billed posts whenever the daily budget stopped the walk or an earlier emitted span `h` is already
+    // recorded (so changing `limit` or `reads` never discards paid posts or wipes `h`).
+    if ((budgetExhausted || nextStateBase.h !== undefined) && posts.length > 0) {
+      const events = posts.map((post) => postEvent(account, feed, post, readCache))
+      const count = fitPage(events, limit, maxBytes)
+      const listed = events.slice(0, count)
+      const lastListed = posts[count - 1]
+      if (lastListed !== undefined && count === posts.length) {
+        return answer(
+          { ...nextStateBase, u: posts[0].id, h: nextStateBase.h ?? lastListed.id },
+          listed,
+          true,
+        )
+      }
+      if (lastListed !== undefined && nextStateBase.h === undefined) {
+        return answer(
+          { ...nextStateBase, u: posts[0].id, h: lastListed.id, d: 1 },
+          listed,
+          true,
+        )
+      }
+      if (lastListed !== undefined && nextStateBase.u !== undefined && nextStateBase.h !== undefined) {
+        const nextSpans: SkipSpan[] = [[nextStateBase.u, nextStateBase.h], ...(nextStateBase.k ?? [])]
+        if (nextSpans.length <= MAX_SKIP_SPANS) {
+          return answer(
+            { ...nextStateBase, u: posts[0].id, h: lastListed.id, k: nextSpans, d: 1 },
+            listed,
+            true,
+          )
+        }
+        return answer({ ...nextStateBase, u: posts[0].id, h: undefined, k: undefined, d: 1 }, [], true)
+      }
+      return answer(nextStateBase, [], true)
+    }
     // Out of reads before the window ended: the next call reads below the oldest post this one saw, and nothing is listed
     // yet. The `d` flag says the posts above that point were read and discarded, so a later call returns for them.
-    return answer(posts.length === 0 ? nextStateBase : { ...nextStateBase, u: posts[0].id, d: 1 }, [], true)
+    return answer(posts.length === 0 ? nextStateBase : { ...nextStateBase, u: posts[0].id, h: undefined, k: undefined, d: 1 }, [], true)
   }
   if (posts.length === 0) {
     if (nextStateBase.u === undefined) {
       const ackTip = feed === "timeline" ? { w: now } : {}
       return answer({ ...nextStateBase, d: undefined, ...ackTip }, [], false)
     }
-    // The narrowed window is empty: resume above its cap, where the posts an earlier call discarded wait.
-    // Keep `d: 1` while `more` is true so continuation calls stay at full page size instead of dropping to `POLL_PAGE_SIZE`.
-    const more = nextStateBase.d === 1
-    const ackTip = !more && feed === "timeline" ? { w: now } : {}
-    return answer({ ...nextStateBase, p: (BigInt(nextStateBase.u) - 1n).toString(), u: undefined, d: more ? 1 : undefined, ...ackTip }, [], more)
+    // The narrowed window is empty: resume above its cap (or above `h` when earlier paused days already emitted [u..h]).
+    const drained = drainedWindowState(nextStateBase, now, feed)
+    return answer(drained.state, [], drained.more)
   }
   const events = posts.map((post) => postEvent(account, feed, post, readCache))
   const count = fitPage(events, limit, maxBytes)
@@ -291,9 +396,9 @@ async function window(walk: FeedWalk): Promise<FeedRead> {
     return answer({ ...nextStateBase, p: lastListed.id, u: cap, w: lastListed.created, ...(nextStateBase.u === undefined ? { d: undefined } : {}) }, listed, true)
   }
   if (nextStateBase.u !== undefined) {
-    // The narrowed window is listed: resume above its cap, where the posts an earlier call discarded wait.
-    const more = nextStateBase.d === 1
-    return answer({ ...nextStateBase, p: (BigInt(nextStateBase.u) - 1n).toString(), u: undefined, d: more ? 1 : undefined, w: !more && feed === "timeline" ? now : lastListed.created }, listed, more)
+    // The narrowed window is listed: resume above its cap (or above `h`, popping the next skip span in `k` if any).
+    const drained = drainedWindowState(nextStateBase, now, feed, lastListed.created)
+    return answer(drained.state, listed, drained.more)
   }
   return answer({ ...nextStateBase, p: lastListed.id, w: feed === "timeline" ? now : lastListed.created, d: undefined }, listed, false)
 }
@@ -306,7 +411,7 @@ async function window(walk: FeedWalk): Promise<FeedRead> {
  * `s` and resumes the same page without duplicating them.
  */
 async function bookmarks(walk: FeedWalk): Promise<FeedRead> {
-  const { provider, account, me, limit, maxBytes, now, call, readCache } = walk
+  const { provider, account, me, limit, maxBytes, now, call, readCache, dailyBudget } = walk
   const state = walk.state as BookmarkState
   let reads = walk.reads
   let cost: ReadCounts = { posts: 0, authors: 0, users: 0 }
@@ -342,11 +447,14 @@ async function bookmarks(walk: FeedWalk): Promise<FeedRead> {
     while (true) {
       const room = limit - listed.length
       if (reads <= 0 || room <= 0) return paused()
-      const size = Math.min(BOOKMARK_PAGE, room)
+      const remaining = dailyBudget?.remaining()
+      if (remaining !== undefined && remaining <= 0) return paused()
+      const size = boundedPageSize(Math.min(BOOKMARK_PAGE, room), remaining)
       const page = await provider.page(account, "bookmarks", pageInput(me, size, { ...FIELDS, ...(token === undefined ? {} : { pagination_token: token }) }), call)
       reads -= 1
       cost = add(cost, { posts: page.posts_read, authors: page.authors_read, users: 0 })
       readCache?.rememberAuthors(account, page.posts)
+      dailyBudget?.record(page.posts.map((post) => post.id))
       newest = [...(newest ?? []), ...page.posts.map((post) => post.id)].filter((id, index, all) => all.indexOf(id) === index).slice(0, KNOWN_BOOKMARKS)
       const posts = skipNow.length === 0 ? page.posts : page.posts.filter((post) => !skipNow.includes(post.id))
       const events = posts.filter((post) => post.created >= start).map((post) => postEvent(account, "bookmarks", post, readCache)).sort(byOldest)
@@ -394,11 +502,14 @@ async function bookmarks(walk: FeedWalk): Promise<FeedRead> {
   while (true) {
     const room = limit - listed.length
     if (reads <= 0 || room <= 0) return answer(stateOf(true), listedPage(), true)
-    const size = Math.min(BOOKMARK_POLL_PAGE, room)
+    const remaining = dailyBudget?.remaining()
+    if (remaining !== undefined && remaining <= 0) return answer(stateOf(true), listedPage(), true)
+    const size = boundedPageSize(Math.min(BOOKMARK_POLL_PAGE, room), remaining)
     const page = await provider.page(account, "bookmarks", pageInput(me, size, token === undefined ? {} : { pagination_token: token }, false), call)
     reads -= 1
     cost = add(cost, { posts: page.posts_read, authors: page.authors_read, users: 0 })
     readCache?.rememberAuthors(account, page.posts)
+    dailyBudget?.record(page.posts.map((post) => post.id))
     newest = [...(newest ?? []), ...page.posts.map((post) => post.id)].filter((id, index, all) => all.indexOf(id) === index).slice(0, KNOWN_BOOKMARKS)
     const posts = skipNow.length === 0 ? page.posts : page.posts.filter((post) => !skipNow.includes(post.id))
     const stop = posts.findIndex((post) => known.includes(post.id))
@@ -439,22 +550,50 @@ const listedIds = (value: unknown): string[] | undefined =>
 const ownerHashValue = (value: unknown) => (typeof value === "string" && OWNER_HASH.test(value) ? value : undefined)
 const record = (value: unknown): Record<string, unknown> => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {})
 
+const skipSpans = (value: unknown): readonly SkipSpan[] | undefined => {
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_SKIP_SPANS) return undefined
+  const out: SkipSpan[] = []
+  for (const entry of value) {
+    if (!Array.isArray(entry) || entry.length !== 2) return undefined
+    const [lo, hi] = entry
+    if (typeof lo !== "string" || typeof hi !== "string" || !POST_ID.test(lo) || !POST_ID.test(hi)) return undefined
+    if (BigInt(lo) <= 0n || BigInt(hi) < BigInt(lo)) return undefined
+    out.push([lo, hi])
+  }
+  return out
+}
+
 /** A window state from a cursor, or undefined when the cursor is not one this feed issued. */
 function windowState(value: unknown): WindowState | undefined {
   const data = record(value)
-  const [p, t, u, w, d, oh] = [
+  const [p, t, u, h, k, w, d, oh] = [
     optional(data["p"], id),
     optional(data["t"], time),
     optional(data["u"], id),
+    optional(data["h"], id),
+    optional(data["k"], skipSpans),
     optional(data["w"], time),
     optional(data["d"], checked),
     optional(data["oh"], ownerHashValue),
   ]
-  if (p === false || t === false || u === false || w === false || d === false || oh === false || oh === undefined || (p === undefined && t === undefined)) return undefined
+  if (p === false || t === false || u === false || h === false || k === false || w === false || d === false || oh === false || oh === undefined || (p === undefined && t === undefined)) return undefined
+  if (u !== undefined && BigInt(u) <= 0n) return undefined
+  if (p !== undefined && u !== undefined && BigInt(p) >= BigInt(u)) return undefined
+  if (h !== undefined && (u === undefined || BigInt(h) < BigInt(u))) return undefined
+  if (k !== undefined) {
+    if (h === undefined) return undefined
+    let floor = BigInt(h)
+    for (const [lo, hi] of k) {
+      if (BigInt(lo) <= floor) return undefined
+      floor = BigInt(hi)
+    }
+  }
   return {
     ...(p === undefined ? {} : { p }),
     ...(t === undefined ? {} : { t }),
     ...(u === undefined ? {} : { u }),
+    ...(h === undefined ? {} : { h }),
+    ...(k === undefined ? {} : { k }),
     ...(w === undefined ? {} : { w }),
     ...(d === undefined ? {} : { d }),
     oh,

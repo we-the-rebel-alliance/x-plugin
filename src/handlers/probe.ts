@@ -73,7 +73,10 @@ export function probeHandler(deps: {
           { cost: { units: measured } },
         )
       } catch (error) {
-        if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account)
+        if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) {
+          deps.readCache?.clear(call.account)
+          deps.observations.clear(call.account)
+        }
         observeFailure(deps.observations, call.account, error)
         throw withCostEvidence(error, meter.counts())
       }

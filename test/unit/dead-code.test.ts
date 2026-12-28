@@ -6,11 +6,13 @@
 // handlers through the provider and records which X tools they execute, so a method cannot declare a tool it never runs
 // and cannot run one it does not declare.
 import { describe, expect, test } from "vitest"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { dirname, join, relative, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import ts from "typescript"
 import { manifest } from "../../src/manifest.js"
+import { createDailyBudget } from "../../src/provider/daily-budget.js"
 import { createProvider, FEEDS, type ToolExecutor } from "../../src/provider/index.js"
 import { createObservations } from "../../src/accounts.js"
 import { createHandlers } from "../../src/handlers/index.js"
@@ -131,85 +133,93 @@ describe("no dead code", () => {
     })
     const plan = accountsOf(manifest, { accounts: { work: {} } })
     if (!plan.ok) throw new Error(plan.problems.join("; "))
-    const handlers = createHandlers({
-      manifest,
-      version: "0.0.0-beta.4",
-      hostVersion: "2.6.7",
-      profiles: plan.value.accounts,
-      provider,
-      observations: createObservations(),
-      // Synthetic test-only cost authority: this recording proves which X tools the handlers run, not real provider
-      // pricing.
-      cost: SYNTHETIC_COST_AUTHORITY,
-      maxCalls: 6,
-      now: () => Date.parse("2026-11-25T12:00:00.000Z"),
-      problems: () => [],
-    })
-    const call: MethodCall = {
-      sessionID: "ses_fixture",
-      agent: "build",
-      messageID: "msg_fixture",
-      id: "call_fixture",
-      signal: new AbortController().signal,
-      progress: async () => undefined,
-      account: "work",
-      bus: {} as MethodCall["bus"],
-      unguardedAgents: async () => ({ ok: true, agents: [] }),
-      door: "rpc",
-      traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+    const state = mkdtempSync(join(tmpdir(), "x-plugin-dead-code-"))
+    try {
+      const budgetFile = join(state, "daily-limits.json")
+      const handlers = createHandlers({
+        manifest,
+        version: "0.0.0-beta.5",
+        hostVersion: "2.6.7",
+        profiles: plan.value.accounts,
+        provider,
+        observations: createObservations(),
+        dailyBudget: createDailyBudget({ filePath: budgetFile, now: () => Date.parse("2026-11-25T12:00:00.000Z") }),
+        // Synthetic test-only cost authority: this recording proves which X tools the handlers run, not real provider
+        // pricing.
+        cost: SYNTHETIC_COST_AUTHORITY,
+        maxCalls: 6,
+        now: () => Date.parse("2026-11-25T12:00:00.000Z"),
+        problems: () => [],
+      })
+      const call: MethodCall = {
+        sessionID: "ses_fixture",
+        agent: "build",
+        messageID: "msg_fixture",
+        id: "call_fixture",
+        signal: new AbortController().signal,
+        progress: async () => undefined,
+        account: "work",
+        bus: {} as MethodCall["bus"],
+        unguardedAgents: async () => ({ ok: true, agents: [] }),
+        door: "rpc",
+        traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+      }
+
+      // `status` reads no tool at all, so it must leave the recorder empty.
+      const before = called.length
+      await handlers.status!.run({}, call)
+      expect(called.slice(before)).toEqual([])
+      expect(manifest.methods["status"]?.operations).toBeUndefined()
+
+      // `probe` reads the identity, and only the identity.
+      const probeAt = called.length
+      await handlers.probe!.run({}, call)
+      expect([...new Set(called.slice(probeAt))]).toEqual(["get_users_me"])
+      expect(manifest.methods["probe"]?.operations).toEqual(["get_users_me"])
+
+      // `events_list` reads the identity and one feed's own read, for every feed, with nothing else.
+      const eventsHandlers = createHandlers({
+        manifest,
+        version: "0.0.0-beta.5",
+        hostVersion: "2.6.7",
+        profiles: plan.value.accounts,
+        provider,
+        observations: createObservations(),
+        dailyBudget: createDailyBudget({ filePath: budgetFile, now: () => Date.parse("2026-11-25T12:00:00.000Z") }),
+        cost: SYNTHETIC_COST_AUTHORITY,
+        maxCalls: 6,
+        now: () => Date.parse("2026-11-25T12:00:00.000Z"),
+        problems: () => [],
+      })
+      const seen = new Set<string>()
+      for (const feed of FEEDS) {
+        const at = called.length
+        await eventsHandlers.events_list!.run({ source: feed, since: "2026-11-01T00:00:00.000Z" }, call)
+        for (const tool of called.slice(at)) seen.add(tool)
+      }
+      const ran = [...seen].sort()
+      expect(ran).toEqual(["get_users_bookmarks", "get_users_me", "get_users_mentions", "get_users_timeline"])
+      expect([...(manifest.methods["events_list"]?.operations ?? [])].sort()).toEqual(ran)
+
+      // Each source declares its own read, and the identity it needs, and nothing more.
+      const reads = Object.fromEntries(manifest.sources.map((source) => [source.input?.["source"], [...(source.operations ?? [])].sort()]))
+      expect(reads).toEqual({
+        mentions: ["get_users_me", "get_users_mentions"],
+        bookmarks: ["get_users_bookmarks", "get_users_me"],
+        timeline: ["get_users_me", "get_users_timeline"],
+        dms: ["get_chat_conversations"],
+      })
+
+      // `dms_inbox` reads the conversations, and nothing else.
+      const atDms = called.length
+      await handlers.dms_inbox!.run({ source: "dms" }, call)
+      expect([...new Set(called.slice(atDms))]).toEqual(["get_chat_conversations"])
+      expect(manifest.methods["dms_inbox"]?.operations).toEqual(["get_chat_conversations"])
+
+      // Every plan declines to declare an X tool, because a preview writes nothing and reads nothing.
+      for (const action of manifest.actions) expect(`${action.preview}: ${manifest.methods[action.preview]?.operations === undefined}`).toBe(`${action.preview}: true`)
+    } finally {
+      rmSync(state, { recursive: true, force: true })
     }
-
-    // `status` reads no tool at all, so it must leave the recorder empty.
-    const before = called.length
-    await handlers.status!.run({}, call)
-    expect(called.slice(before)).toEqual([])
-    expect(manifest.methods["status"]?.operations).toBeUndefined()
-
-    // `probe` reads the identity, and only the identity.
-    const probeAt = called.length
-    await handlers.probe!.run({}, call)
-    expect([...new Set(called.slice(probeAt))]).toEqual(["get_users_me"])
-    expect(manifest.methods["probe"]?.operations).toEqual(["get_users_me"])
-
-    // `events_list` reads the identity and one feed's own read, for every feed, with nothing else.
-    const eventsHandlers = createHandlers({
-      manifest,
-      version: "0.0.0-beta.4",
-      hostVersion: "2.6.7",
-      profiles: plan.value.accounts,
-      provider,
-      observations: createObservations(),
-      cost: SYNTHETIC_COST_AUTHORITY,
-      maxCalls: 6,
-      now: () => Date.parse("2026-11-25T12:00:00.000Z"),
-      problems: () => [],
-    })
-    const seen = new Set<string>()
-    for (const feed of FEEDS) {
-      const at = called.length
-      await eventsHandlers.events_list!.run({ source: feed, since: "2026-11-01T00:00:00.000Z" }, call)
-      for (const tool of called.slice(at)) seen.add(tool)
-    }
-    const ran = [...seen].sort()
-    expect(ran).toEqual(["get_users_bookmarks", "get_users_me", "get_users_mentions", "get_users_timeline"])
-    expect([...(manifest.methods["events_list"]?.operations ?? [])].sort()).toEqual(ran)
-
-    // Each source declares its own read, and the identity it needs, and nothing more.
-    const reads = Object.fromEntries(manifest.sources.map((source) => [source.input?.["source"], [...(source.operations ?? [])].sort()]))
-    expect(reads).toEqual({
-      mentions: ["get_users_me", "get_users_mentions"],
-      bookmarks: ["get_users_bookmarks", "get_users_me"],
-      timeline: ["get_users_me", "get_users_timeline"],
-      dms: ["get_chat_conversations"],
-    })
-
-    // `dms_inbox` reads the conversations, and nothing else.
-    const atDms = called.length
-    await handlers.dms_inbox!.run({ source: "dms" }, call)
-    expect([...new Set(called.slice(atDms))]).toEqual(["get_chat_conversations"])
-    expect(manifest.methods["dms_inbox"]?.operations).toEqual(["get_chat_conversations"])
-
-    // Every plan declines to declare an X tool, because a preview writes nothing and reads nothing.
-    for (const action of manifest.actions) expect(`${action.preview}: ${manifest.methods[action.preview]?.operations === undefined}`).toBe(`${action.preview}: true`)
   })
 })

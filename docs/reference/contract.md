@@ -40,14 +40,14 @@ grant, and a commit nudges `rpc.x.changed` for each source it changed.
 
 ## Publishes
 
-`v0.0.0-beta.4` is a beta release for OpenCode 2.6.7 with contract capabilities wire version 2. Its three files are:
+`v0.0.0-beta.5` is a beta release for OpenCode 2.6.7 with contract capabilities wire version 2. Its three files are:
 
-- `we-the-rebel-alliance-x-plugin-0.0.0-beta.4.tgz`, the packed plugin. It installs through the `./server` entry for
+- `we-the-rebel-alliance-x-plugin-0.0.0-beta.5.tgz`, the packed plugin. It installs through the `./server` entry for
   OpenCode's plugin API and carries the contract's manifest at wire version 2.
 - `conformance.json`, the `plugin-kit` conformance report for `@we-the-rebel-alliance/plugin-contract` `v0.0.0-beta.3`.
 - `SHA256SUMS`, the SHA-256 digest of the tarball and the conformance report.
 
-Install `github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.4`; `dist/` is committed, so
+Install `github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.5`; `dist/` is committed, so
 the install runs no build. Nothing is published to npm.
 
 ## Consumes

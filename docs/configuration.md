@@ -13,13 +13,14 @@ The options and their defaults, generated from `capabilities.options`.
 | `redirectUri` | string | none | Shared OAuth callback URL inherited by aliases without their own. |
 | `callbackPort` | integer | none | Starting loopback callback port for aliases without explicit redirectUri or callbackPort (default: 8766). |
 | `maxCalls` | integer | `4` | The most X reads one events_list call makes, the account lookup included. |
+| `dailyLimits` | object | none | Default unique posts read per account and UTC day for mentions (60), bookmarks (30) and timeline (100). Set a feed to 0 to disable it. |
 | `allowUntestedHost` | boolean | `false` | Accepted and has no effect. The plugin starts on any OpenCode version; status reports versions other than 2.6.7 as untested. |
 <!-- /generated:configuration -->
 
 ## Install
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.4
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.5
 ```
 
 ## One account
@@ -32,7 +33,7 @@ the app's OAuth 2.0 client id.
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.4",
+      "package": "github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.5",
       "options": {
         "access": "ask-changes",
         "accounts": {
@@ -84,6 +85,26 @@ the seven `plan_*` previews and an `accounts_list` with no alias to read cost no
 names the actual units X reported, discloses that their USD price is unknown and never retries automatically. On a
 USD-bounded plan, missing, contradictory or over-bound post-dispatch usage is uncertain without retrying; without a USD
 bound, a commit without reported MCP `usage` still succeeds.
+
+## Daily UTC read limits
+
+`dailyLimits` (and per-account `accounts.<alias>.dailyLimits`) cap unique posts returned by X per account and UTC day,
+defaulting to `60` (`mentions`), `30` (`bookmarks`), and `100` (`timeline`); `0` disables a source without calling X.
+Counts include initial catch-up fills and posts later dropped by screening or byte limits, and survive restarts in
+`$XDG_STATE_HOME/opencode/plugins/x/daily-limits.json` (mode `0600`, keyed by `alias:<alias>` and truncated SHA-256
+owner/post digests only; relative
+`XDG_STATE_HOME` values are ignored per spec). The last verified `{ id, label }` owner for zero-cost `status` responses
+after a restart is stored separately in `$XDG_STATE_HOME/opencode/plugins/x/owners.json` (mode `0600`) and cleared on
+`revoke`, `NEEDS_SIGN_IN`, and `SCOPE_MISSING`.
+
+Because X's feed endpoints require `max_results >= 5`, when `1..4` posts remain on the final page that request may
+overshoot the limit by up to 4 posts before refusing with `RATE_LIMITED` until `00:00:00Z`. The structured
+`retryAfterSec` field is attached to the in-process refusal object and is omitted when a feed is set to `0`; RPC callers
+currently receive the resume time and wait seconds in the refusal text. A corrupt, unreadable, or symlinked
+`daily-limits.json` fails closed with `UNAVAILABLE` and recovers without restarting once removed or repaired.
+Concurrent in-flight `events_list` calls merge their counts under a lockfile but do not reserve quota ahead of X network
+I/O, raw `mcp:*` pass-through reads are outside `dailyLimits`, and accumulating more than 8 disjoint paused skip spans in
+one fill falls back to re-sweeping previously emitted spans (keeping the encoded cursor well under 1,024 characters).
 
 ## An untested host
 

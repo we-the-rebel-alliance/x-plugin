@@ -124,8 +124,10 @@ export function withCostEvidence(error: unknown, total: MeteredCounts): unknown 
   const noRetry = "Do not retry this call automatically."
   const own = refusalOf(error)
   if (own !== undefined) {
+    const nextRefusal = refusal(own.code, `${subject}; ${own.what}`, `${noRetry} ${own.next}`, own.account === undefined && own.shortfall === undefined ? {} : { account: own.account, shortfall: own.shortfall })
+    const retryAfterSec = (own as { readonly retryAfterSec?: unknown }).retryAfterSec
     return new RegisterError(
-      refusal(own.code, `${subject}; ${own.what}`, `${noRetry} ${own.next}`, own.account === undefined && own.shortfall === undefined ? {} : { account: own.account, shortfall: own.shortfall }),
+      typeof retryAfterSec === "number" ? ({ ...nextRefusal, retryAfterSec } as ReturnType<typeof refusal>) : nextRefusal,
     )
   }
   if (error instanceof ProviderError) {

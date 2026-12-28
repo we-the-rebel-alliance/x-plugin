@@ -7,6 +7,7 @@ import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/regist
 import type { Observations } from "../accounts.js"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { createReadCache, type ReadCache } from "../provider/cache.js"
+import { createDailyBudget, type DailyBudget } from "../provider/daily-budget.js"
 import type { Provider } from "../provider/index.js"
 import type { CostAuthority } from "./paid.js"
 import {
@@ -40,6 +41,7 @@ interface HandlerDeps {
   readonly provider: Provider
   readonly observations: Observations
   readonly readCache?: ReadCache | undefined
+  readonly dailyBudget?: DailyBudget | undefined
   /** Reviewed X pricing, finite bound and current ceiling from a trusted host; absent on plain OpenCode. */
   readonly cost?: CostAuthority | undefined
   readonly maxCalls: number
@@ -51,7 +53,8 @@ interface HandlerDeps {
 /** Every handler, by the method name the manifest declares. */
 export function createHandlers(deps: HandlerDeps): HandlerTable {
   const readCache = deps.readCache ?? createReadCache({ now: deps.now })
-  const withCache = { ...deps, readCache }
+  const dailyBudget = deps.dailyBudget ?? createDailyBudget({ now: deps.now })
+  const withCache = { ...deps, readCache, dailyBudget }
   const actions = {
     manifest: deps.manifest,
     provider: deps.provider,

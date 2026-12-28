@@ -8,10 +8,12 @@
 import { Plugin } from "@opencode/plugin"
 import { accountsOf, registerAccounts } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { assertHost, createMcpActionAllowance, register } from "@we-the-rebel-alliance/plugin-contract/register"
-import { createObservations, maxCallsOf, optionsError, planRedirects, revokeAliasConnection, serverConfig } from "./accounts.js"
+import { createObservations, dailyLimitsOf, maxCallsOf, optionsError, planRedirects, revokeAliasConnection, serverConfig } from "./accounts.js"
 import { createHandlers } from "./handlers/index.js"
 import { manifest, VERSION } from "./manifest.js"
+import { createDailyBudget } from "./provider/daily-budget.js"
 import { createProvider, serverStates } from "./provider/index.js"
+import { createOwnerStore } from "./provider/owner-store.js"
 import { MCP_ROUTES } from "./mcp-routes.js"
 import { classifyMcpCall } from "./mcp-classify.js"
 import { registerSkills } from "./skills.js"
@@ -29,7 +31,13 @@ export default Plugin.define({
     try {
       skills = await registerSkills(ctx)
       const maxCalls = maxCallsOf(manifest, options)
-      const observations = createObservations()
+      const dailyLimits = dailyLimitsOf(options, plan.value.accounts)
+      const observations = createObservations({ ownerStore: createOwnerStore() })
+      const dailyBudget = createDailyBudget({
+        defaults: dailyLimits.defaults,
+        byAlias: dailyLimits.byAlias,
+        now: () => Date.now(),
+      })
       // Read every alias's redirect before registering, so one bad value fails `setup` atomically and registers no
       // server, rather than leaving the earlier aliases registered and the later ones missing.
       const redirects = planRedirects(plan.value.accounts, options)
@@ -53,6 +61,7 @@ export default Plugin.define({
         profiles: plan.value.accounts,
         provider,
         observations,
+        dailyBudget,
         maxCalls,
         now: () => Date.now(),
         problems: () => [...accounts.problems],

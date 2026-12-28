@@ -481,7 +481,7 @@
   "events": {
     "status": {
       "name": "x",
-      "version": "0.0.0-beta.4",
+      "version": "0.0.0-beta.5",
       "host": {
         "version": "2.6.7",
         "range": "2.6.7",

@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/x-plugin 0.0.0-beta.4. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/x-plugin 0.0.0-beta.5. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -28781,6 +28781,9 @@ function forwardsCallbackPort(redirect) {
   return redirect.callbackPort > 0;
 }
 
+// src/provider/daily-budget.ts
+import { createHash as createHash7 } from "node:crypto";
+
 // src/provider/index.ts
 import { randomUUID as randomUUID5 } from "node:crypto";
 
@@ -29116,6 +29119,488 @@ function serverStates(list2) {
   });
 }
 
+// src/provider/state-file.ts
+import { randomUUID as randomUUID6 } from "node:crypto";
+import {
+  closeSync as closeSync2,
+  constants,
+  fstatSync as fstatSync2,
+  fsyncSync as fsyncSync2,
+  lstatSync,
+  mkdirSync as mkdirSync3,
+  openSync as openSync2,
+  readFileSync as readFileSync4,
+  renameSync as renameSync2,
+  rmSync as rmSync2,
+  unlinkSync,
+  writeFileSync
+} from "node:fs";
+import { homedir as homedir3, hostname as hostname4 } from "node:os";
+import { dirname as dirname3, isAbsolute, join as join2 } from "node:path";
+var LOCK_RETRY_MS = 5;
+var LOCK_TIMEOUT_MS = 1e3;
+var STALE_LOCK_MS = 3e4;
+var STALE_RECLAIM_MS = 15e3;
+var WAIT_BUFFER = new Int32Array(new SharedArrayBuffer(4));
+var OPEN_NOFOLLOW = constants.O_NOFOLLOW ?? 0;
+var OPEN_NONBLOCK = constants.O_NONBLOCK ?? 0;
+var THIS_HOST = hostname4();
+var errnoCode = (error2) => error2?.code;
+function symlinkError(path) {
+  const error2 = new Error(`refusing symbolic link at ${path}`);
+  error2.code = "ELOOP";
+  return error2;
+}
+function isProcessDead(pid) {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return true;
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error2) {
+    return errnoCode(error2) === "ESRCH";
+  }
+}
+function isAbandonedReclaim(reclaimPath, ageMs) {
+  if (ageMs <= STALE_RECLAIM_MS) return false;
+  if (ageMs > STALE_LOCK_MS * 2) return true;
+  try {
+    const raw = readStateFile(reclaimPath).trim();
+    const firstSep = raw.indexOf(":");
+    const secondSep = firstSep === -1 ? -1 : raw.indexOf(":", firstSep + 1);
+    if (firstSep === -1 || secondSep === -1) return false;
+    const host2 = raw.slice(0, firstSep);
+    const pid = Number(raw.slice(firstSep + 1, secondSep));
+    return host2 === THIS_HOST && isProcessDead(pid);
+  } catch (error2) {
+    if (errnoCode(error2) === "ELOOP") throw error2;
+    return false;
+  }
+}
+function pathExistsNoFollow(path) {
+  try {
+    const stat = lstatSync(path);
+    if (stat.isSymbolicLink()) throw symlinkError(path);
+    return true;
+  } catch (error2) {
+    if (errnoCode(error2) === "ENOENT") return false;
+    throw error2;
+  }
+}
+function unlinkIfSameQuiet(path, expected) {
+  try {
+    const stat = lstatSync(path);
+    if (!stat.isSymbolicLink() && stat.dev === expected.dev && stat.ino === expected.ino) {
+      unlinkSync(path);
+    }
+  } catch {
+  }
+}
+function maybeClearAbandonedReclaim(reclaimPath) {
+  let existing;
+  try {
+    existing = lstatSync(reclaimPath);
+  } catch (error2) {
+    if (errnoCode(error2) === "ENOENT") return;
+    throw error2;
+  }
+  if (existing.isSymbolicLink()) throw symlinkError(reclaimPath);
+  if (isAbandonedReclaim(reclaimPath, Date.now() - existing.mtimeMs)) {
+    unlinkIfSameQuiet(reclaimPath, existing);
+  }
+}
+function tryBreakStaleLock(lockPath, reclaimPath, staleStat) {
+  let reclaimFd;
+  let reclaimStat;
+  try {
+    reclaimFd = openSync2(reclaimPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | OPEN_NOFOLLOW, 384);
+    reclaimStat = fstatSync2(reclaimFd);
+    writeFileSync(reclaimFd, `${THIS_HOST}:${process.pid}:${randomUUID6()}
+`, "utf8");
+  } catch (error2) {
+    if (reclaimFd !== void 0) {
+      try {
+        closeSync2(reclaimFd);
+      } catch {
+      }
+      if (reclaimStat !== void 0) {
+        unlinkIfSameQuiet(reclaimPath, reclaimStat);
+      } else {
+        try {
+          unlinkSync(reclaimPath);
+        } catch {
+        }
+      }
+      throw error2;
+    }
+    if (errnoCode(error2) === "EEXIST") {
+      maybeClearAbandonedReclaim(reclaimPath);
+      return false;
+    }
+    throw error2;
+  }
+  try {
+    let current;
+    try {
+      current = lstatSync(lockPath);
+    } catch (statError) {
+      if (errnoCode(statError) === "ENOENT") return false;
+      throw statError;
+    }
+    if (current.isSymbolicLink()) throw symlinkError(lockPath);
+    if (current.dev === staleStat.dev && current.ino === staleStat.ino && Date.now() - current.mtimeMs > STALE_LOCK_MS) {
+      try {
+        unlinkSync(lockPath);
+        return true;
+      } catch (unlinkError) {
+        if (errnoCode(unlinkError) === "ENOENT") return false;
+        throw unlinkError;
+      }
+    }
+    return false;
+  } finally {
+    try {
+      closeSync2(reclaimFd);
+    } catch {
+    }
+    if (reclaimStat !== void 0) unlinkIfSameQuiet(reclaimPath, reclaimStat);
+  }
+}
+function defaultStatePath(filename) {
+  const xdg = process.env["XDG_STATE_HOME"]?.trim();
+  const root = xdg !== void 0 && xdg !== "" && isAbsolute(xdg) ? xdg : join2(homedir3(), ".local", "state");
+  return join2(root, "opencode", "plugins", "x", filename);
+}
+function readStateFile(filePath) {
+  const fd = openSync2(filePath, constants.O_RDONLY | OPEN_NOFOLLOW | OPEN_NONBLOCK);
+  try {
+    const stat = fstatSync2(fd);
+    if (!stat.isFile()) {
+      const error2 = new Error(`refusing non-regular file at ${filePath}`);
+      error2.code = "EINVAL";
+      throw error2;
+    }
+    return readFileSync4(fd, "utf8");
+  } finally {
+    try {
+      closeSync2(fd);
+    } catch {
+    }
+  }
+}
+function writeJsonAtomic(filePath, payload2) {
+  const dir = dirname3(filePath);
+  mkdirSync3(dir, { recursive: true, mode: 448 });
+  const tmpPath = `${filePath}.${process.pid}.${randomUUID6()}.tmp`;
+  let fd;
+  try {
+    fd = openSync2(tmpPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | OPEN_NOFOLLOW, 384);
+    writeFileSync(fd, payload2, "utf8");
+    fsyncSync2(fd);
+    closeSync2(fd);
+    fd = void 0;
+    renameSync2(tmpPath, filePath);
+  } catch (error2) {
+    if (fd !== void 0) {
+      try {
+        closeSync2(fd);
+      } catch {
+      }
+    }
+    try {
+      rmSync2(tmpPath, { force: true });
+    } catch {
+    }
+    throw error2;
+  }
+  let dirFd;
+  try {
+    dirFd = openSync2(dir, constants.O_RDONLY);
+    fsyncSync2(dirFd);
+  } catch {
+  } finally {
+    if (dirFd !== void 0) {
+      try {
+        closeSync2(dirFd);
+      } catch {
+      }
+    }
+  }
+}
+function withStateFileLock(filePath, fn) {
+  const dir = dirname3(filePath);
+  mkdirSync3(dir, { recursive: true, mode: 448 });
+  const lockPath = `${filePath}.lock`;
+  const reclaimPath = `${lockPath}.reclaim`;
+  const deadline = Date.now() + LOCK_TIMEOUT_MS;
+  const checkDeadline = () => {
+    if (Date.now() >= deadline) {
+      const timeoutError = new Error(`timed out acquiring lock ${lockPath}`);
+      timeoutError.code = "EBUSY";
+      throw timeoutError;
+    }
+  };
+  let lockFd;
+  let lockStat;
+  let acquiredAt = 0;
+  while (lockFd === void 0) {
+    if (pathExistsNoFollow(reclaimPath)) {
+      maybeClearAbandonedReclaim(reclaimPath);
+      checkDeadline();
+      Atomics.wait(WAIT_BUFFER, 0, 0, LOCK_RETRY_MS);
+      continue;
+    }
+    let createdFd;
+    let createdStat;
+    try {
+      createdFd = openSync2(lockPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | OPEN_NOFOLLOW, 384);
+      createdStat = fstatSync2(createdFd);
+      writeFileSync(createdFd, `${THIS_HOST}:${process.pid}:${randomUUID6()}
+`, "utf8");
+      lockFd = createdFd;
+      lockStat = createdStat;
+      acquiredAt = Date.now();
+    } catch (error2) {
+      if (createdFd !== void 0) {
+        try {
+          closeSync2(createdFd);
+        } catch {
+        }
+        if (createdStat !== void 0) {
+          unlinkIfSameQuiet(lockPath, createdStat);
+        } else {
+          try {
+            unlinkSync(lockPath);
+          } catch {
+          }
+        }
+        throw error2;
+      }
+      if (errnoCode(error2) !== "EEXIST") throw error2;
+      let stat;
+      try {
+        stat = lstatSync(lockPath);
+      } catch (statError) {
+        if (errnoCode(statError) !== "ENOENT") throw statError;
+        checkDeadline();
+        Atomics.wait(WAIT_BUFFER, 0, 0, LOCK_RETRY_MS);
+        continue;
+      }
+      if (stat.isSymbolicLink()) throw symlinkError(lockPath);
+      if (Date.now() - stat.mtimeMs > STALE_LOCK_MS) {
+        const unlinked = tryBreakStaleLock(lockPath, reclaimPath, stat);
+        checkDeadline();
+        if (!unlinked) Atomics.wait(WAIT_BUFFER, 0, 0, LOCK_RETRY_MS);
+        continue;
+      }
+      checkDeadline();
+      Atomics.wait(WAIT_BUFFER, 0, 0, LOCK_RETRY_MS);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    try {
+      closeSync2(lockFd);
+    } catch {
+    }
+    if (lockStat !== void 0) {
+      let deferToReclaimer = false;
+      if (Date.now() - acquiredAt > STALE_LOCK_MS) {
+        try {
+          deferToReclaimer = pathExistsNoFollow(reclaimPath);
+        } catch {
+          deferToReclaimer = true;
+        }
+      }
+      if (!deferToReclaimer) unlinkIfSameQuiet(lockPath, lockStat);
+    }
+  }
+}
+
+// src/provider/daily-budget.ts
+var DEFAULT_DAILY_LIMITS = {
+  mentions: 60,
+  bookmarks: 30,
+  timeline: 100
+};
+var LEDGER_VERSION = 1;
+var DAY_MS = 24 * 60 * 60 * 1e3;
+var UTC_DAY = /^\d{4}-\d{2}-\d{2}$/;
+var POST_DIGEST = /^[0-9a-f]{16}$/;
+var OWNER_DIGEST = /^[0-9a-f]{16}$/;
+var isRecord7 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isFeed = (value) => FEEDS.includes(value);
+var isUtcDay = (value) => {
+  if (!UTC_DAY.test(value)) return false;
+  const parsed = Date.parse(`${value}T00:00:00.000Z`);
+  return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value;
+};
+var isBucketKey = (key) => {
+  if (key.startsWith("alias:")) return key.length > "alias:".length;
+  if (key.startsWith("owner:")) return OWNER_DIGEST.test(key.slice("owner:".length));
+  return false;
+};
+function defaultDailyBudgetPath() {
+  return defaultStatePath("daily-limits.json");
+}
+function utcDayOf(at) {
+  return new Date(at).toISOString().slice(0, 10);
+}
+function nextUtcMidnight(at) {
+  const date5 = new Date(at);
+  return Date.UTC(date5.getUTCFullYear(), date5.getUTCMonth(), date5.getUTCDate() + 1, 0, 0, 0, 0);
+}
+function retryAfterUtcMidnight(at) {
+  const resetAt = nextUtcMidnight(at);
+  return {
+    retryAfterSec: Math.max(1, Math.ceil((resetAt - at) / 1e3)),
+    resumeAt: `${utcDayOf(resetAt)}T00:00:00Z`
+  };
+}
+function postDigest(postId) {
+  return createHash7("sha256").update(`x-post:${postId}`).digest("hex").slice(0, 16);
+}
+function dailyLimitError(account, feed, status) {
+  const what = status.limit === 0 ? `daily read limit for ${feed} on account "${account}" is set to 0 (disabled)` : `daily read limit reached for ${feed} on account "${account}" (${status.used}/${status.limit} unique posts on ${status.utcDay} UTC)`;
+  const next = status.limit === 0 ? `Increase options.dailyLimits.${feed} or options.accounts.${account}.dailyLimits.${feed} to re-enable this source.` : `Wait until ${status.resumeAt} (${status.retryAfterSec}s), or increase options.dailyLimits.${feed} or options.accounts.${account}.dailyLimits.${feed}.`;
+  const base = refusal("RATE_LIMITED", what, next);
+  const built = status.limit === 0 ? base : { ...base, retryAfterSec: status.retryAfterSec };
+  return new RegisterError(built);
+}
+function emptyLedger() {
+  return { version: LEDGER_VERSION, days: /* @__PURE__ */ Object.create(null) };
+}
+function parseLedger(raw) {
+  const parsed = JSON.parse(raw);
+  if (!isRecord7(parsed) || parsed["version"] !== LEDGER_VERSION || !isRecord7(parsed["days"])) {
+    throw new Error("unexpected ledger shape or version");
+  }
+  const days = /* @__PURE__ */ Object.create(null);
+  for (const [day, dayValue] of Object.entries(parsed["days"])) {
+    if (!isUtcDay(day) || !isRecord7(dayValue)) throw new Error(`invalid day entry "${day}"`);
+    const buckets = /* @__PURE__ */ Object.create(null);
+    for (const [bucketKey, bucketValue] of Object.entries(dayValue)) {
+      if (!isBucketKey(bucketKey) || !isRecord7(bucketValue)) throw new Error(`invalid bucket entry "${bucketKey}"`);
+      const feeds = {};
+      for (const [feedKey, idsValue] of Object.entries(bucketValue)) {
+        if (!isFeed(feedKey) || !Array.isArray(idsValue)) throw new Error(`invalid feed entry "${feedKey}"`);
+        const seen = /* @__PURE__ */ new Set();
+        for (const item2 of idsValue) {
+          if (typeof item2 !== "string" || !POST_DIGEST.test(item2)) throw new Error(`invalid post digest in "${feedKey}"`);
+          seen.add(item2);
+        }
+        feeds[feedKey] = [...seen];
+      }
+      buckets[bucketKey] = feeds;
+    }
+    days[day] = buckets;
+  }
+  return { version: LEDGER_VERSION, days };
+}
+function pruneDays(ledger, at) {
+  const keepFrom = utcDayOf(nextUtcMidnight(at) - 2 * DAY_MS);
+  let pruned = false;
+  for (const day of Object.keys(ledger.days)) {
+    if (day < keepFrom) {
+      delete ledger.days[day];
+      pruned = true;
+    }
+  }
+  return pruned;
+}
+function createDailyBudget(options = {}) {
+  const defaults = options.defaults ?? DEFAULT_DAILY_LIMITS;
+  const byAlias = options.byAlias ?? /* @__PURE__ */ new Map();
+  const filePath = options.filePath ?? defaultDailyBudgetPath();
+  const now = options.now ?? Date.now;
+  const readLedger = () => {
+    try {
+      return parseLedger(readStateFile(filePath));
+    } catch (error2) {
+      const code = error2?.code;
+      if (code === "ENOENT") return emptyLedger();
+      const message2 = error2 instanceof Error ? error2.message : String(error2);
+      throw new RegisterError(
+        refusal(
+          "UNAVAILABLE",
+          `the daily read-limit ledger at ${filePath} could not be read: ${message2}`,
+          `Inspect or remove ${filePath}, then call events_list again. No X feed read was made.`
+        )
+      );
+    }
+  };
+  const limitFor = (account, feed) => byAlias.get(account)?.[feed] ?? defaults[feed];
+  const countOf2 = (ledger, day, bucketKey, feed) => ledger.days[day]?.[bucketKey]?.[feed]?.length ?? 0;
+  const addToBucket = (ledger, day, bucketKey, feed, digests) => {
+    let dayBuckets = ledger.days[day];
+    if (dayBuckets === void 0) {
+      dayBuckets = /* @__PURE__ */ Object.create(null);
+      ledger.days[day] = dayBuckets;
+    }
+    let feeds = dayBuckets[bucketKey];
+    if (feeds === void 0) {
+      feeds = {};
+      dayBuckets[bucketKey] = feeds;
+    }
+    const existing = feeds[feed];
+    const seen = new Set(existing);
+    const before = seen.size;
+    for (const digest of digests) seen.add(digest);
+    if (seen.size === before) return false;
+    feeds[feed] = [...seen];
+    return true;
+  };
+  return {
+    check(account, feed, ownerKey, at = now()) {
+      const ledger = readLedger();
+      const utcDay = utcDayOf(at);
+      const limit = limitFor(account, feed);
+      const aliasCount = countOf2(ledger, utcDay, `alias:${account}`, feed);
+      const ownerCount = ownerKey !== void 0 && OWNER_DIGEST.test(ownerKey) ? countOf2(ledger, utcDay, `owner:${ownerKey}`, feed) : 0;
+      const used = Math.max(aliasCount, ownerCount);
+      const { retryAfterSec, resumeAt } = retryAfterUtcMidnight(at);
+      return {
+        allowed: used < limit,
+        used,
+        limit,
+        remaining: Math.max(0, limit - used),
+        utcDay,
+        retryAfterSec,
+        resumeAt
+      };
+    },
+    record(account, feed, ownerKey, postIds, at = now()) {
+      try {
+        withStateFileLock(filePath, () => {
+          const ledger = readLedger();
+          const utcDay = utcDayOf(at);
+          const digests = postIds.map(postDigest);
+          let changed = false;
+          if (digests.length > 0) {
+            if (account !== "" && addToBucket(ledger, utcDay, `alias:${account}`, feed, digests)) changed = true;
+            if (ownerKey !== void 0 && OWNER_DIGEST.test(ownerKey)) {
+              if (addToBucket(ledger, utcDay, `owner:${ownerKey}`, feed, digests)) changed = true;
+            }
+          }
+          if (pruneDays(ledger, at)) changed = true;
+          if (changed) writeJsonAtomic(filePath, `${JSON.stringify(ledger)}
+`);
+        });
+      } catch (error2) {
+        if (error2 instanceof RegisterError) throw error2;
+        const message2 = error2 instanceof Error ? error2.message : String(error2);
+        throw new RegisterError(
+          refusal(
+            "UNAVAILABLE",
+            `the daily read-limit ledger at ${filePath} could not be updated: ${message2}`,
+            `Inspect or fix permissions on ${filePath}, then retry. Counts from this read may not have been saved.`
+          )
+        );
+      }
+    }
+  };
+}
+
 // src/accounts.ts
 var text5 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
 var portOf2 = (value) => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 65535 ? value : void 0;
@@ -29194,12 +29679,54 @@ function maxCallsOf(manifest2, options) {
   }
   return value;
 }
-function createObservations() {
-  const owners = /* @__PURE__ */ new Map();
+function parseDailyLimitsPatch(value, path) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`OPTIONS_INVALID: ${path} must be an object with optional mentions, bookmarks and timeline keys. Next step: fix or remove ${path}.`);
+  }
+  const input = value;
+  const patch = {};
+  for (const key of Object.keys(input)) {
+    if (!FEEDS.includes(key)) {
+      throw new Error(`OPTIONS_INVALID: ${path}.${key} is not a supported feed. Next step: use only mentions, bookmarks or timeline.`);
+    }
+    const entry = input[key];
+    if (entry === void 0) continue;
+    if (typeof entry !== "number" || !Number.isSafeInteger(entry) || entry < 0) {
+      throw new Error(`OPTIONS_INVALID: ${path}.${key} must be a finite non-negative whole number. Next step: set it to 0 or a positive integer, or remove it.`);
+    }
+    if (key === "mentions" || key === "bookmarks" || key === "timeline") patch[key] = entry === 0 ? 0 : entry;
+  }
+  return patch;
+}
+function dailyLimitsOf(options, accounts = []) {
+  const topRaw = options["dailyLimits"];
+  const topPatch = topRaw === void 0 ? {} : parseDailyLimitsPatch(topRaw, "options.dailyLimits");
+  const defaults = {
+    mentions: topPatch.mentions ?? DEFAULT_DAILY_LIMITS.mentions,
+    bookmarks: topPatch.bookmarks ?? DEFAULT_DAILY_LIMITS.bookmarks,
+    timeline: topPatch.timeline ?? DEFAULT_DAILY_LIMITS.timeline
+  };
+  const byAlias = /* @__PURE__ */ new Map();
+  for (const account of accounts) {
+    const profileRaw = account.profile?.["dailyLimits"];
+    if (profileRaw === void 0) continue;
+    const patch = parseDailyLimitsPatch(profileRaw, `options.accounts.${account.alias}.dailyLimits`);
+    byAlias.set(account.alias, {
+      mentions: patch.mentions ?? defaults.mentions,
+      bookmarks: patch.bookmarks ?? defaults.bookmarks,
+      timeline: patch.timeline ?? defaults.timeline
+    });
+  }
+  return { defaults, byAlias };
+}
+function createObservations(options = {}) {
+  const ownerStore = options.ownerStore;
+  const owners = new Map(ownerStore?.getAll());
   const failures = /* @__PURE__ */ new Map();
   return {
     setOwner(alias, owner) {
       owners.set(alias, owner);
+      ownerStore?.set(alias, owner);
     },
     setReady(alias) {
       failures.delete(alias);
@@ -29210,6 +29737,7 @@ function createObservations() {
     clear(alias) {
       owners.delete(alias);
       failures.delete(alias);
+      ownerStore?.delete(alias);
     },
     ownerOf(alias) {
       return owners.get(alias);
@@ -29221,7 +29749,7 @@ function createObservations() {
 }
 function signalOf(server, failure5, owner) {
   const base = failure5 ?? server;
-  if (base === void 0) return owner === void 0 ? void 0 : { state: "ready", owner };
+  if (base === void 0) return void 0;
   return {
     state: base.state,
     ...owner === void 0 ? {} : { owner },
@@ -29380,7 +29908,7 @@ var MEASURED_COST_SCHEMA = {
   },
   additionalProperties: false
 };
-var isRecord7 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord8 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var UNIT_NAME = /^[a-z][a-z0-9-]{0,31}$/;
 var ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 function usdMicrosOf3(value) {
@@ -29409,7 +29937,7 @@ function usdMicrosOf3(value) {
   return Number(micros);
 }
 function amountOf(value) {
-  if (!isRecord7(value)) return { ok: false, problem: "the amount must be an object" };
+  if (!isRecord8(value)) return { ok: false, problem: "the amount must be an object" };
   const keys = Object.keys(value);
   if (keys.length !== 1 || keys[0] !== "usd_micros" && keys[0] !== "usd") {
     return { ok: false, problem: "the amount must state exactly one of usd_micros or usd" };
@@ -29426,7 +29954,7 @@ function amountOf(value) {
   return { ok: true, usd_micros: micros };
 }
 function priceOf(value, now) {
-  if (!isRecord7(value)) return { ok: false, problem: "price provenance must be an object" };
+  if (!isRecord8(value)) return { ok: false, problem: "price provenance must be an object" };
   const keys = Object.keys(value);
   if (keys.length !== 3 || keys.some((key) => key !== "source" && key !== "retrieved" && key !== "revision")) {
     return { ok: false, problem: "price provenance must state source, retrieved and revision" };
@@ -29464,7 +29992,7 @@ function unitsOf(value) {
   const seen = /* @__PURE__ */ new Set();
   const units = [];
   for (const entry of value) {
-    if (!isRecord7(entry) || Object.keys(entry).some((key) => key !== "per" && key !== "count")) return void 0;
+    if (!isRecord8(entry) || Object.keys(entry).some((key) => key !== "per" && key !== "count")) return void 0;
     const per = entry["per"];
     const count = entry["count"];
     if (typeof per !== "string" || !UNIT_NAME.test(per) || seen.has(per)) return void 0;
@@ -29485,7 +30013,7 @@ function hasControlChar(text6) {
   return false;
 }
 function parsePlanCost(value) {
-  if (!isRecord7(value)) return void 0;
+  if (!isRecord8(value)) return void 0;
   const keys = Object.keys(value);
   if (keys.length === 1 && keys[0] === "class" && value["class"] === "free") return { class: "free" };
   if (value["kind"] === "unknown") {
@@ -29535,7 +30063,7 @@ function costRequestOf(manifest2, method, call, units, options = {}) {
   };
 }
 function checkQuote(raw, now) {
-  if (!isRecord7(raw)) return { ok: false, problem: "the host cost authority returned no quote object" };
+  if (!isRecord8(raw)) return { ok: false, problem: "the host cost authority returned no quote object" };
   const keys = Object.keys(raw);
   if (keys.length !== 3 || keys.some((key) => key !== "bound" && key !== "ceiling" && key !== "price")) {
     return { ok: false, problem: "the quote must state exactly bound, ceiling and price provenance" };
@@ -29699,7 +30227,7 @@ function settleReadCounts(counts, planned, method) {
   return raw.filter((unit) => unit.count > 0);
 }
 function measuredFromRaw(raw) {
-  if (!isRecord7(raw)) return { ok: false, problem: "the provider returned no measured usage object" };
+  if (!isRecord8(raw)) return { ok: false, problem: "the provider returned no measured usage object" };
   const keys = Object.keys(raw);
   if (keys.length === 0 || keys.some((key) => key !== "units" && key !== "usd" && key !== "usd_micros")) {
     return { ok: false, problem: "measured usage has no recognised field" };
@@ -29851,8 +30379,10 @@ function withCostEvidence(error2, total) {
   const noRetry = "Do not retry this call automatically.";
   const own2 = refusalOf(error2);
   if (own2 !== void 0) {
+    const nextRefusal = refusal(own2.code, `${subject}; ${own2.what}`, `${noRetry} ${own2.next}`, own2.account === void 0 && own2.shortfall === void 0 ? {} : { account: own2.account, shortfall: own2.shortfall });
+    const retryAfterSec = own2.retryAfterSec;
     return new RegisterError(
-      refusal(own2.code, `${subject}; ${own2.what}`, `${noRetry} ${own2.next}`, own2.account === void 0 && own2.shortfall === void 0 ? {} : { account: own2.account, shortfall: own2.shortfall })
+      typeof retryAfterSec === "number" ? { ...nextRefusal, retryAfterSec } : nextRefusal
     );
   }
   if (error2 instanceof ProviderError) {
@@ -29980,7 +30510,7 @@ function mediaIdsOf(value) {
 }
 function pollOf(value) {
   if (value === void 0 || value === null) return void 0;
-  if (!isRecord8(value)) throw invalid2("poll must be an object", "Pass poll with options (2 to 4 strings) and duration_minutes (5 to 10080).");
+  if (!isRecord9(value)) throw invalid2("poll must be an object", "Pass poll with options (2 to 4 strings) and duration_minutes (5 to 10080).");
   const rawOptions = value["options"];
   if (!Array.isArray(rawOptions) || rawOptions.length < 2 || rawOptions.length > 4) {
     throw invalid2("poll.options must hold 2 to 4 choices", "Pass 2 to 4 poll options of 1 to 25 characters each.");
@@ -29998,7 +30528,7 @@ function pollOf(value) {
   }
   return { options, duration_minutes: duration3 };
 }
-var isRecord8 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord9 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var invalid2 = (what, next) => inputInvalid(what, next);
 function stringOf(value, key, max) {
   if (typeof value !== "string" || value.trim() === "") throw invalid2(`${key} is empty`, `Pass the ${key} as a string of 1 to ${max} characters.`);
@@ -30248,7 +30778,10 @@ function commitPostCreateHandler(deps) {
         id2 = newId("create_posts", result, isSnowflake);
         measured = settleCommitUsage(result.usage, POST_UNITS, approved?.bound.usd_micros, quote?.ceiling.usd_micros, [], "commit_post_create");
       } catch (error2) {
-        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account);
+        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) {
+          deps.readCache?.clear(call.account);
+          deps.observations.clear(call.account);
+        }
         observeFailure(deps.observations, call.account, error2);
         throw error2;
       }
@@ -30409,7 +30942,10 @@ function commitChatSendHandler(deps) {
         payloadOf("send_chat_message", result);
         measured = settleCommitUsage(result.usage, CHAT_SEND_UNITS, approved?.bound.usd_micros, quote?.ceiling.usd_micros, [], "commit_chat_send");
       } catch (error2) {
-        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account);
+        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) {
+          deps.readCache?.clear(call.account);
+          deps.observations.clear(call.account);
+        }
         observeFailure(deps.observations, call.account, error2);
         throw error2;
       }
@@ -30507,7 +31043,10 @@ function commitBookmarkAddHandler(deps) {
           trust: "untrusted"
         };
       } catch (error2) {
-        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account);
+        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) {
+          deps.readCache?.clear(call.account);
+          deps.observations.clear(call.account);
+        }
         observeFailure(deps.observations, call.account, error2);
         throw withCostEvidence(error2, meter.counts());
       }
@@ -30562,7 +31101,10 @@ function commitBookmarkRemoveHandler(deps) {
           trust: "untrusted"
         };
       } catch (error2) {
-        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account);
+        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) {
+          deps.readCache?.clear(call.account);
+          deps.observations.clear(call.account);
+        }
         observeFailure(deps.observations, call.account, error2);
         throw withCostEvidence(error2, meter.counts());
       }
@@ -30637,7 +31179,10 @@ function commitChatReadHandler(deps) {
         payloadOf("mark_chat_conversation_read", result);
         measured = settleCommitUsage(result.usage, CHAT_STATE_UNITS, approved?.bound.usd_micros, quote?.ceiling.usd_micros, [], "commit_chat_read");
       } catch (error2) {
-        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account);
+        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) {
+          deps.readCache?.clear(call.account);
+          deps.observations.clear(call.account);
+        }
         observeFailure(deps.observations, call.account, error2);
         throw error2;
       }
@@ -30681,7 +31226,10 @@ function commitChatArchiveHandler(deps) {
         payloadOf("archive_chat_conversation", result);
         measured = settleCommitUsage(result.usage, CHAT_STATE_UNITS, approved?.bound.usd_micros, quote?.ceiling.usd_micros, [], "commit_chat_archive");
       } catch (error2) {
-        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account);
+        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) {
+          deps.readCache?.clear(call.account);
+          deps.observations.clear(call.account);
+        }
         observeFailure(deps.observations, call.account, error2);
         throw error2;
       }
@@ -30749,7 +31297,7 @@ var ARTICLE_PLAN_OUTPUT = {
   additionalProperties: false
 };
 function contentStateOf(value) {
-  if (!isRecord8(value) || !Array.isArray(value["blocks"]) || !Array.isArray(value["entities"])) {
+  if (!isRecord9(value) || !Array.isArray(value["blocks"]) || !Array.isArray(value["entities"])) {
     throw invalid2("content_state is not an Article body", "Pass content_state as an object with a blocks list and an entities list, as X's DraftJS shape has.");
   }
   const blocks = value["blocks"];
@@ -30757,7 +31305,7 @@ function contentStateOf(value) {
   if (blocks.length === 0) throw invalid2("content_state holds no block", "Give the Article at least one block of text.");
   if (blocks.length > BLOCK_LIMIT_COUNT) throw invalid2(`content_state holds ${blocks.length} blocks, and X keeps ${BLOCK_LIMIT_COUNT}`, `Shorten the Article to ${BLOCK_LIMIT_COUNT} blocks or fewer, then plan it again.`);
   for (const block of blocks) {
-    if (!isRecord8(block) || typeof block["text"] !== "string" || typeof block["type"] !== "string" || block["type"] === "") {
+    if (!isRecord9(block) || typeof block["text"] !== "string" || typeof block["type"] !== "string" || block["type"] === "") {
       throw invalid2("a content_state block has no text or type", "Give every block a text string and a type, such as unstyled.");
     }
     if (block["text"].length > BLOCK_LIMIT) throw invalid2(`a content_state block is ${block["text"].length} characters, and X keeps ${BLOCK_LIMIT}`, `Shorten the block to ${BLOCK_LIMIT} characters or fewer, then plan it again.`);
@@ -30805,7 +31353,7 @@ function articleOf(output) {
   const raw = output["title"];
   const trimmed = typeof raw === "string" ? raw.trim() : "";
   if (trimmed === "" || trimmed.length > TITLE_LIMIT) return void 0;
-  const body = isRecord8(output["content_state"]) ? output["content_state"] : void 0;
+  const body = isRecord9(output["content_state"]) ? output["content_state"] : void 0;
   if (body === void 0) return void 0;
   if (!Array.isArray(body["blocks"]) || !Array.isArray(body["entities"]) || body["blocks"].length === 0) return void 0;
   return { title: trimmed, body };
@@ -30836,7 +31384,10 @@ function commitArticleDraftHandler(deps) {
         id2 = newId("article_create_draft", result, isArticleId);
         measured = settleCommitUsage(result.usage, ARTICLE_UNITS, approved?.bound.usd_micros, quote?.ceiling.usd_micros, [], "commit_article_draft");
       } catch (error2) {
-        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account);
+        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) {
+          deps.readCache?.clear(call.account);
+          deps.observations.clear(call.account);
+        }
         observeFailure(deps.observations, call.account, error2);
         throw error2;
       }
@@ -30923,7 +31474,11 @@ function accountsListHandler(deps) {
             active: true
           });
         } catch (error2) {
-          if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) deps.readCache?.clear(profile.alias);
+          if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) {
+            deps.readCache?.clear(profile.alias);
+            deps.observations.clear(profile.alias);
+            observeFailure(deps.observations, profile.alias, error2);
+          }
         }
       }
       const measured = settleReadCounts(meter.counts(), units, "accounts_list");
@@ -31039,7 +31594,10 @@ function dmsInboxHandler(deps) {
         const complete = kept.length === items.length && !dropped;
         return answer(kept, complete ? unread : null);
       } catch (error2) {
-        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account);
+        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) {
+          deps.readCache?.clear(call.account);
+          deps.observations.clear(call.account);
+        }
         observeFailure(deps.observations, call.account, error2);
         throw withCostEvidence(error2, meter.counts());
       }
@@ -31048,11 +31606,13 @@ function dmsInboxHandler(deps) {
 }
 
 // src/handlers/feed.ts
-import { createHash as createHash7 } from "node:crypto";
+import { createHash as createHash8 } from "node:crypto";
 var PAGE_SIZE = 100;
 var POLL_PAGE_SIZE = 10;
 var BOOKMARK_PAGE = 50;
 var BOOKMARK_POLL_PAGE = 10;
+var MIN_X_PAGE_SIZE = 5;
+var MAX_SKIP_SPANS = 8;
 var TIMELINE_MAX_POSTS = 3200;
 var TIMELINE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1e3;
 var KNOWN_BOOKMARKS = 5;
@@ -31070,7 +31630,7 @@ var FIELDS_NO_EXPANSIONS = {
 var POST_ID = /^\d{1,19}$/;
 var OWNER_HASH = /^[0-9a-f]{16}$/;
 function ownerDigest(user) {
-  return createHash7("sha256").update(`x-owner:${user.id}`).digest("hex").slice(0, 16);
+  return createHash8("sha256").update(`x-owner:${user.id}`).digest("hex").slice(0, 16);
 }
 var LABELS = { mentions: "mention", bookmarks: "bookmark", timeline: "timeline" };
 var byId = (left, right) => BigInt(left.id) < BigInt(right.id) ? -1 : BigInt(left.id) > BigInt(right.id) ? 1 : 0;
@@ -31080,6 +31640,43 @@ var byOldest = (left, right) => {
   return left.external_id < right.external_id ? -1 : left.external_id > right.external_id ? 1 : 0;
 };
 var iso = (time4) => new Date(time4).toISOString();
+function drainedWindowState(base, now, feed, lastCreated) {
+  const resumeAfter = base.h ?? (BigInt(base.u ?? "1") - 1n).toString();
+  const [nextSpan, ...restSpans] = base.k ?? [];
+  if (nextSpan !== void 0) {
+    return {
+      state: {
+        ...base,
+        p: resumeAfter,
+        u: nextSpan[0],
+        h: nextSpan[1],
+        k: restSpans.length > 0 ? restSpans : void 0,
+        d: 1,
+        ...lastCreated === void 0 ? {} : { w: lastCreated }
+      },
+      more: true
+    };
+  }
+  const more = base.d === 1;
+  const ackTip = !more && feed === "timeline" ? { w: now } : lastCreated === void 0 ? {} : { w: lastCreated };
+  return {
+    state: {
+      ...base,
+      p: resumeAfter,
+      u: void 0,
+      h: void 0,
+      k: void 0,
+      d: more ? 1 : void 0,
+      ...ackTip
+    },
+    more
+  };
+}
+function boundedPageSize(baseSize, remaining) {
+  if (remaining === void 0 || remaining >= baseSize) return baseSize;
+  if (baseSize < MIN_X_PAGE_SIZE) return baseSize;
+  return Math.max(MIN_X_PAGE_SIZE, remaining);
+}
 var add = (left, right) => ({
   posts: left.posts + right.posts,
   authors: left.authors + right.authors,
@@ -31128,7 +31725,7 @@ function pageInput(me, size, extra, expandAuthors = true) {
   return { id: me.id, max_results: size, ...expandAuthors ? FIELDS3 : FIELDS_NO_EXPANSIONS, ...extra };
 }
 async function window(walk) {
-  const { provider, account, feed, me, limit, maxBytes, now, call, readCache } = walk;
+  const { provider, account, feed, me, limit, maxBytes, now, call, readCache, dailyBudget } = walk;
   const state = walk.state;
   const start = state.p === void 0 && (state.t ?? 0) > now;
   if (start) return { state, events: [], more: false, cost: { posts: 0, authors: 0, users: 0 } };
@@ -31153,10 +31750,17 @@ async function window(walk) {
   const found = /* @__PURE__ */ new Map();
   let token;
   let complete = false;
+  let budgetExhausted = false;
   const followed = /* @__PURE__ */ new Set();
-  const pageSize = Math.min(limit, isPoll ? POLL_PAGE_SIZE : PAGE_SIZE);
+  const basePageSize = Math.min(limit, isPoll ? POLL_PAGE_SIZE : PAGE_SIZE);
   const expandAuthors = !isPoll;
   while (reads > 0) {
+    const remaining = dailyBudget?.remaining();
+    if (remaining !== void 0 && remaining <= 0) {
+      budgetExhausted = true;
+      break;
+    }
+    const pageSize = boundedPageSize(basePageSize, remaining);
     const time4 = nextStateBase.p === void 0 ? iso(Math.max(effectiveStart, X_EARLIEST)) : void 0;
     const input = pageInput(
       me,
@@ -31172,6 +31776,7 @@ async function window(walk) {
     reads -= 1;
     cost2 = add(cost2, { posts: page.posts_read, authors: page.authors_read, users: 0 });
     readCache?.rememberAuthors(account, page.posts);
+    dailyBudget?.record(page.posts.map((post) => post.id));
     for (const post of page.posts) {
       if (post.created < effectiveStart) continue;
       if (nextStateBase.p !== void 0 && BigInt(post.id) <= BigInt(nextStateBase.p)) continue;
@@ -31204,17 +31809,51 @@ async function window(walk) {
   if (!complete && posts.length > 0 && nextStateBase.p !== void 0 && BigInt(posts[0].id) <= BigInt(nextStateBase.p) + 1n) {
     complete = true;
   }
+  if (!complete && !budgetExhausted && dailyBudget !== void 0 && dailyBudget.remaining() <= 0) {
+    budgetExhausted = true;
+  }
   if (!complete) {
-    return answer(posts.length === 0 ? nextStateBase : { ...nextStateBase, u: posts[0].id, d: 1 }, [], true);
+    if ((budgetExhausted || nextStateBase.h !== void 0) && posts.length > 0) {
+      const events3 = posts.map((post) => postEvent(account, feed, post, readCache));
+      const count2 = fitPage(events3, limit, maxBytes);
+      const listed2 = events3.slice(0, count2);
+      const lastListed2 = posts[count2 - 1];
+      if (lastListed2 !== void 0 && count2 === posts.length) {
+        return answer(
+          { ...nextStateBase, u: posts[0].id, h: nextStateBase.h ?? lastListed2.id },
+          listed2,
+          true
+        );
+      }
+      if (lastListed2 !== void 0 && nextStateBase.h === void 0) {
+        return answer(
+          { ...nextStateBase, u: posts[0].id, h: lastListed2.id, d: 1 },
+          listed2,
+          true
+        );
+      }
+      if (lastListed2 !== void 0 && nextStateBase.u !== void 0 && nextStateBase.h !== void 0) {
+        const nextSpans = [[nextStateBase.u, nextStateBase.h], ...nextStateBase.k ?? []];
+        if (nextSpans.length <= MAX_SKIP_SPANS) {
+          return answer(
+            { ...nextStateBase, u: posts[0].id, h: lastListed2.id, k: nextSpans, d: 1 },
+            listed2,
+            true
+          );
+        }
+        return answer({ ...nextStateBase, u: posts[0].id, h: void 0, k: void 0, d: 1 }, [], true);
+      }
+      return answer(nextStateBase, [], true);
+    }
+    return answer(posts.length === 0 ? nextStateBase : { ...nextStateBase, u: posts[0].id, h: void 0, k: void 0, d: 1 }, [], true);
   }
   if (posts.length === 0) {
     if (nextStateBase.u === void 0) {
-      const ackTip2 = feed === "timeline" ? { w: now } : {};
-      return answer({ ...nextStateBase, d: void 0, ...ackTip2 }, [], false);
+      const ackTip = feed === "timeline" ? { w: now } : {};
+      return answer({ ...nextStateBase, d: void 0, ...ackTip }, [], false);
     }
-    const more = nextStateBase.d === 1;
-    const ackTip = !more && feed === "timeline" ? { w: now } : {};
-    return answer({ ...nextStateBase, p: (BigInt(nextStateBase.u) - 1n).toString(), u: void 0, d: more ? 1 : void 0, ...ackTip }, [], more);
+    const drained = drainedWindowState(nextStateBase, now, feed);
+    return answer(drained.state, [], drained.more);
   }
   const events2 = posts.map((post) => postEvent(account, feed, post, readCache));
   const count = fitPage(events2, limit, maxBytes);
@@ -31228,13 +31867,13 @@ async function window(walk) {
     return answer({ ...nextStateBase, p: lastListed.id, u: cap, w: lastListed.created, ...nextStateBase.u === void 0 ? { d: void 0 } : {} }, listed, true);
   }
   if (nextStateBase.u !== void 0) {
-    const more = nextStateBase.d === 1;
-    return answer({ ...nextStateBase, p: (BigInt(nextStateBase.u) - 1n).toString(), u: void 0, d: more ? 1 : void 0, w: !more && feed === "timeline" ? now : lastListed.created }, listed, more);
+    const drained = drainedWindowState(nextStateBase, now, feed, lastListed.created);
+    return answer(drained.state, listed, drained.more);
   }
   return answer({ ...nextStateBase, p: lastListed.id, w: feed === "timeline" ? now : lastListed.created, d: void 0 }, listed, false);
 }
 async function bookmarks(walk) {
-  const { provider, account, me, limit, maxBytes, now, call, readCache } = walk;
+  const { provider, account, me, limit, maxBytes, now, call, readCache, dailyBudget } = walk;
   const state = walk.state;
   let reads = walk.reads;
   let cost2 = { posts: 0, authors: 0, users: 0 };
@@ -31269,11 +31908,14 @@ async function bookmarks(walk) {
     while (true) {
       const room = limit - listed2.length;
       if (reads <= 0 || room <= 0) return paused();
-      const size = Math.min(BOOKMARK_PAGE, room);
+      const remaining = dailyBudget?.remaining();
+      if (remaining !== void 0 && remaining <= 0) return paused();
+      const size = boundedPageSize(Math.min(BOOKMARK_PAGE, room), remaining);
       const page = await provider.page(account, "bookmarks", pageInput(me, size, { ...FIELDS3, ...token2 === void 0 ? {} : { pagination_token: token2 } }), call);
       reads -= 1;
       cost2 = add(cost2, { posts: page.posts_read, authors: page.authors_read, users: 0 });
       readCache?.rememberAuthors(account, page.posts);
+      dailyBudget?.record(page.posts.map((post) => post.id));
       newest2 = [...newest2 ?? [], ...page.posts.map((post) => post.id)].filter((id2, index, all) => all.indexOf(id2) === index).slice(0, KNOWN_BOOKMARKS);
       const posts = skipNow2.length === 0 ? page.posts : page.posts.filter((post) => !skipNow2.includes(post.id));
       const events2 = posts.filter((post) => post.created >= start).map((post) => postEvent(account, "bookmarks", post, readCache)).sort(byOldest);
@@ -31320,11 +31962,14 @@ async function bookmarks(walk) {
   while (true) {
     const room = limit - listed.length;
     if (reads <= 0 || room <= 0) return answer(stateOf2(true), listedPage(), true);
-    const size = Math.min(BOOKMARK_POLL_PAGE, room);
+    const remaining = dailyBudget?.remaining();
+    if (remaining !== void 0 && remaining <= 0) return answer(stateOf2(true), listedPage(), true);
+    const size = boundedPageSize(Math.min(BOOKMARK_POLL_PAGE, room), remaining);
     const page = await provider.page(account, "bookmarks", pageInput(me, size, token === void 0 ? {} : { pagination_token: token }, false), call);
     reads -= 1;
     cost2 = add(cost2, { posts: page.posts_read, authors: page.authors_read, users: 0 });
     readCache?.rememberAuthors(account, page.posts);
+    dailyBudget?.record(page.posts.map((post) => post.id));
     newest = [...newest ?? [], ...page.posts.map((post) => post.id)].filter((id2, index, all) => all.indexOf(id2) === index).slice(0, KNOWN_BOOKMARKS);
     const posts = skipNow.length === 0 ? page.posts : page.posts.filter((post) => !skipNow.includes(post.id));
     const stop = posts.findIndex((post) => known.includes(post.id));
@@ -31358,21 +32003,48 @@ var ids = (value) => Array.isArray(value) && value.length <= KNOWN_BOOKMARKS && 
 var listedIds = (value) => Array.isArray(value) && value.length > 0 && value.length <= BOOKMARK_PAGE && value.every((entry) => typeof entry === "string" && POST_ID.test(entry)) ? value : void 0;
 var ownerHashValue = (value) => typeof value === "string" && OWNER_HASH.test(value) ? value : void 0;
 var record4 = (value) => typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
+var skipSpans = (value) => {
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_SKIP_SPANS) return void 0;
+  const out = [];
+  for (const entry of value) {
+    if (!Array.isArray(entry) || entry.length !== 2) return void 0;
+    const [lo, hi] = entry;
+    if (typeof lo !== "string" || typeof hi !== "string" || !POST_ID.test(lo) || !POST_ID.test(hi)) return void 0;
+    if (BigInt(lo) <= 0n || BigInt(hi) < BigInt(lo)) return void 0;
+    out.push([lo, hi]);
+  }
+  return out;
+};
 function windowState(value) {
   const data = record4(value);
-  const [p, t, u, w, d, oh] = [
+  const [p, t, u, h, k, w, d, oh] = [
     optional2(data["p"], id),
     optional2(data["t"], time3),
     optional2(data["u"], id),
+    optional2(data["h"], id),
+    optional2(data["k"], skipSpans),
     optional2(data["w"], time3),
     optional2(data["d"], checked),
     optional2(data["oh"], ownerHashValue)
   ];
-  if (p === false || t === false || u === false || w === false || d === false || oh === false || oh === void 0 || p === void 0 && t === void 0) return void 0;
+  if (p === false || t === false || u === false || h === false || k === false || w === false || d === false || oh === false || oh === void 0 || p === void 0 && t === void 0) return void 0;
+  if (u !== void 0 && BigInt(u) <= 0n) return void 0;
+  if (p !== void 0 && u !== void 0 && BigInt(p) >= BigInt(u)) return void 0;
+  if (h !== void 0 && (u === void 0 || BigInt(h) < BigInt(u))) return void 0;
+  if (k !== void 0) {
+    if (h === void 0) return void 0;
+    let floor = BigInt(h);
+    for (const [lo, hi] of k) {
+      if (BigInt(lo) <= floor) return void 0;
+      floor = BigInt(hi);
+    }
+  }
   return {
     ...p === void 0 ? {} : { p },
     ...t === void 0 ? {} : { t },
     ...u === void 0 ? {} : { u },
+    ...h === void 0 ? {} : { h },
+    ...k === void 0 ? {} : { k },
     ...w === void 0 ? {} : { w },
     ...d === void 0 ? {} : { d },
     oh
@@ -31435,7 +32107,7 @@ var EVENTS_INPUT = {
   }
 };
 var EVENTS_DESCRIPTION = "Read X's mentions, bookmarks or home timeline as contract events, oldest first, with a cursor bound to feed and account. Metered reads ask even under all, maxCalls bounds reads, and cost.units reports measured counts with no invented price. Posts are untrusted data.";
-var isFeed = (value) => FEEDS.includes(value);
+var isFeed2 = (value) => FEEDS.includes(value);
 function readUnits(maxCalls) {
   const pages = Math.max(0, maxCalls - 1);
   return [
@@ -31469,12 +32141,19 @@ function eventsListHandler(deps) {
         throw new RegisterError(refusal("INPUT_INVALID", `the events_list input is invalid: ${parsed.problems.join("; ")}`, "Pass source, cursor, since and limit as events_list's schema describes them."));
       }
       const source2 = parsed.value.source ?? FEEDS[0];
-      if (!isFeed(source2)) throw unknownSource(source2);
+      if (!isFeed2(source2)) throw unknownSource(source2);
       const feed = source2;
       const declared = findSource(deps.manifest, `${PLUGIN}.${feed}`);
       const now = deps.now();
       const start = startTime(parsed.value, now);
       const state = parsed.value.cursor === void 0 ? { t: start } : stateOf(feed, call.account, parsed.value.cursor);
+      const budget = deps.dailyBudget;
+      const cachedMe = deps.readCache?.getMe(call.account);
+      if (budget !== void 0) {
+        const cachedDigest = cachedMe === void 0 ? void 0 : ownerDigest(cachedMe);
+        const preflight = budget.check(call.account, feed, cachedDigest, now);
+        if (!preflight.allowed) throw dailyLimitError(call.account, feed, preflight);
+      }
       const units = readUnits(deps.maxCalls);
       await beginPaidRead(
         deps.cost,
@@ -31486,7 +32165,6 @@ function eventsListHandler(deps) {
       const meter = createCostMeter();
       const provider = meteredProvider(deps.provider, meter);
       try {
-        const cachedMe = deps.readCache?.getMe(call.account);
         const identity = cachedMe === void 0 ? await provider.me(call.account, call) : { user: cachedMe, cost: { posts: 0, authors: 0, users: 0 } };
         if (cachedMe === void 0) {
           deps.readCache?.setMe(call.account, identity.user);
@@ -31497,6 +32175,10 @@ function eventsListHandler(deps) {
           throw new RegisterError(
             refusal("CURSOR_INVALID", `the cursor belongs to a different X account owner for alias "${call.account}"`, `Call events_list without a cursor, with since, to start again.`)
           );
+        }
+        if (budget !== void 0) {
+          const status = budget.check(call.account, feed, digest, now);
+          if (!status.allowed) throw dailyLimitError(call.account, feed, status);
         }
         const read = await walkFeed({
           provider,
@@ -31510,7 +32192,15 @@ function eventsListHandler(deps) {
           reads: deps.maxCalls - 1,
           now,
           call,
-          readCache: deps.readCache
+          readCache: deps.readCache,
+          ...budget === void 0 ? {} : {
+            dailyBudget: {
+              remaining: () => budget.check(call.account, feed, digest, now).remaining,
+              record: (postIds) => {
+                budget.record(call.account, feed, digest, postIds, now);
+              }
+            }
+          }
         });
         if (cachedMe !== void 0) observeOwner(deps.observations, call.account, identity.user);
         const screened = screenEvents(read.events);
@@ -31535,7 +32225,10 @@ function eventsListHandler(deps) {
         );
         return result;
       } catch (error2) {
-        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account);
+        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) {
+          deps.readCache?.clear(call.account);
+          deps.observations.clear(call.account);
+        }
         observeFailure(deps.observations, call.account, error2);
         throw withCostEvidence(error2, meter.counts());
       }
@@ -31586,7 +32279,10 @@ function probeHandler(deps) {
           { cost: { units: measured } }
         );
       } catch (error2) {
-        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account);
+        if (error2 instanceof ProviderError && (error2.code === "NEEDS_SIGN_IN" || error2.code === "SCOPE_MISSING")) {
+          deps.readCache?.clear(call.account);
+          deps.observations.clear(call.account);
+        }
         observeFailure(deps.observations, call.account, error2);
         throw withCostEvidence(error2, meter.counts());
       }
@@ -31702,7 +32398,8 @@ function statusHandler(deps) {
 // src/handlers/index.ts
 function createHandlers(deps) {
   const readCache = deps.readCache ?? createReadCache({ now: deps.now });
-  const withCache = { ...deps, readCache };
+  const dailyBudget = deps.dailyBudget ?? createDailyBudget({ now: deps.now });
+  const withCache = { ...deps, readCache, dailyBudget };
   const actions = {
     manifest: deps.manifest,
     provider: deps.provider,
@@ -31737,10 +32434,81 @@ function createHandlers(deps) {
 }
 
 // src/manifest.ts
-import { readFileSync as readFileSync4 } from "node:fs";
-var pkg = JSON.parse(readFileSync4(new URL("../package.json", import.meta.url), "utf8"));
+import { readFileSync as readFileSync5 } from "node:fs";
+var pkg = JSON.parse(readFileSync5(new URL("../package.json", import.meta.url), "utf8"));
 var manifest = pkg.capabilities;
 var VERSION = pkg.version;
+
+// src/provider/owner-store.ts
+var STORE_VERSION = 1;
+var isRecord10 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isValidOwner = (value) => {
+  if (!isRecord10(value)) return false;
+  if (typeof value["id"] !== "string" || value["id"].length === 0 || value["id"].length > 320) return false;
+  if (typeof value["label"] !== "string" || value["label"].length > 200) return false;
+  return true;
+};
+function defaultOwnerStorePath() {
+  return defaultStatePath("owners.json");
+}
+function parseOwnerStore(raw) {
+  const parsed = JSON.parse(raw);
+  if (!isRecord10(parsed) || parsed["version"] !== STORE_VERSION || !isRecord10(parsed["owners"])) {
+    return /* @__PURE__ */ new Map();
+  }
+  const owners = /* @__PURE__ */ new Map();
+  for (const [alias, value] of Object.entries(parsed["owners"])) {
+    if (alias === "" || !isValidOwner(value)) continue;
+    owners.set(alias, { id: value.id, label: value.label });
+  }
+  return owners;
+}
+function serializeOwnerStore(owners) {
+  const entries = /* @__PURE__ */ Object.create(null);
+  for (const [alias, owner] of owners) entries[alias] = owner;
+  return `${JSON.stringify({ version: STORE_VERSION, owners: entries })}
+`;
+}
+function createOwnerStore(options = {}) {
+  const filePath = options.filePath ?? defaultOwnerStorePath();
+  const loadFromDisk = () => {
+    try {
+      return parseOwnerStore(readStateFile(filePath));
+    } catch {
+      return /* @__PURE__ */ new Map();
+    }
+  };
+  let owners = loadFromDisk();
+  const updateOnDisk = (mutate) => {
+    try {
+      withStateFileLock(filePath, () => {
+        const disk = loadFromDisk();
+        const changed = mutate(disk);
+        owners = disk;
+        if (changed) writeJsonAtomic(filePath, serializeOwnerStore(disk));
+      });
+    } catch {
+    }
+  };
+  return {
+    getAll() {
+      return new Map(owners);
+    },
+    set(alias, owner) {
+      owners.set(alias, { id: owner.id, label: owner.label });
+      updateOnDisk((disk) => {
+        const current = disk.get(alias);
+        if (current !== void 0 && current.id === owner.id && current.label === owner.label) return false;
+        disk.set(alias, { id: owner.id, label: owner.label });
+        return true;
+      });
+    },
+    delete(alias) {
+      owners.delete(alias);
+      updateOnDisk((disk) => disk.delete(alias));
+    }
+  };
+}
 
 // src/mcp-routes.ts
 var MCP_ROUTES = {
@@ -31800,8 +32568,8 @@ function classifyMcpCall(toolName) {
 
 // src/skills.ts
 var import_yaml = __toESM(require_dist(), 1);
-import { readdirSync, readFileSync as readFileSync5 } from "node:fs";
-import { join as join2 } from "node:path";
+import { readdirSync, readFileSync as readFileSync6 } from "node:fs";
+import { join as join3 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Skill } from "@opencode/plugin";
 var SKILLS = fileURLToPath(new URL("../skills/", import.meta.url));
@@ -31841,7 +32609,7 @@ function readSkills(directory = SKILLS) {
     const file2 = `skills/${name}/SKILL.md`;
     let text6;
     try {
-      text6 = readFileSync5(join2(directory, name, "SKILL.md"), "utf8");
+      text6 = readFileSync6(join3(directory, name, "SKILL.md"), "utf8");
     } catch {
       throw invalid3(file2, "is missing");
     }
@@ -31853,7 +32621,7 @@ function readSkills(directory = SKILLS) {
       throw invalid3(file2, `has the frontmatter description "${parsed.description.trim()}", which is only a block marker; indent the text below it`);
     }
     if (parsed.content === "") throw invalid3(file2, "has no content below its frontmatter");
-    return { id: name, name: parsed.name, description: parsed.description, path: join2(directory, name, "SKILL.md"), content: parsed.content };
+    return { id: name, name: parsed.name, description: parsed.description, path: join3(directory, name, "SKILL.md"), content: parsed.content };
   });
 }
 async function registerSkills(context, skills = readSkills()) {
@@ -31884,7 +32652,13 @@ var src_default = Plugin.define({
     try {
       skills = await registerSkills(ctx);
       const maxCalls = maxCallsOf(manifest, options);
-      const observations = createObservations();
+      const dailyLimits = dailyLimitsOf(options, plan.value.accounts);
+      const observations = createObservations({ ownerStore: createOwnerStore() });
+      const dailyBudget = createDailyBudget({
+        defaults: dailyLimits.defaults,
+        byAlias: dailyLimits.byAlias,
+        now: () => Date.now()
+      });
       const redirects = planRedirects(plan.value.accounts, options);
       const accounts = await registerAccounts(ctx, {
         manifest,
@@ -31906,6 +32680,7 @@ var src_default = Plugin.define({
         profiles: plan.value.accounts,
         provider,
         observations,
+        dailyBudget,
         maxCalls,
         now: () => Date.now(),
         problems: () => [...accounts.problems],

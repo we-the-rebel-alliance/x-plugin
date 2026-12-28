@@ -41,7 +41,7 @@ Never skip a test to get a green run: fix it, or delete it with the reason in th
 Published installs use a release tag only:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.4
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.5
 ```
 
 During development, point a local OpenCode configuration at the checkout instead:

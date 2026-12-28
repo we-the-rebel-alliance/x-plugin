@@ -8,7 +8,7 @@ import type { ReadCache } from "../provider/cache.js"
 import { ProviderError } from "../provider/errors.js"
 import type { Provider } from "../provider/index.js"
 import { beginPaidRead, costRequestOf, settleReadCounts, type CostAuthority, type CostUnitCount } from "./paid.js"
-import { createCostMeter, EMPTY, meteredProvider, observeOwner } from "./shared.js"
+import { createCostMeter, EMPTY, meteredProvider, observeFailure, observeOwner } from "./shared.js"
 
 const ACCOUNTS_SCHEMA = {
   type: "object",
@@ -59,6 +59,7 @@ export function accountsListHandler(deps: AccountsListDeps) {
       const attempted = deps.profiles.filter((profile) => {
         const state = byName.get(serverFor(profile.alias))
         const connected = state === undefined || state.status === "connected"
+        // Keep the last verified owner in `owners.json` until an explicit auth error (`NEEDS_SIGN_IN`/`SCOPE_MISSING`) or `revoke`.
         if (!connected) deps.readCache?.clear(profile.alias)
         return connected
       })
@@ -90,7 +91,11 @@ export function accountsListHandler(deps: AccountsListDeps) {
             active: true,
           })
         } catch (error) {
-          if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) deps.readCache?.clear(profile.alias)
+          if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) {
+            deps.readCache?.clear(profile.alias)
+            deps.observations.clear(profile.alias)
+            observeFailure(deps.observations, profile.alias, error)
+          }
           // A signed-out or unavailable alias is omitted; status reports its state.
         }
       }
