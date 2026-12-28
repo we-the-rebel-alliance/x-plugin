@@ -108,14 +108,12 @@ describe("generated sections", () => {
     }
   })
 
-  test("the changelog carries the beta section first and the historical releases newest first below it", () => {
+  test("the changelog carries the current release first and the historical releases newest first below it", () => {
     const changelog = read("CHANGELOG.md")
     const sections = changelog.match(/^## .+$/gm) ?? []
-    // The newest section is the beta release version; the historical stable line stays below it in descending order.
     expect(sections[0]).toBe(`## ${pkg.version} (2026-12-28)`)
     expect(sections.at(-1)).toBe("## 0.0.0 (2026-12-06)")
     const stable = sections.filter((heading) => !heading.includes("-beta"))
-    expect(sections.slice(-stable.length)).toEqual(stable)
     for (let index = 1; index < stable.length; index += 1) {
       expect(releaseNumber(stable[index - 1]!)).toBeGreaterThan(releaseNumber(stable[index]!))
     }

@@ -79,10 +79,17 @@ export interface ToolExecutor {
   execute(input: unknown, context: unknown): Promise<XResult>
 }
 
-/** What the provider needs from the host: the tool list and, for a refusal, the MCP server states. */
+/** Optional direct transport for broker-mode aliases whose short-lived bearer token comes from the host connector bridge. */
+interface BrokerTransport {
+  isBroker(account: string): boolean
+  callTool(account: string, tool: string, input: Readonly<Record<string, unknown>>, call: unknown): Promise<XResult>
+}
+
+/** What the provider needs from the host: the tool list, optional broker transport, and MCP server states. */
 export interface ProviderHost {
   readonly tools: { list(): Promise<readonly ToolExecutor[]> }
   readonly servers?: (() => Promise<readonly ServerState[]>) | undefined
+  readonly broker?: BrokerTransport | undefined
 }
 
 /** The provider's three reads. A failure is a ProviderError in the contract's form. */
@@ -195,10 +202,21 @@ export function createProvider(host: ProviderHost, mcpAllowance?: McpActionAllow
     return listed.find((entry) => entry.name === name)
   }
 
-  /** Run one X tool as the caller, through the host's own executor for the alias's server. */
+  /** Run one X tool as the caller: through the host broker bearer token in broker mode, or the host's MCP executor otherwise. */
   async function execute(account: string, tool: string, input: Readonly<Record<string, unknown>>, call: unknown): Promise<XResult> {
     const context = call as { readonly signal: AbortSignal }
     context.signal.throwIfAborted()
+    if (host.broker?.isBroker(account) === true) {
+      try {
+        const result = await host.broker.callTool(account, tool, input, call)
+        context.signal.throwIfAborted()
+        return result
+      } catch (error) {
+        if (context.signal.aborted) throw error
+        if (error instanceof ProviderError) throw error
+        throw failure(tool, error, serverOf(account), undefined)
+      }
+    }
     const server = serverOf(account)
     const id = `${server}_${tool}`
     const executor = (await host.tools.list()).find((entry) => entry.id === id)

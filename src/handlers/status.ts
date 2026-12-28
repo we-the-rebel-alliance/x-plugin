@@ -8,6 +8,7 @@ import { accountStatuses, createAccountTelemetry, redactReason, STATUS_SCHEMA, s
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
 import { serverFor, serverSignal, signalOf, type Observations } from "../accounts.js"
+import { X_NOT_CONFIGURED_NEXT, X_NOT_CONFIGURED_REASON, type BrokerTokenCache } from "../provider/broker.js"
 import type { Provider } from "../provider/index.js"
 import type { ServerState } from "../provider/errors.js"
 import { EMPTY } from "./shared.js"
@@ -25,6 +26,8 @@ interface StatusDeps {
   readonly observations: Observations
   /** Why registering the accounts did not fully succeed; read at the call, never kept after it. */
   readonly problems: () => readonly string[]
+  /** Optional host connector-token broker status checker for broker-mode aliases. */
+  readonly broker?: { readonly isBroker: (alias: string) => boolean; readonly cache: BrokerTokenCache } | undefined
 }
 
 /** The `status` handler. */
@@ -34,22 +37,51 @@ export function statusHandler(deps: StatusDeps) {
     description: STATUS_DESCRIPTION,
     input: EMPTY,
     output: STATUS_SCHEMA,
-    async run(_input: Readonly<Record<string, unknown>>, call: Pick<MethodCall, "traceparent" | "tracestate" | "unguardedAgents">) {
+    async run(
+      _input: Readonly<Record<string, unknown>>,
+      call: Pick<MethodCall, "traceparent" | "tracestate" | "unguardedAgents"> & { readonly sessionID?: string | undefined; readonly signal?: AbortSignal | undefined },
+    ) {
       const problems = [...deps.problems()]
+      const isBroker = (alias: string) => deps.broker?.isBroker(alias) === true
+      const hasOAuthAlias = deps.profiles.some((profile) => !isBroker(profile.alias))
       let servers: readonly ServerState[] = []
-      try {
-        servers = await deps.provider.servers()
-      } catch (error) {
-        problems.push(`the OpenCode MCP server list could not be read: ${redactReason(error instanceof Error ? error.message : String(error))}`)
+      if (hasOAuthAlias) {
+        try {
+          servers = await deps.provider.servers()
+        } catch (error) {
+          problems.push(`the OpenCode MCP server list could not be read: ${redactReason(error instanceof Error ? error.message : String(error))}`)
+        }
       }
       const byName = new Map(servers.map((server) => [server.name, server] as const))
       const signals: Record<string, AccountSignal | undefined> = {}
+      const notConfiguredAliases = new Set<string>()
+      const brokerNextSteps = new Map<string, string>()
       for (const profile of deps.profiles) {
+        if (isBroker(profile.alias) && deps.broker !== undefined) {
+          const check = await deps.broker.cache.status(profile.alias, {
+            ...(call.sessionID === undefined ? {} : { sessionID: call.sessionID }),
+            ...(call.signal === undefined ? {} : { signal: call.signal }),
+          })
+          const owner = deps.observations.ownerOf(profile.alias)
+          if (check.ok) {
+            signals[profile.alias] = signalOf({ state: "ready" }, deps.observations.failureOf(profile.alias), owner)
+          } else if (check.notConfigured) {
+            notConfiguredAliases.add(profile.alias)
+            signals[profile.alias] = { state: "needs_sign_in", reason: X_NOT_CONFIGURED_REASON, ...(owner === undefined ? {} : { owner }) }
+          } else if (check.state === "needs_sign_in") {
+            signals[profile.alias] = { state: "needs_sign_in", reason: check.reason, ...(owner === undefined ? {} : { owner }) }
+            if (check.next !== undefined && check.next.trim() !== "") brokerNextSteps.set(profile.alias, check.next)
+          } else {
+            signals[profile.alias] = { state: "error", reason: check.reason, ...(owner === undefined ? {} : { owner }) }
+            problems.push(`Account "${profile.alias}": ${check.next ?? check.reason}`)
+          }
+          continue
+        }
         signals[profile.alias] = signalOf(serverSignal(byName.get(serverFor(profile.alias))), deps.observations.failureOf(profile.alias), deps.observations.ownerOf(profile.alias))
       }
       const pending = new Set(
         deps.profiles
-          .filter((profile) => byName.get(serverFor(profile.alias))?.status === "pending" && deps.observations.failureOf(profile.alias) === undefined)
+          .filter((profile) => !isBroker(profile.alias) && byName.get(serverFor(profile.alias))?.status === "pending" && deps.observations.failureOf(profile.alias) === undefined)
           .map((profile) => profile.alias),
       )
       const accounts = accountStatuses(deps.profiles, signals)
@@ -65,6 +97,18 @@ export function statusHandler(deps: StatusDeps) {
       })
       if (pending.size > 0 && answer.state !== "error") {
         return { ...answer, state: "error", nextStep: "Ask again in a few seconds." }
+      }
+      if (problems.length === 0 && answer.state === "needs_sign_in") {
+        const needing = accounts.find((account) => account.state === "needs_sign_in")
+        if (needing !== undefined && notConfiguredAliases.has(needing.alias)) {
+          return { ...answer, nextStep: X_NOT_CONFIGURED_NEXT }
+        }
+        if (needing !== undefined && isBroker(needing.alias)) {
+          return {
+            ...answer,
+            nextStep: brokerNextSteps.get(needing.alias) ?? `Authorise X for the account "${needing.alias}" in your workspace connector settings, then read status again.`,
+          }
+        }
       }
       return answer
     },

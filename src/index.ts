@@ -8,11 +8,12 @@
 import { Plugin } from "@opencode/plugin"
 import { accountsOf, registerAccounts } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { assertHost, createMcpActionAllowance, register } from "@we-the-rebel-alliance/plugin-contract/register"
-import { createObservations, dailyLimitsOf, maxCallsOf, optionsError, planRedirects, revokeAliasConnection, serverConfig } from "./accounts.js"
+import { createObservations, dailyLimitsOf, effectiveAuthMode, maxCallsOf, optionsError, planRedirects, revokeAliasConnection, serverConfig } from "./accounts.js"
 import { createHandlers } from "./handlers/index.js"
 import { manifest, VERSION } from "./manifest.js"
+import { createBrokerTokenCache, createBrokerToolCaller, usesHttpConnectorEndpoint, validateConnectorTokenEndpoint } from "./provider/broker.js"
 import { createDailyBudget } from "./provider/daily-budget.js"
-import { createProvider, serverStates } from "./provider/index.js"
+import { createProvider, serverStates, X_ENDPOINT, X_SCOPES } from "./provider/index.js"
 import { createOwnerStore } from "./provider/owner-store.js"
 import { MCP_ROUTES } from "./mcp-routes.js"
 import { classifyMcpCall } from "./mcp-classify.js"
@@ -38,19 +39,58 @@ export default Plugin.define({
         byAlias: dailyLimits.byAlias,
         now: () => Date.now(),
       })
-      // Read every alias's redirect before registering, so one bad value fails `setup` atomically and registers no
-      // server, rather than leaving the earlier aliases registered and the later ones missing.
-      const redirects = planRedirects(plan.value.accounts, options)
-      const accounts = await registerAccounts(ctx, {
-        manifest,
-        options,
-        server: (account) => serverConfig(account, options, aliases, redirects.get(account.alias)),
+      const brokerAliases = new Set(
+        plan.value.accounts
+          .filter((account) => effectiveAuthMode(account, options, process.env) === "broker")
+          .map((account) => account.alias),
+      )
+      const isBroker = (alias: string) => brokerAliases.has(alias)
+      const brokerEndpointRaw =
+        typeof options["connectorTokenEndpoint"] === "string" && options["connectorTokenEndpoint"].trim() !== ""
+          ? options["connectorTokenEndpoint"]
+          : undefined
+      const brokerEndpoint = brokerEndpointRaw === undefined ? undefined : validateConnectorTokenEndpoint(brokerEndpointRaw)
+      if (brokerAliases.size > 1 && usesHttpConnectorEndpoint(brokerEndpoint, process.env)) {
+        throw optionsError([
+          "multiple broker-mode accounts require the host in-process connector bridge because the HTTP connector-token endpoint does not carry account yet",
+        ])
+      }
+      const oauthAccounts = plan.value.accounts.filter((account) => !isBroker(account.alias))
+      const brokerCache = createBrokerTokenCache({
+        endpoint: brokerEndpoint,
+        env: process.env,
+        scopes: X_SCOPES,
       })
+      const broker = { isBroker, cache: brokerCache }
+      // Read every OAuth alias's redirect before registering, so one bad value fails `setup` atomically and registers no
+      // server, rather than leaving the earlier aliases registered and the later ones missing.
+      const redirects = planRedirects(oauthAccounts, options)
+      const accountProblems: string[] = []
+      if (oauthAccounts.length > 0) {
+        const oauthAliases = oauthAccounts.map((account) => account.alias)
+        const oauthOptions =
+          oauthAccounts.length === plan.value.accounts.length
+            ? options
+            : {
+                ...options,
+                accounts: Object.fromEntries(oauthAccounts.map((account) => [account.alias, account.profile ?? {}])),
+              }
+        const accounts = await registerAccounts(ctx, {
+          manifest,
+          options: oauthOptions,
+          server: (account) => serverConfig(account, options, oauthAliases, redirects.get(account.alias)),
+        })
+        accountProblems.push(...accounts.problems)
+      }
       const mcpAllowance = createMcpActionAllowance({ plugin: manifest.plugin.name, aliases, manifest, routes: MCP_ROUTES })
       const provider = createProvider(
         {
           tools: ctx.tool,
           servers: async () => serverStates(await ctx.mcp.list()),
+          broker: {
+            isBroker,
+            callTool: createBrokerToolCaller({ endpoint: X_ENDPOINT, cache: brokerCache }),
+          },
         },
         mcpAllowance,
       )
@@ -64,8 +104,9 @@ export default Plugin.define({
         dailyBudget,
         maxCalls,
         now: () => Date.now(),
-        problems: () => [...accounts.problems],
-        revokeAccount: (alias, signal) => revokeAliasConnection(ctx, options, alias, signal),
+        problems: () => [...accountProblems],
+        revokeAccount: (alias, signal) => revokeAliasConnection(ctx, options, alias, signal, undefined, broker),
+        broker,
       })
       registration = await register(ctx, manifest, handlers, { telemetry: { version: VERSION }, mcpGuard: { actions: mcpAllowance, classifyMcpCall } })
       const registeredSkills = skills

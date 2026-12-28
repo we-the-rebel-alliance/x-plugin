@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.10 (2026-12-28)
+
+- **Contract:** moves to `@we-the-rebel-alliance/plugin-contract` v0.8.1, commit `ac7885054679c116c4df5633dfd6a258063fd324`.
+- **Host connector-token broker mode:** adds optional `mode: "broker" | "oauth"` per account alias and top-level `connectorTokenEndpoint` (`https://`, or loopback `http://` only). When a host connector bridge (`OPENCODE_CONNECTOR_TOKEN_URL`, `Symbol.for("opencode.plugin.connectorToken")`, or `.connectorToken` on `Symbol.for("opencode.plugin.resourceToken")`) is active and no BYO OAuth configuration is set, accounts automatically request short-lived `"x"` bearer tokens via `createConnectorTokenAccessor` and call `https://api.x.com/mcp` directly without falling back to local credentials. BYO OAuth and stock OpenCode remain unchanged. Paid calls keep `effect: "ask"`, `status` reports `"Your administrator has not set up X yet"` (`needs_sign_in`) when unconfigured while keeping policy denials and unmatched HTTP 403s as `error`, automatic refresh runs at most once on transport HTTP `401` rejections, and `accounts_list` retains healthy broker aliases.
+- **Multi-alias HTTP endpoint guard:** fails closed in `setup` when more than one broker-mode alias is configured on the HTTP connector-token endpoint.
+
 ## 0.0.0-beta.6 (2026-12-28)
 
 - **Contract:** moves to `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.9, commit `4634b2073cd17872fe748aa2393c0dab3d6540e1`. Keeps the plugin entry loaded for full confidential-client and per-alias OAuth redirect parity.
