@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/x-plugin",
-  "version": "0.0.0-beta.4",
+  "version": "0.0.0-beta.5",
   "private": true,
   "description": "X for OpenCode: X's MCP tools per account, and one events read each for mentions, bookmarks and the timeline",
   "license": "MIT",
@@ -133,6 +133,28 @@
                     "description": "The local port that address forwards to, from 1 to 65535. Set beside redirectUri."
                   }
                 }
+              },
+              "dailyLimits": {
+                "type": "object",
+                "description": "Per-account override for unique posts read per UTC day (overrides top-level options.dailyLimits). Set a feed to 0 to disable it.",
+                "additionalProperties": false,
+                "properties": {
+                  "mentions": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Maximum unique mention posts read from X for this account per UTC day. Set to 0 to disable."
+                  },
+                  "bookmarks": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Maximum unique bookmarks read from X for this account per UTC day. Set to 0 to disable."
+                  },
+                  "timeline": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Maximum unique home timeline posts read from X for this account per UTC day. Set to 0 to disable."
+                  }
+                }
               }
             },
             "additionalProperties": false
@@ -183,6 +205,31 @@
           "maximum": 20,
           "default": 4,
           "description": "The most X reads one events_list call makes, the account lookup included."
+        },
+        "dailyLimits": {
+          "type": "object",
+          "description": "Default unique posts read per account and UTC day for mentions (60), bookmarks (30) and timeline (100). Set a feed to 0 to disable it.",
+          "additionalProperties": false,
+          "properties": {
+            "mentions": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 60,
+              "description": "Maximum unique mention posts read from X per account per UTC day. Set to 0 to disable."
+            },
+            "bookmarks": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 30,
+              "description": "Maximum unique bookmarks read from X per account per UTC day. Set to 0 to disable."
+            },
+            "timeline": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 100,
+              "description": "Maximum unique home timeline posts read from X per account per UTC day. Set to 0 to disable."
+            }
+          }
         },
         "allowUntestedHost": {
           "type": "boolean",

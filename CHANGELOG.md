@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.0-beta.5 (2026-12-28)
+
+- **Daily UTC read limits:** adds durable per-account, per-UTC-day unique-post read limits defaulting to `60` (`mentions`), `30` (`bookmarks`), and `100` (`timeline`), configurable globally via `options.dailyLimits` and per account via `options.accounts.<alias>.dailyLimits` (`0` disables a source). Counts posts returned by X (including initial catch-up fills and posts dropped by screening or byte limits), persists `alias:<alias>` keys and truncated SHA-256 digests for owner and post IDs in an atomic mode-`0600` ledger under `XDG_STATE_HOME` (`opencode/plugins/x/daily-limits.json`), keys both alias and verified owner digests, prunes days older than yesterday UTC, fails closed with `UNAVAILABLE` on corrupt/unreadable ledger files, and refuses further reads with `RATE_LIMITED`, `retryAfterSec`, and the exact UTC midnight resume time (`YYYY-MM-DDT00:00:00Z`).
+- **Mid-fill pause without re-fetching:** when a `mentions` or `timeline` walk hits the daily limit after reading a page, it emits the already-returned posts immediately and stores a high-water mark (`h`) in the cursor so later UTC days continue older pages and then resume past `h` without re-fetching those posts.
+- **Persisted verified owner for `status`:** saves each alias's last verified `{ id, label }` owner in a separate atomic mode-`0600` cache under `XDG_STATE_HOME` (`opencode/plugins/x/owners.json`) so `status` reports the owner immediately after a restart without spending a `get_users_me` read. Cleared on `revoke`, `NEEDS_SIGN_IN`, and `SCOPE_MISSING`.
+
 ## 0.0.0-beta.4 (2026-12-27)
 
 - **Bounded polling and home timeline limits:** removes the per-poll `until_id` gap-check read on `mentions` and `timeline`, reduces steady-state follow-up poll page sizes to `10` (`POLL_PAGE_SIZE` / `BOOKMARK_POLL_PAGE`), keeps initial catch-ups and narrowed burst continuations at full page sizes (`100` / `50`), clips initial `x.timeline` catch-ups to X's documented 7-day window (reporting `gap: { reason: "expired" }` once when clipped), detects >7-day idle polls locally, and guards single-call timeline walks at 3,200 posts.

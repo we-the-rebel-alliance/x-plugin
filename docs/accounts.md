@@ -13,6 +13,7 @@ Accounts are held by the **mcp** mechanism: the vendor's MCP server holds them.
 | `redirectUri` | string | no |
 | `callbackPort` | integer | no |
 | `oauth` | object | no |
+| `dailyLimits` | object | no |
 <!-- /generated:accounts -->
 
 ## Servers and sign-in

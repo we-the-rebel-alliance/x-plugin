@@ -19,6 +19,7 @@ import { maxBytesOf, findSource, type Manifest } from "@we-the-rebel-alliance/pl
 import { refusal, RegisterError, type MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { Observations } from "../accounts.js"
 import type { ReadCache } from "../provider/cache.js"
+import { dailyLimitError, type DailyBudget } from "../provider/daily-budget.js"
 import { ProviderError } from "../provider/errors.js"
 import { FEEDS, PLUGIN, type Feed, type Provider } from "../provider/index.js"
 import { feedState, iso, ownerDigest, PAGE_SIZE, walkFeed, type FeedState } from "./feed.js"
@@ -69,6 +70,7 @@ interface EventsListDeps {
   readonly provider: Provider
   readonly observations: Observations
   readonly readCache?: ReadCache | undefined
+  readonly dailyBudget?: DailyBudget | undefined
   readonly cost?: CostAuthority | undefined
   readonly maxCalls: number
   /** The clock a page's `asOf` and first window use; tests fix it. */
@@ -128,6 +130,13 @@ export function eventsListHandler(deps: EventsListDeps) {
       const start = startTime(parsed.value, now)
       // A first listing keeps its window start in the cursor, so a later page narrows the same window.
       const state: FeedState = parsed.value.cursor === undefined ? { t: start } : stateOf(feed, call.account, parsed.value.cursor)
+      const budget = deps.dailyBudget
+      const cachedMe = deps.readCache?.getMe(call.account)
+      if (budget !== undefined) {
+        const cachedDigest = cachedMe === undefined ? undefined : ownerDigest(cachedMe)
+        const preflight = budget.check(call.account, feed, cachedDigest, now)
+        if (!preflight.allowed) throw dailyLimitError(call.account, feed, preflight)
+      }
       const units = readUnits(deps.maxCalls)
       await beginPaidRead(
         deps.cost,
@@ -139,7 +148,6 @@ export function eventsListHandler(deps: EventsListDeps) {
       const meter = createCostMeter()
       const provider = meteredProvider(deps.provider, meter)
       try {
-        const cachedMe = deps.readCache?.getMe(call.account)
         const identity = cachedMe === undefined ? await provider.me(call.account, call) : { user: cachedMe, cost: { posts: 0, authors: 0, users: 0 } }
         if (cachedMe === undefined) {
           deps.readCache?.setMe(call.account, identity.user)
@@ -150,6 +158,10 @@ export function eventsListHandler(deps: EventsListDeps) {
           throw new RegisterError(
             refusal("CURSOR_INVALID", `the cursor belongs to a different X account owner for alias "${call.account}"`, `Call events_list without a cursor, with since, to start again.`),
           )
+        }
+        if (budget !== undefined) {
+          const status = budget.check(call.account, feed, digest, now)
+          if (!status.allowed) throw dailyLimitError(call.account, feed, status)
         }
         const read = await walkFeed({
           provider,
@@ -164,6 +176,16 @@ export function eventsListHandler(deps: EventsListDeps) {
           now,
           call,
           readCache: deps.readCache,
+          ...(budget === undefined
+            ? {}
+            : {
+                dailyBudget: {
+                  remaining: () => budget.check(call.account, feed, digest, now).remaining,
+                  record: (postIds) => {
+                    budget.record(call.account, feed, digest, postIds, now)
+                  },
+                },
+              }),
         })
         if (cachedMe !== undefined) observeOwner(deps.observations, call.account, identity.user)
         const screened = screenEvents(read.events)
@@ -188,7 +210,10 @@ export function eventsListHandler(deps: EventsListDeps) {
         )
         return result
       } catch (error) {
-        if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) deps.readCache?.clear(call.account)
+        if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) {
+          deps.readCache?.clear(call.account)
+          deps.observations.clear(call.account)
+        }
         observeFailure(deps.observations, call.account, error)
         throw withCostEvidence(error, meter.counts())
       }

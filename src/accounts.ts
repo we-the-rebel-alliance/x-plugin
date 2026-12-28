@@ -8,8 +8,10 @@ import type { Plugin } from "@opencode/plugin"
 import { accountName, type AccountProfile, type AccountSignal } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest, Owner } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { forwardsCallbackPort, redirectChoiceFrom, type RedirectChoice } from "./oauth.js"
+import { DEFAULT_DAILY_LIMITS, type DailyLimits } from "./provider/daily-budget.js"
 import type { ServerState } from "./provider/errors.js"
-import { PLUGIN, redirectUriFor, X_CALLBACK_PORT, X_ENDPOINT, X_REVOKE_URL, X_SCOPES } from "./provider/index.js"
+import { FEEDS, PLUGIN, redirectUriFor, X_CALLBACK_PORT, X_ENDPOINT, X_REVOKE_URL, X_SCOPES } from "./provider/index.js"
+import type { OwnerStore } from "./provider/owner-store.js"
 
 /** One X MCP server, as the host takes it. */
 interface RemoteServer {
@@ -148,6 +150,56 @@ export function maxCallsOf(manifest: Manifest, options: Readonly<Record<string, 
   return value
 }
 
+function parseDailyLimitsPatch(value: unknown, path: string): Partial<DailyLimits> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`OPTIONS_INVALID: ${path} must be an object with optional mentions, bookmarks and timeline keys. Next step: fix or remove ${path}.`)
+  }
+  const input = value as Readonly<Record<string, unknown>>
+  const patch: { mentions?: number; bookmarks?: number; timeline?: number } = {}
+  for (const key of Object.keys(input)) {
+    if (!(FEEDS as readonly string[]).includes(key)) {
+      throw new Error(`OPTIONS_INVALID: ${path}.${key} is not a supported feed. Next step: use only mentions, bookmarks or timeline.`)
+    }
+    const entry = input[key]
+    if (entry === undefined) continue
+    if (typeof entry !== "number" || !Number.isSafeInteger(entry) || entry < 0) {
+      throw new Error(`OPTIONS_INVALID: ${path}.${key} must be a finite non-negative whole number. Next step: set it to 0 or a positive integer, or remove it.`)
+    }
+    if (key === "mentions" || key === "bookmarks" || key === "timeline") patch[key] = entry === 0 ? 0 : entry
+  }
+  return patch
+}
+
+/**
+ * Resolved per-UTC-day unique-post limits: top-level `options.dailyLimits` overrides defaults (`60`/`30`/`100`), and
+ * each alias's `options.accounts.<alias>.dailyLimits` overrides the top-level values for that alias. Every configured
+ * object is strictly validated before any MCP server registers.
+ */
+export function dailyLimitsOf(
+  options: Readonly<Record<string, unknown>>,
+  accounts: readonly AccountProfile[] = [],
+): { readonly defaults: DailyLimits; readonly byAlias: ReadonlyMap<string, DailyLimits> } {
+  const topRaw = options["dailyLimits"]
+  const topPatch = topRaw === undefined ? {} : parseDailyLimitsPatch(topRaw, "options.dailyLimits")
+  const defaults: DailyLimits = {
+    mentions: topPatch.mentions ?? DEFAULT_DAILY_LIMITS.mentions,
+    bookmarks: topPatch.bookmarks ?? DEFAULT_DAILY_LIMITS.bookmarks,
+    timeline: topPatch.timeline ?? DEFAULT_DAILY_LIMITS.timeline,
+  }
+  const byAlias = new Map<string, DailyLimits>()
+  for (const account of accounts) {
+    const profileRaw = account.profile?.["dailyLimits"]
+    if (profileRaw === undefined) continue
+    const patch = parseDailyLimitsPatch(profileRaw, `options.accounts.${account.alias}.dailyLimits`)
+    byAlias.set(account.alias, {
+      mentions: patch.mentions ?? defaults.mentions,
+      bookmarks: patch.bookmarks ?? defaults.bookmarks,
+      timeline: patch.timeline ?? defaults.timeline,
+    })
+  }
+  return { defaults, byAlias }
+}
+
 /** A failure a read reported for one alias. */
 interface ObservedFailure {
   readonly state: "needs_sign_in" | "error"
@@ -168,13 +220,15 @@ export interface Observations {
   failureOf(alias: string): ObservedFailure | undefined
 }
 
-/** A fresh, empty observation store for one plugin instance. */
-export function createObservations(): Observations {
-  const owners = new Map<string, Owner>()
+/** A fresh observation store for one plugin instance, optionally backed by a durable owner cache. */
+export function createObservations(options: { readonly ownerStore?: OwnerStore | undefined } = {}): Observations {
+  const ownerStore = options.ownerStore
+  const owners = new Map<string, Owner>(ownerStore?.getAll())
   const failures = new Map<string, ObservedFailure>()
   return {
     setOwner(alias, owner) {
       owners.set(alias, owner)
+      ownerStore?.set(alias, owner)
     },
     setReady(alias) {
       failures.delete(alias)
@@ -185,6 +239,7 @@ export function createObservations(): Observations {
     clear(alias) {
       owners.delete(alias)
       failures.delete(alias)
+      ownerStore?.delete(alias)
     },
     ownerOf(alias) {
       return owners.get(alias)
@@ -198,7 +253,7 @@ export function createObservations(): Observations {
 /** The signal one alias reports, from its last failure and the server state, or undefined when nothing is known. */
 export function signalOf(server: AccountSignal | undefined, failure: ObservedFailure | undefined, owner: Owner | undefined): AccountSignal | undefined {
   const base = failure ?? server
-  if (base === undefined) return owner === undefined ? undefined : { state: "ready", owner }
+  if (base === undefined) return undefined
   return {
     state: base.state,
     ...(owner === undefined ? {} : { owner }),
