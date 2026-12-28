@@ -181,7 +181,7 @@ describe("status", () => {
     }
     expect(fake.calls.length).toBe(before)
     expect(answer.name).toBe("x")
-    expect(answer.version).toBe("0.0.0-beta.5")
+    expect(answer.version).toBe("0.0.0-beta.6")
     expect(answer.host).toEqual({ version: "2.6.7", range: "2.6.7", tested: [], note: "OpenCode 2.6.7 is the supported target for x, and has not been recorded as tested yet." })
     expect(answer.state).toBe("ready")
     expect(answer.accounts.map((account) => [account.alias, account.state, account.owner?.id])).toEqual([
@@ -206,7 +206,7 @@ describe("status", () => {
       nextStep: string | null
     }
     expect(answer.state).toBe("error")
-    expect(answer.nextStep).toBe("Ask again in a few seconds.")
+    expect(answer.nextStep).toBe("the server is still connecting")
     expect(answer.accounts.map((account) => [account.alias, account.state, account.reason])).toEqual([
       ["work", "error", "the server is still connecting"],
       ["personal", "error", "the server is still connecting"],

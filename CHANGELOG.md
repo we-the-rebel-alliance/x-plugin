@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.0-beta.6 (2026-12-28)
+
+- **Contract:** moves to `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.9, commit `4634b2073cd17872fe748aa2393c0dab3d6540e1`. Keeps the plugin entry loaded for full confidential-client and per-alias OAuth redirect parity.
+- **Declared daily limits:** adds `dailyLimit` beside `cost` on `x.mentions` (`60 post/day`), `x.bookmarks` (`30 post/day`), and `x.timeline` (`100 post/day`) so fenced background reads run within each account's durable UTC-day limit, while `x.dms` declares no `dailyLimit` and stays refused for background reads.
+
 ## 0.0.0-beta.5 (2026-12-28)
 
 - **Daily UTC read limits:** adds durable per-account, per-UTC-day unique-post read limits defaulting to `60` (`mentions`), `30` (`bookmarks`), and `100` (`timeline`), configurable globally via `options.dailyLimits` and per account via `options.accounts.<alias>.dailyLimits` (`0` disables a source). Counts posts returned by X (including initial catch-up fills and posts dropped by screening or byte limits), persists `alias:<alias>` keys and truncated SHA-256 digests for owner and post IDs in an atomic mode-`0600` ledger under `XDG_STATE_HOME` (`opencode/plugins/x/daily-limits.json`), keys both alias and verified owner digests, prunes days older than yesterday UTC, fails closed with `UNAVAILABLE` on corrupt/unreadable ledger files, and refuses further reads with `RATE_LIMITED`, `retryAfterSec`, and the exact UTC midnight resume time (`YYYY-MM-DDT00:00:00Z`).

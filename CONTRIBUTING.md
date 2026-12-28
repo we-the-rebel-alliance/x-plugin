@@ -23,7 +23,7 @@ Never skip a test to get a green run: fix it, or delete it with the reason in th
 
 ## The contract pin
 
-`package.json` pins `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.3, at commit `adf52f959f68bab604d8a28c457f7d60a1517986` over `git+https://`, so a runner needs no SSH key. Never copy a contract module into this repository.
+`package.json` pins `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.9, at commit `4634b2073cd17872fe748aa2393c0dab3d6540e1` over `git+https://`, so a runner needs no SSH key. Never copy a contract module into this repository.
 
 ## A change to a method or source
 
@@ -41,7 +41,7 @@ Never skip a test to get a green run: fix it, or delete it with the reason in th
 Published installs use a release tag only:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.5
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.0-beta.6
 ```
 
 During development, point a local OpenCode configuration at the checkout instead:
