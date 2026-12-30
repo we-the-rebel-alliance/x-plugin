@@ -22,6 +22,7 @@ synthetic. No test calls a real provider or model.
 | `test/unit/handlers.test.ts` | `events_list`, `probe`, `status`, `accounts_list`, `trends_list`, `lists_list` and `revoke` against the synthetic runtime; account selection, measured cost units, whole-source scope refusal and cursor reuse |
 | `test/unit/actions.test.ts` | each plan writes nothing, each commit sends exactly its planned input and changes synthetic state once, reports measured usage, a plan of another action or alias never reaches X, and bookmarks make no unproven undo claim |
 | `test/unit/execution.test.ts` | every action previews with no provider call and commits once under a synthetic host-signed grant; replay, spent grant, wrong-account, changed-input, declined and cancelled asks, aborted signal and uncertain outcome. The keys and signed grants are ephemeral test data and do not prove production authority |
+| `test/unit/release-paths.test.ts` | two similar aliases pin post, reply and direct-message previews and commits; every non-revoke commit replays its exact answer and destination ids after reopening the durable journal; a lost response stays used and is never resubmitted; the three `events_list` feeds keep every event once across an overlapping page, restart and account switch |
 | `test/unit/route.test.ts` | plain OpenCode previews return the unknown-price cost shape; `all` is allow-by-default, `ask-changes` asks before mutating methods and `read-only` denies them; action-backed vendor tools are routed to their actions and a commit's fresh inner call id is allowed once; and a refusal after a metered read records the actual units and unknown USD price once without retry |
 | `test/unit/paid.test.ts` | metered source declarations with unknown prices, structured preview bounds and disclosed gaps, host pricing provenance validation, finite read bounds, revalidation against changing ceilings, exact usage settlement, missing, malformed, contradictory and over-bound usage as uncertain without retry, and zero provider calls on every pre-dispatch refusal |
 | `test/unit/presentation.test.ts` | the neutral sidecar, `fixtures/screens.json` neutral and alternate brands, requested versus verified scopes, callback pending and wrong-account refusal |
@@ -32,7 +33,7 @@ synthetic. No test calls a real provider or model.
 | `test/unit/skills.test.ts` | the skills, their frontmatter and every referenced tool name against the manifest |
 | `test/unit/notice.test.ts` | `NOTICE` against the packages the bundle inlines |
 | `test/unit/release.test.ts` | the Release workflow's files and checksums |
-| `test/host/` | the built bundle in the real 2.6.7 host, including a fenced metered read over RPC, allow-by-default actions, and the skills |
+| `test/host/` | the built bundle in the real 2.6.7 host, including a fenced metered read over RPC, allow-by-default actions, the skills, and a restarted host over the same plugin data with post and direct-message replay, a lost response and a mentions cursor |
 | `test/pack/` | the packed tarball, its files and its `./server` entry in the 2.6.7 host |
 | `test/conformance/` | the recorded fixture replays through the handlers |
 
@@ -45,6 +46,44 @@ These tests run against `@we-the-rebel-alliance/plugin-contract` v0.8.3, at comm
 - Action tests cover effect-free previews, synthetic host-signed grants through `register` and `act`, single-use replay, declined asks, cancellation and uncertain writes. On plain OpenCode, `all` is allow-by-default, `ask-changes` asks before mutating methods and `read-only` denies them. The nine vendor tools that belong to a declared action are routed to those actions, and a commit's fresh inner call asks once in total.
 - Host and conformance tests check the bundle in embedded OpenCode `2.6.7`, including fenced background reads with and without `dailyLimit` and allow-by-default actions.
 - No live route, account, credential, provider call or model evaluation is used in tests.
+
+## Release path checks
+
+The release report leaves `T1.replay-safe`, `T1.cursor-persistence` and `T1.synthetic-fixture` unproven because its
+CLI has no trusted synthetic provider fixture and never contacts a provider. The local suites reconcile those paths
+against the actual plugin and deterministic stand-ins in `test/support/fake-x.ts` and the host tool executors:
+
+| Reported path | Local proof |
+|---|---|
+| `commit_article_draft`, `commit_bookmark_add`, `commit_bookmark_remove`, `commit_chat_archive`, `commit_chat_read`, `commit_chat_send`, `commit_chat_unarchive`, `commit_chat_unread`, `commit_post_create`, `commit_post_edit`, `commit_post_quote`, `commit_post_reply` | `test/unit/release-paths.test.ts` runs each named action through preview, accepted commit, journal reopen and replay, then repeats each with a dropped response and a restart. `test/host/release-paths.test.ts` repeats the post and chat paths on the built bundle in the 2.6.7 host |
+| `events_list` mentions, bookmarks and timeline cursors | `test/unit/release-paths.test.ts` has one case per feed across an overlapping response, a journal reopen and a cross-account refusal; `test/unit/feed.test.ts` covers the walk and page shapes; `test/host/release-paths.test.ts` resumes a mentions cursor after a host restart |
+| Account selection for a post, reply and direct message | `test/unit/release-paths.test.ts` pins the similar handles AnaWork and AnaPersonal, checks that previews make no provider call or charge, and checks that a declined or cross-account commit makes none |
+
+The stand-in counters are independent of the handler answers. A preview makes zero provider calls, zero effects and zero
+simulated charges. A successful post, chat or Article commit makes one write call, one effect and one bill; a bookmark
+commit also makes its identity read and user bill. A replay after restart makes zero new calls, effects or bills and
+returns the first answer with the same destination ids. A dropped response leaves one accepted effect and one bill, and
+the repeated plan makes zero new calls and reports the uncertain outcome without resubmitting. The host test asserts the
+same zero-diff counters on the bundled plugin. Request and response bodies are not written to any report; counters name
+only the account, tool and effect target or reference.
+
+The same checks run through `npm test` and `npm run check`; the focused invocation is:
+
+```sh
+npx vitest run test/unit/release-paths.test.ts test/unit/execution.test.ts test/unit/feed.test.ts test/host/rpc.test.ts test/host/release-paths.test.ts
+```
+
+CI runs that suite through the reusable plugin check in `.github/workflows/ci.yml` (`plugin / check`, with
+`npm ci --ignore-scripts`, lint, typecheck, the committed bundle comparison, `npm test`, `plugin-kit check` and
+`plugin-kit docs --check`) and installs the pushed commit in OpenCode 2.6.7 (`plugin / install`). The release workflow's
+`verify` job downloads a release's files and runs `sha256sum -c SHA256SUMS` on them.
+
+Limits of this fixture: the stand-in applies the documented answer shapes and refusal rules but is not X, so it cannot
+prove live server idempotency, OAuth, rate limits, effective pricing or network faults. A restart reopens the durable
+journal and constructs fresh plugin and host instances in one test process; it is not an operating-system process crash
+or a concurrent multi-window run. The provider state and cursor tokens are synthetic, and the plugin-kit CLI trust
+report remains unproven because `test/support/fake-x.ts` is a test stand-in rather than a trusted
+`syntheticProviderFixture`.
 
 ## The gate
 

@@ -83,6 +83,14 @@ interface FakeBill {
   readonly units: readonly { readonly per: string; readonly count: number }[]
 }
 
+/** One state-changing write the fake accepted, counted apart from the call log, ledger and state snapshots. */
+interface FakeEffect {
+  readonly account: string
+  readonly operation: string
+  readonly target: string
+  readonly reference?: string
+}
+
 interface FakeState {
   readonly user: XUser
   readonly mentions: readonly string[]
@@ -201,6 +209,8 @@ export interface FakeX extends Provider {
   state(account: string): FakeState
   /** Every billed call so far, optionally for one account. */
   billed(account?: string): readonly FakeBill[]
+  /** Every state-changing write the fake accepted, optionally for one account, independent of calls, bills and state. */
+  effects(account?: string): readonly FakeEffect[]
   /** Add a post to an account's feed, as X does when a post arrives after a read. */
   savePost(account: string, feed: Feed, entry: { readonly id: string; readonly created: string; readonly text: string; readonly conversation: string }): void
   /** Make the next write apply its effect and then lose its response, as a client timeout after dispatch does. */
@@ -296,6 +306,7 @@ function conversationsAnswer(accounts: Record<string, Account>, account: string,
 interface WriteAnswer {
   readonly result: XResult
   readonly bill?: FakeBill
+  readonly effect: FakeEffect
 }
 
 /** The fields X requires for each write, and the state change its success makes. */
@@ -356,7 +367,11 @@ function writeResult(accounts: Record<string, Account>, account: string, tool: s
       })
       held.feeds.timeline.push(post(id, "2026-11-25T12:00:00.000Z", body ?? "", "7900", { id: held.user.id, username: held.user.username, ...(held.user.name === undefined ? {} : { name: held.user.name }) }))
       const units = [{ per: "post", count: 1 }]
-      return { result: answerOf(id), bill: { account, tool, units } }
+      return {
+        result: answerOf(id),
+        bill: { account, tool, units },
+        effect: { account, operation: tool, target: id, ...(replyTo === undefined && quote === undefined && editPreviousId === undefined ? {} : { reference: replyTo ?? quote ?? editPreviousId }) },
+      }
     }
     case "create_users_bookmark": {
       if (input["id"] !== held.user.id) throw new Error("the fake X refuses a bookmark for another user")
@@ -367,7 +382,7 @@ function writeResult(accounts: Record<string, Account>, account: string, tool: s
         held.feeds.bookmarks.push(known ?? post(tweet, "2026-11-25T12:00:00.000Z", `Post ${tweet}`, "7901", KAI))
       }
       const units = [{ per: "bookmark", count: 1 }]
-      return { result: answerOf(idOf(tool), { bookmarked: true }), bill: { account, tool, units } }
+      return { result: answerOf(idOf(tool), { bookmarked: true }), bill: { account, tool, units }, effect: { account, operation: tool, target: tweet } }
     }
     case "delete_users_bookmark": {
       if (input["id"] !== held.user.id) throw new Error("the fake X refuses a bookmark change for another user")
@@ -376,7 +391,7 @@ function writeResult(accounts: Record<string, Account>, account: string, tool: s
       const index = held.feeds.bookmarks.findIndex((entry) => entry.id === tweet)
       if (index !== -1) held.feeds.bookmarks.splice(index, 1)
       const units = [{ per: "bookmark", count: 1 }]
-      return { result: answerOf(idOf(tool), { bookmarked: false }), bill: { account, tool, units } }
+      return { result: answerOf(idOf(tool), { bookmarked: false }), bill: { account, tool, units }, effect: { account, operation: tool, target: tweet } }
     }
     case "send_chat_message": {
       const conversationId = input["id"]
@@ -404,7 +419,7 @@ function writeResult(accounts: Record<string, Account>, account: string, tool: s
         ...(encoded === undefined ? {} : { encoded_message_create_event: encoded }),
       })
       const units = [{ per: "message", count: 1 }]
-      return { result: answerOf("8501", { message_id: messageId }), bill: { account, tool, units } }
+      return { result: answerOf("8501", { message_id: messageId }), bill: { account, tool, units }, effect: { account, operation: tool, target: conversationId, reference: messageId } }
     }
     case "mark_chat_conversation_read": {
       const conversationId = input["id"]
@@ -413,7 +428,7 @@ function writeResult(accounts: Record<string, Account>, account: string, tool: s
       if (conversation === undefined) held.conversations.push(fakeConversation(conversationId, "2026-11-25T12:00:00.000Z", false))
       else conversation.unread = false
       const units = [{ per: "conversation", count: 1 }]
-      return { result: answerOf(conversationId), bill: { account, tool, units } }
+      return { result: answerOf(conversationId), bill: { account, tool, units }, effect: { account, operation: tool, target: conversationId } }
     }
     case "archive_chat_conversation": {
       const conversationId = input["id"]
@@ -422,7 +437,7 @@ function writeResult(accounts: Record<string, Account>, account: string, tool: s
       if (conversation === undefined) held.conversations.push({ ...fakeConversation(conversationId, "2026-11-25T12:00:00.000Z", false), archived: true })
       else conversation.archived = true
       const units = [{ per: "conversation", count: 1 }]
-      return { result: answerOf(conversationId), bill: { account, tool, units } }
+      return { result: answerOf(conversationId), bill: { account, tool, units }, effect: { account, operation: tool, target: conversationId } }
     }
     case "mark_chat_conversation_unread": {
       const conversationId = input["id"]
@@ -431,7 +446,7 @@ function writeResult(accounts: Record<string, Account>, account: string, tool: s
       if (conversation === undefined) held.conversations.push(fakeConversation(conversationId, "2026-11-25T12:00:00.000Z", true))
       else conversation.unread = true
       const units = [{ per: "conversation", count: 1 }]
-      return { result: answerOf(conversationId), bill: { account, tool, units } }
+      return { result: answerOf(conversationId), bill: { account, tool, units }, effect: { account, operation: tool, target: conversationId } }
     }
     case "unarchive_chat_conversation": {
       const conversationId = input["id"]
@@ -440,7 +455,7 @@ function writeResult(accounts: Record<string, Account>, account: string, tool: s
       if (conversation === undefined) held.conversations.push({ ...fakeConversation(conversationId, "2026-11-25T12:00:00.000Z", false), archived: false })
       else conversation.archived = false
       const units = [{ per: "conversation", count: 1 }]
-      return { result: answerOf(conversationId), bill: { account, tool, units } }
+      return { result: answerOf(conversationId), bill: { account, tool, units }, effect: { account, operation: tool, target: conversationId } }
     }
     case "article_create_draft": {
       const title = text(input["title"])
@@ -452,13 +467,13 @@ function writeResult(accounts: Record<string, Account>, account: string, tool: s
       if (!ARTICLE_ID.test(id)) throw new Error(`the fake X minted a malformed Article id ${id}`)
       held.drafts.push({ title, content_state: body })
       const units = [{ per: "article", count: 1 }]
-      return { result: answerOf(id), bill: { account, tool, units } }
+      return { result: answerOf(id), bill: { account, tool, units }, effect: { account, operation: tool, target: id } }
     }
     default: {
       const id = idOf(tool)
       if (!ARTICLE_ID.test(id)) throw new Error(`the fake X minted a malformed id ${id}`)
       const units = [{ per: "operation", count: 1 }]
-      return { result: answerOf(id), bill: { account, tool, units } }
+      return { result: answerOf(id), bill: { account, tool, units }, effect: { account, operation: tool, target: id } }
     }
   }
 }
@@ -467,6 +482,7 @@ function writeResult(accounts: Record<string, Account>, account: string, tool: s
 export function createFakeX(): FakeX {
   const calls: FakeCall[] = []
   const bills: FakeBill[] = []
+  const effects: FakeEffect[] = []
   const accounts = seedAccounts()
   const counters = new Map<string, number>()
   const idOf = (tool: string): string => {
@@ -516,6 +532,9 @@ export function createFakeX(): FakeX {
     },
     billed(account?: string) {
       return bills.filter((entry) => account === undefined || entry.account === account).map((entry) => ({ ...entry, units: [...entry.units] }))
+    },
+    effects(account?: string) {
+      return effects.filter((entry) => account === undefined || entry.account === account).map((entry) => ({ ...entry }))
     },
     savePost(account, feed, entry) {
       if (!POST_ID.test(entry.id)) throw new Error(`the fake X refuses a malformed post id ${entry.id}`)
@@ -586,6 +605,7 @@ export function createFakeX(): FakeX {
     async write(account: string, tool: string, input: Readonly<Record<string, unknown>>): Promise<XResult> {
       calls.push({ account, tool, input })
       const written = writeResult(accounts, account, tool, input, idOf)
+      effects.push(written.effect)
       bill(written.bill)
       if (loseNext) {
         loseNext = false

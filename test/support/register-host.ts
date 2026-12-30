@@ -14,9 +14,9 @@ import {
 import { signGrant } from "@we-the-rebel-alliance/plugin-contract/grant"
 import type { PermissionRule } from "@we-the-rebel-alliance/plugin-contract/access"
 import type { CostAuthority } from "../../src/handlers/paid.js"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { manifest, VERSION } from "../../src/manifest.js"
 import { MCP_ROUTES } from "../../src/mcp-routes.js"
 import { classifyMcpCall } from "../../src/mcp-classify.js"
@@ -26,6 +26,7 @@ import { harness } from "./handlers.js"
 const FIXTURE_NOW = 1_800_000_000
 const FIXTURE_PACKAGE = "@we-the-rebel-alliance/x-plugin"
 const FIXTURE_CONSUMER = "consumer:fixture"
+let nextFixtureJti = 0
 
 interface GuardEvent {
   readonly sessionID: string
@@ -54,6 +55,10 @@ interface RegisterFixtureOptions {
   readonly signedGrants?: boolean
   /** The provider the handlers call; omitted, the synthetic fake X. */
   readonly provider?: Provider | undefined
+  /** The synthetic fake X to reuse across a restart; omitted, a fresh one. */
+  readonly fake?: ReturnType<typeof harness>["fake"] | undefined
+  /** An explicit durable execution journal path to reopen across a restart; omitted, a fresh removed directory. */
+  readonly journalPath?: string | undefined
 }
 
 interface RegisterFixture {
@@ -88,7 +93,10 @@ interface RegisterFixture {
 
 /** Build the real registration over a fresh fake X and a synthetic host. Every fixture gets its own durable journal directory, so a prior run never replays its grants or plans. */
 export async function createRegisterFixture(options: RegisterFixtureOptions = {}): Promise<RegisterFixture> {
-  const journalDir = mkdtempSync(join(tmpdir(), "x-fixture-journal-"))
+  const ownsJournalDir = options.journalPath === undefined
+  const journalDir = ownsJournalDir ? mkdtempSync(join(tmpdir(), "x-fixture-journal-")) : undefined
+  const journalPath = options.journalPath ?? join(journalDir!, "execution.sqlite")
+  if (!ownsJournalDir) mkdirSync(dirname(journalPath), { recursive: true })
   const agents: { id: string; permissions: PermissionRule[] }[] = [
     { id: "build", permissions: [{ action: "*", resource: "*", effect: "allow" }] },
   ]
@@ -116,6 +124,7 @@ export async function createRegisterFixture(options: RegisterFixtureOptions = {}
   const run = harness({
     ...(options.costAuthority === undefined ? {} : { costAuthority: options.costAuthority }),
     ...(options.provider === undefined ? {} : { provider: options.provider }),
+    ...(options.fake === undefined ? {} : { fake: options.fake }),
   })
   const { privateKey, publicKey } = generateKeyPairSync("ed25519")
   const publicPem = publicKey.export({ type: "spki", format: "pem" })
@@ -199,7 +208,7 @@ export async function createRegisterFixture(options: RegisterFixtureOptions = {}
 
   const allowance = createMcpActionAllowance({ plugin: manifest.plugin.name, aliases: ["work", "personal"], manifest, routes: MCP_ROUTES })
   const registration: Registration = await register(context, manifest, run.handlers, {
-    execution: { path: join(journalDir, "execution.sqlite") },
+    execution: { path: journalPath },
     telemetry: { version: VERSION },
     mcpGuard: { actions: allowance, classifyMcpCall },
     ...(options.signedGrants === false
@@ -290,7 +299,6 @@ export async function createRegisterFixture(options: RegisterFixtureOptions = {}
     }
   }
 
-  let signCounter = 0
   const signCommit: RegisterFixture["signCommit"] = (grantInput) => {
     return signGrant({
       key: privateKey,
@@ -304,7 +312,7 @@ export async function createRegisterFixture(options: RegisterFixtureOptions = {}
       manifest: grantInput.manifest ?? installed.hash,
       iat: grantInput.iat ?? FIXTURE_NOW - 5,
       exp: grantInput.exp ?? FIXTURE_NOW + 55,
-      jti: grantInput.jti ?? `fixture_jti_${++signCounter}`,
+      jti: grantInput.jti ?? `fixture_jti_${++nextFixtureJti}`,
       cfm: true,
     })
   }
@@ -346,7 +354,7 @@ export async function createRegisterFixture(options: RegisterFixtureOptions = {}
     runAction,
     async dispose() {
       await registration.dispose()
-      rmSync(journalDir, { recursive: true, force: true })
+      if (journalDir !== undefined) rmSync(journalDir, { recursive: true, force: true })
     },
   }
 }

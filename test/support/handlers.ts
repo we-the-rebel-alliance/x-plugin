@@ -72,6 +72,8 @@ export function harness(
     readonly costAuthority?: CostAuthority | null
     /** The provider the handlers call; omitted, the synthetic fake X. */
     readonly provider?: Provider
+    /** The synthetic fake X to reuse across a restart; omitted, a fresh one. */
+    readonly fake?: FakeX
   } = {},
 ): Harness {
   const settings: Record<string, unknown> = {
@@ -94,7 +96,7 @@ export function harness(
   const observations = createObservations(
     options.ownerStorePath === undefined ? {} : { ownerStore: createOwnerStore({ filePath: options.ownerStorePath }) },
   )
-  const fake = createFakeX()
+  const fake = options.fake ?? createFakeX()
   const handlers = createHandlers({
     manifest,
     version: VERSION,
