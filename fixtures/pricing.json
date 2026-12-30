@@ -33,6 +33,8 @@
     "x.mentions",
     "x.bookmarks",
     "x.timeline",
-    "x.dms"
+    "x.dms",
+    "x.trends",
+    "x.lists"
   ]
 }

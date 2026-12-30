@@ -22,37 +22,37 @@ A general-purpose X client, a credential store, X's own tools or their billing, 
 - OpenCode holds each alias's OAuth token. The plugin stores no token, adds no HTTP client, index or cache, and prints
   no provider body.
 
-X's writes are the vendor's MCP tools. The plugin's seven preview/commit actions are designed to run those same tools
-through the provider shim inside the contract's isolated `act()` fences, so OpenCode's session rules still decide each
-inner call; sign-in revocation makes no X tool call. Raw pass-through MCP writes work by class: the seven vendor tools
-that belong to a declared action ask every time (the action shows more before you decide; a commit asks once in total),
-every restored metered tool asks every time through the per-call classifier, and `read-only` denies every non-read call.
-On plain OpenCode, metered own methods (`accounts_list` when connected, `probe`, `events_list`, `dms_inbox` and every
-`commit_*`) run after the person approves the forced confirmation question; a missing price is no reason to refuse,
-and the question says the price is unknown. Documented X unit rates are recorded in `fixtures/pricing.json` (retrieved `2026-12-27`), while effective per-call USD depends on app type and 24-hour UTC deduplication, so the sources declare
-`cost: { class: "metered" }` with no price units, and a host cost authority enforces a finite microdollar bound and
-current ceiling only when configured. A commit without reported MCP `usage` succeeds when no USD bound is set. Every
-metered read and change asks the host even under `access: all`, and each action declares its combined effects; no
-unproven inverse is claimed for bookmarks, which cannot restore prior folder state or previous membership. Every source
-is private because mentions and the timeline are mixed with the account's own or protected posts; only a new post is
-public. A person confirms each change first through its `plan_*` method and the host's permission ask or signed action
-grant, and a commit nudges `rpc.x.changed` for each source it changed.
+X's writes are the vendor's MCP tools. The plugin's thirteen preview/commit actions are designed to run those same
+tools through the provider shim inside the contract's isolated `act()` fences, so OpenCode's session rules still decide
+each inner call; sign-in revocation makes no X tool call. Permissions are allow-by-default under `access: all`:
+every non-denied method runs, `ask-changes` asks before mutating methods (including raw mutations), `read-only` denies
+them, and `effect: "deny"` and user OpenCode rules always apply. The nine vendor tools that belong to a declared action
+are routed to those actions, and a commit's fresh inner call asks once in total. On plain OpenCode, previews state that
+the unit price and USD bound are unknown, and a missing price is no reason to refuse. Documented X unit rates are
+recorded in `fixtures/pricing.json` (retrieved `2026-12-27`), while effective per-call USD depends on app type and
+24-hour UTC deduplication, so the sources declare `cost: { class: "metered" }` with no price units, and a host cost
+authority enforces a finite microdollar bound and current ceiling only when configured. A commit without reported MCP
+`usage` succeeds when no USD bound is set. Each action declares its combined effects; no unproven inverse is claimed for
+bookmarks, which cannot restore prior folder state or previous membership. Five sources are private because mentions,
+the timeline, bookmarks, direct messages and owned lists are personal; `x.trends` is public topic data, and a new post
+is public. A person confirms each change first through its `plan_*` method and the host's permission ask or signed
+action grant, and a commit nudges `rpc.x.changed` for each source it changed.
 
 ## Publishes
 
-`v0.0.10` is a release for OpenCode 2.6.7 with contract capabilities wire version 2. Its three files are:
+`v0.0.11` is a release for OpenCode 2.6.7 with contract capabilities wire version 2. Its three files are:
 
-- `we-the-rebel-alliance-x-plugin-0.0.10.tgz`, the packed plugin. It installs through the `./server` entry for
+- `we-the-rebel-alliance-x-plugin-0.0.11.tgz`, the packed plugin. It installs through the `./server` entry for
   OpenCode's plugin API and carries the contract's manifest at wire version 2.
-- `conformance.json`, the `plugin-kit` conformance report for `@we-the-rebel-alliance/plugin-contract` `v0.8.1`.
+- `conformance.json`, the `plugin-kit` conformance report for `@we-the-rebel-alliance/plugin-contract` `v0.8.3`.
 - `SHA256SUMS`, the SHA-256 digest of the tarball and the conformance report.
 
-Install `github:we-the-rebel-alliance/x-plugin#v0.0.10`; `dist/` is committed, so
+Install `github:we-the-rebel-alliance/x-plugin#v0.0.11`; `dist/` is committed, so
 the install runs no build. Nothing is published to npm.
 
 ## Consumes
 
-- `@we-the-rebel-alliance/plugin-contract` v0.8.1, at commit `ac7885054679c116c4df5633dfd6a258063fd324` (pinned by tag in `package.json` and bundled into `dist/index.js`).
+- `@we-the-rebel-alliance/plugin-contract` v0.8.3, at commit `cccf84a31421717b335bde9f7d06bf86e5a863ec` (pinned by tag in `package.json` and bundled into `dist/index.js`).
 - OpenCode's plugin API `@opencode/plugin` 2.6.7, which the host provides at run time. The exact supported and
   recommended beta host is OpenCode `2.6.7`; `tested` stays empty until a real binary passes.
 - X's hosted MCP server at `https://api.x.com/mcp`, whose 101 tools the plugin passes through per account alias.

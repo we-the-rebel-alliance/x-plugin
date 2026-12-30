@@ -26,6 +26,11 @@ const ACTION_INPUT: Readonly<Record<string, Readonly<Record<string, unknown>>>> 
   "x.chat-read": { conversation_id: CONVERSATION },
   "x.chat-archive": { conversation_id: CONVERSATION },
   "x.article-draft": { title: "Why evals matter", content_state: ARTICLE },
+  "x.post-reply": { text: "A reply.", reply_to: "9101" },
+  "x.post-quote": { text: "A quote.", quote: "9101" },
+  "x.post-edit": { text: "An edit.", edit_previous_post_id: "9101" },
+  "x.chat-unread": { conversation_id: CONVERSATION },
+  "x.chat-unarchive": { conversation_id: CONVERSATION },
 }
 
 async function refusalOf(call: Promise<unknown>): Promise<{ readonly code: string; readonly what: string; readonly next: string; readonly message: string }> {
@@ -385,7 +390,7 @@ describe("measured usage and uncertain outcomes", () => {
     let refused: unknown
     try {
       settleReadCounts(
-        { posts: 0, authors: 0, users: 1, conversations: 2 },
+        { posts: 0, authors: 0, users: 1, conversations: 2, trends: 0, lists: 0 },
         [{ per: "conversation", count: 25 }],
         "dms_inbox",
       )

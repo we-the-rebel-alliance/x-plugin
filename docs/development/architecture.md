@@ -5,7 +5,7 @@ Four layers, each with one job:
 | Layer | Files | Job |
 |---|---|---|
 | Server entry | `src/index.ts` | `assertHost`, the accounts plan, `registerAccounts`, the handler table, one `register` call |
-| Handlers | `src/handlers/` | `status`, `accounts_list`, `probe`, `events_list` with its feed walk and cursor state, `dms_inbox`, the seven actions, `x.revoke`, the priced bounds and usage settlement in `paid.ts`, and the cost evidence in `shared.ts`; no door code |
+| Handlers | `src/handlers/` | `status`, `accounts_list`, `probe`, `events_list` with its feed walk and cursor state, `dms_inbox`, `trends_list`, `lists_list`, the thirteen actions, `x.revoke`, the priced bounds and usage settlement in `paid.ts`, and the cost evidence in `shared.ts`; no door code |
 | Provider | `src/provider/` | X's endpoint, scopes and tool names; the host executor per alias; the reads, the conversations read and the write; X's answer parsing; failures |
 | Accounts | `src/accounts.ts` | the profile schema's values, the MCP server config per alias, the per-alias observations status reads |
 
@@ -26,9 +26,10 @@ that name and runs the executor with the caller's context, so the session's own 
 never holds a token. `ctx.mcp.list()` gives the per-alias server state that `status` reads; it is never used to choose
 a tool.
 
-On plain OpenCode, every metered read (`accounts_list` when connected, `probe`, `events_list`, `dms_inbox`) and every
-`commit_*` runs after the person approves OpenCode's forced confirmation question; a commit asks once in total through
-its fresh inner call id. A missing price is no reason to refuse: `src/handlers/paid.ts` returns
+Permissions follow plugin-contract v0.8.3's allow-by-default rules: under `all` every non-denied method runs without
+a forced prompt, under `ask-changes` a fresh confirmation question precedes mutating methods, under `read-only` they
+are denied, and user OpenCode rules and `effect: "deny"` always apply. A commit's fresh inner call asks once in total
+under `ask-changes`. A missing price is no reason to refuse: `src/handlers/paid.ts` returns
 `{ kind: "unknown", unit, limit, note }` for previews when no `CostAuthority` is wired, and `settleCommitUsage` returns
 `{}` when MCP omits `usage` and no USD bound is set. When a host configures a `CostAuthority`, it checks the reviewed
 pricing provenance, finite positive microdollar bound and current ceiling at preflight and dispatch, and missing,
@@ -70,15 +71,15 @@ permissions stay owned by the host.
 
 ## Billed reads and class-based raw writes
 
-Every billed read, including `accounts_list`, `probe`, `events_list`, `dms_inbox`, low-risk pass-through reads and
-sensitive reads, carries `effect: "ask"` even under `access: all`; the handlers report measured `cost.units` and
-assert no derived per-call USD total (documented rates are recorded in `fixtures/pricing.json`). Pass-through MCP write, send, delete, export and admin rows keep their classes, and
-`src/mcp-classify.ts` forces a fresh question for every restored metered tool because every X call spends the app's
-quota. The seven vendor tools that belong to a declared action ask every time; the action shows more before you decide,
-and a commit's fresh inner call asks once in total. `read-only` still refuses every mutating call. All four sources are
-private. A definite refusal by the service keeps its own code instead of `UNAVAILABLE`, and a refusal after a metered
-read keeps the actual units X reported, discloses that their USD price is unknown in its contract refusal and never
-retries.
+The handlers report measured `cost.units` (posts, authors, users, conversations, trends and lists) and assert no
+derived per-call USD total (documented rates are recorded in `fixtures/pricing.json`). Method entries declare no
+`effect: "ask"`; `access: "all"` is allow-by-default, `ask-changes` asks before mutating methods, `read-only` denies
+them, and user rules and `effect: "deny"` always apply. Pass-through MCP write, send, delete, export and admin rows keep
+their classes, and `src/mcp-classify.ts` keeps the stricter class for restored metered tools. The nine vendor tools that
+belong to a declared action are routed to those actions, and a commit's fresh inner call asks once in total. Five
+sources are private (`x.mentions`, `x.bookmarks`, `x.timeline`, `x.dms`, `x.lists`), while `x.trends` is public topic
+data. A definite refusal by the service keeps its own code instead of `UNAVAILABLE`, and a refusal after a metered read
+keeps the actual units X reported, discloses that their USD price is unknown in its contract refusal and never retries.
 
 ## OpenCode APIs used
 

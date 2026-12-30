@@ -23,13 +23,14 @@ Never skip a test to get a green run: fix it, or delete it with the reason in th
 
 ## The contract pin
 
-`package.json` pins `@we-the-rebel-alliance/plugin-contract` v0.8.1, at commit `ac7885054679c116c4df5633dfd6a258063fd324` over `git+https://`, so a runner needs no SSH key. Never copy a contract module into this repository.
+`package.json` pins `@we-the-rebel-alliance/plugin-contract` v0.8.3, at commit `cccf84a31421717b335bde9f7d06bf86e5a863ec` over `git+https://`, so a runner needs no SSH key. Never copy a contract module into this repository.
 
 ## A change to a method or source
 
 1. Change `capabilities` in `package.json` first: the manifest is wire version 2, so declare the method's class,
-   operations, accounts and `effect`, the source's category, privacy, cost and bound, and each action's `effects`,
-   `reversible` and `undo` link. Every rendered input field, nested ones included, needs a title.
+   operations and accounts (and `effect: "deny"` only when a method is off by default), the source's category, privacy,
+   cost and bound, and each action's `effects`, `reversible` and `undo` link. Every rendered input field, nested ones
+   included, needs a title.
 2. Add or update its handler in `src/handlers/`, and the provider call in `src/provider/`.
 3. Unit-test the handler and the provider mapping, then record the fixture:
    `RECORD=1 npx vitest run test/conformance && npx plugin-kit record --account work`.
@@ -41,7 +42,7 @@ Never skip a test to get a green run: fix it, or delete it with the reason in th
 Published installs use a release tag only:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.10
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.11
 ```
 
 During development, point a local OpenCode configuration at the checkout instead:

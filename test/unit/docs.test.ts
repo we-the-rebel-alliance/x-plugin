@@ -10,9 +10,9 @@ const root = fileURLToPath(new URL("../..", import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version: string }
 const read = (path: string) => readFileSync(join(root, path), "utf8")
 
-/** A `## <major>.<minor>.<patch>[-prerelease] (<date>)` heading as one number for the historical stable line. */
+/** A `## [<major>.<minor>.<patch>] - <date>` or `## <major>.<minor>.<patch> (<date>)` heading as one number. */
 function releaseNumber(heading: string): number {
-  const version = (heading.slice(3).split(" ")[0] ?? "").split("-")[0] ?? ""
+  const version = (heading.replace(/^##\s+\[?/, "").split(/[\]\s(]/)[0] ?? "").split("-")[0] ?? ""
   const [major = 0, minor = 0, patch = 0] = version.split(".").map(Number)
   return major * 1_000_000 + minor * 1_000 + patch
 }
@@ -111,7 +111,7 @@ describe("generated sections", () => {
   test("the changelog carries the current release first and the historical releases newest first below it", () => {
     const changelog = read("CHANGELOG.md")
     const sections = changelog.match(/^## .+$/gm) ?? []
-    expect(sections[0]).toBe(`## ${pkg.version} (2026-12-28)`)
+    expect(sections[0]).toBe(`## [${pkg.version}] - 2026-12-30`)
     expect(sections.at(-1)).toBe("## 0.0.0 (2026-12-06)")
     const stable = sections.filter((heading) => !heading.includes("-beta"))
     for (let index = 1; index < stable.length; index += 1) {

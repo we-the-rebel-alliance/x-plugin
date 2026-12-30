@@ -1,5 +1,14 @@
 # Changelog
 
+# Changelog
+
+## [0.0.11] - 2026-12-30
+
+- **Contract:** moves to `@we-the-rebel-alliance/plugin-contract` v0.8.3, commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`, and adopts allow-by-default permissions: under `options.access: "all"` every non-denied method runs without asking, `ask-changes` prompts for mutating methods, `read-only` denies them, and `effect: "deny"` and user OpenCode rules always apply. Method-level `effect: "ask"` declarations are removed; metered calls still report measured units, previews still disclose unknown prices honestly, and no price is invented.
+- **Sources audit:** keeps `x.mentions`, `x.bookmarks`, `x.timeline` and `x.dms`; adds `x.trends` (snapshot `list`, `trends_list` over `get_trends_by_woeid`, worldwide WOEID 1 by default, public and metered) and `x.lists` (snapshot `list`, `lists_list` over `get_users_me` and `get_users_owned_lists`, private and metered). Both new snapshots report measured `trend`/`list` units, screen credentials, cap at 50 items and 64 KB, and declare no `dailyLimit` (the same choice as `x.dms`; the v0.8.3 kit's `sources.daily-limit` warnings are left visible and the per-call bounds remain explicit).
+- **Actions audit:** keeps all eight existing actions and adds five preview-then-commit actions cleanly backed by declared X MCP tools: `x.post-reply`, `x.post-quote` and `x.post-edit` over `create_posts`; and `x.chat-unread` and `x.chat-unarchive` over `mark_chat_conversation_unread` and `unarchive_chat_conversation`. Delete post, like and repost are not added because no such X MCP tools exist in the declared 101-tool inventory; other remaining writes stay raw MCP tools. New vendors tools in `MCP_ROUTES` cover the nine action-backed raw tools.
+- **Release:** plain `0.0.11` version with tag `v0.0.11`, refreshed NOTICE, generated docs, conformance fixture and committed `dist/`.
+
 ## 0.0.10 (2026-12-28)
 
 - **Contract:** moves to `@we-the-rebel-alliance/plugin-contract` v0.8.1, commit `ac7885054679c116c4df5633dfd6a258063fd324`.

@@ -29,21 +29,21 @@ no effect.
 
 That MCP server is not connected. Check `status` for the alias, sign it in, and make sure the server is enabled.
 
-## A metered call asks for confirmation or is refused with `BUDGET_EXCEEDED`
+## A metered call prompts or is refused with `BUDGET_EXCEEDED`
 
-On plain OpenCode, metered own methods (`accounts_list` when it would read a connected alias, `probe`, `events_list`,
-`dms_inbox` and `commit_*`) ask freshly before running and succeed after the person approves the question. A missing
-price is no reason to refuse: the question states the price is unknown. When a host configures a `CostAuthority`,
+Under `access: "all"` permissions are allow-by-default and OpenCode's own user rules decide prompts; under `ask-changes`
+OpenCode asks a fresh confirmation question before mutating methods; under `read-only` mutating methods are denied. A
+missing price is no reason to refuse: previews state the price is unknown. When a host configures a `CostAuthority`,
 `BUDGET_EXCEEDED` means the configured bound, provenance or ceiling did not cover the call. A definite refusal by the
-service keeps its own contract code (`RATE_LIMITED`, `NEEDS_SIGN_IN`, `SCOPE_MISSING`), and only
-an unknown outcome is `UNAVAILABLE`.
+service keeps its own contract code (`RATE_LIMITED`, `NEEDS_SIGN_IN`, `SCOPE_MISSING`), and only an unknown outcome is
+`UNAVAILABLE`.
 
 ## Calling a raw MCP tool that backs an action
 
-The vendor's own tool asks every time; the action shows more before you decide. A commit asks once in total through its
-fresh inner call id, and `read-only` still denies every non-read call. Every other raw write, send, delete, export and
-admin tool asks every time through the per-call classifier because every X call is metered. Raw read tools ask once at
-the host boundary and are still usable directly.
+The nine vendor tools that belong to a declared action are routed to those actions; under `ask-changes` a direct raw
+call asks, and a commit asks once in total through its fresh inner call id. Under `read-only` every non-read call is
+denied. Other raw write, send, delete, export and admin tools keep their stricter classes for `ask-changes` and
+`read-only`, and user rules or `effect: "deny"` always apply. Raw read tools remain usable directly.
 
 ## Another refusal
 
@@ -78,7 +78,7 @@ A refused credential is `NEEDS_SIGN_IN` for that alias, not an older transport's
 Every page, probe and connected `accounts_list` carries `cost.units` with the measured counts X returned. Documented X
 unit rates are recorded in `fixtures/pricing.json` (retrieved `2026-12-27`), while effective per-call USD depends on app
 type and 24-hour UTC deduplication, so the plugin never attaches a USD amount to those counts. Lower
-`maxCalls`, the page's `limit` or any configured ceiling. Every metered call asks even under `access: all`. Each change
+`maxCalls`, the page's `limit` or any configured ceiling. Each change
 preview states its structured host-verified bound, ceiling and price provenance when configured, or discloses the
 unknown unit price and USD bound. When a host configures a `CostAuthority`, a commit revalidates that bound against the
 current ceiling. A repeated completed plan does not send again. If a refusal happens after a metered read, the refusal

@@ -222,7 +222,7 @@ describe("connectorToken('x') broker stand-in lifecycle", () => {
 
     const handlers = createHandlers({
       manifest,
-      version: "0.0.10",
+      version: "0.0.11",
       hostVersion: "2.6.7",
       profiles: plan.value.accounts,
       provider,
@@ -255,10 +255,10 @@ describe("connectorToken('x') broker stand-in lifecycle", () => {
     expect(mcpCalls).toEqual([])
     expect(tokenSeq).toBe(1)
 
-    // 4. Paid calls keep asking first in the manifest.
-    expect(manifest.methods["probe"]?.effect).toBe("ask")
-    expect(manifest.methods["events_list"]?.effect).toBe("ask")
-    expect(manifest.methods["dms_inbox"]?.effect).toBe("ask")
+    // 4. The manifest leaves billed methods allow-by-default; access levels and user rules decide prompts.
+    expect(manifest.methods["probe"]?.effect).toBeUndefined()
+    expect(manifest.methods["events_list"]?.effect).toBeUndefined()
+    expect(manifest.methods["dms_inbox"]?.effect).toBeUndefined()
 
     // 5. One reading call reuses cached tok1.
     const probe1 = (await handlers.probe!.run({}, baseCall("default"))) as Record<string, unknown>
@@ -509,7 +509,7 @@ describe("connectorToken('x') broker stand-in lifecycle", () => {
     })
     const handlers = createHandlers({
       manifest,
-      version: "0.0.10",
+      version: "0.0.11",
       hostVersion: "2.6.7",
       profiles: plan.value.accounts,
       provider: createProvider({

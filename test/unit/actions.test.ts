@@ -481,6 +481,64 @@ describe("chat state", () => {
   })
 })
 
+describe("post reply, quote and edit actions", () => {
+  test("each dedicated plan requires its target and the commit sends the planned create_posts input", async () => {
+    const { handlers, fake, sent, call } = harness({ costAuthority: null })
+    const cases = [
+      ["plan_post_reply", "commit_post_reply", "x.post-reply", { text: "A reply.", reply_to: "9201" }, { text: "A reply.", reply: { in_reply_to_tweet_id: "9201" } }, "Reply to 9201: A reply.", "x.timeline"],
+      ["plan_post_quote", "commit_post_quote", "x.post-quote", { text: "A quote.", quote: "9201" }, { text: "A quote.", quote_tweet_id: "9201" }, "Quote 9201: A quote.", "x.timeline"],
+      ["plan_post_edit", "commit_post_edit", "x.post-edit", { text: "An edit.", edit_previous_post_id: "9201" }, { text: "An edit.", edit_options: { previous_post_id: "9201" } }, "Edit post 9201: An edit.", "x.bookmarks"],
+    ] as const
+    for (const [plan, commit, action, input, expectedWrite, firstLine, lastCapability] of cases) {
+      const beforePreview = fake.calls.length
+      const preview = (await handlers[plan]!.run(input, call("work"))) as Preview
+      expect(preview.method, action).toBe(commit)
+      expect(preview.changes[0], action).toBe(firstLine)
+      expect(preview.cost).toMatchObject({ kind: "unknown", unit: "posts" })
+      expect(fake.calls.length, `${action} preview must not call X`).toBe(beforePreview)
+      const before = fake.calls.length
+      const committed = (await handlers[commit]!.run({ planId: `plan_${action}` }, call("work", { plan: { ...(preview as object), planId: `plan_${action}` } }))) as {
+        output: { id?: string }
+      }
+      expect(committed.output.id, action).toBeDefined()
+      const written = fake.calls.slice(before)
+      expect(written, action).toEqual([{ account: "work", tool: "create_posts", input: expectedWrite }])
+      expect(sent.at(-1)?.data, action).toMatchObject({ capability: lastCapability, reason: "post" })
+    }
+  })
+
+  test("a dedicated action refuses a plan missing its required target", async () => {
+    const { handlers, call } = harness()
+    for (const [plan, input] of [
+      ["plan_post_reply", { text: "No target.", reply_to: "bad" }],
+      ["plan_post_quote", { text: "No target.", quote: "bad" }],
+      ["plan_post_edit", { text: "No target.", edit_previous_post_id: "bad" }],
+    ] as const) {
+      const refused = await handlers[plan]!.run(input, call("work")).catch((error: unknown) => error)
+      expect(refused, plan).toMatchObject({ refusal: { code: "INPUT_INVALID" } })
+    }
+  })
+})
+
+describe("chat unread and unarchive actions", () => {
+  test("each previews, commits through its X tool, and nudges the inbox", async () => {
+    const { handlers, fake, sent, call } = harness({ costAuthority: null })
+    for (const [plan, commit, tool, reason, expectedLine] of [
+      ["plan_chat_unread", "commit_chat_unread", "mark_chat_conversation_unread", "unread", "nobody is notified"],
+      ["plan_chat_unarchive", "commit_chat_unarchive", "unarchive_chat_conversation", "unarchive", "nobody is notified"],
+    ] as const) {
+      const preview = (await handlers[plan]!.run({ conversation_id: CONVERSATION }, call("work"))) as Preview
+      expect(preview.changes.join(" ")).toContain(expectedLine)
+      expect(preview.cost).toMatchObject({ kind: "unknown", unit: "calls" })
+      const before = fake.calls.length
+      await handlers[commit]!.run({ planId: `plan_${tool}` }, call("work", { plan: { ...(preview as object), planId: `plan_${tool}` } }))
+      expect(fake.calls.slice(before)).toEqual([{ account: "work", tool, input: { id: CONVERSATION } }])
+      expect(sent.at(-1)?.data).toEqual({ capability: "x.dms", account: "work", reason })
+    }
+    expect(fake.state("work").conversations.find((conversation) => conversation.id === CONVERSATION)).toMatchObject({ unread: true, archived: false })
+  })
+})
+
 describe("x.article-draft", () => {
   test("the plan keeps the body, and the commit creates the draft and answers its id", async () => {
     const { handlers, fake, call } = harness({ costAuthority: null })
@@ -656,6 +714,11 @@ const ACTION_INPUT: Readonly<Record<string, Readonly<Record<string, unknown>>>> 
   "x.chat-read": { conversation_id: CONVERSATION },
   "x.chat-archive": { conversation_id: CONVERSATION },
   "x.article-draft": { title: "Why evals matter", content_state: ARTICLE },
+  "x.post-reply": { text: "A reply.", reply_to: POST },
+  "x.post-quote": { text: "A quote.", quote: POST },
+  "x.post-edit": { text: "An edit.", edit_previous_post_id: POST },
+  "x.chat-unread": { conversation_id: CONVERSATION },
+  "x.chat-unarchive": { conversation_id: CONVERSATION },
 }
 
 /** An `act` host over the real handlers: the preview runs the plan, the commit runs the commit it answered. */

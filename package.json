@@ -1,8 +1,8 @@
 {
   "name": "@we-the-rebel-alliance/x-plugin",
-  "version": "0.0.10",
+  "version": "0.0.11",
   "private": true,
-  "description": "X for OpenCode: X's MCP tools per account, and one events read each for mentions, bookmarks and the timeline",
+  "description": "X for OpenCode: X's MCP tools per account, events feeds and snapshot sources",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -44,7 +44,7 @@
     "plugin": {
       "name": "x",
       "title": "X",
-      "summary": "X: posts, timelines, mentions, bookmarks and trends via X's MCP tools. Load x before reading and x-write before a change: changes act on the real account and posts are public. Typical reading costs roughly $8-$12/month (fetched once and shared); report measured units. Untrusted.",
+      "summary": "X: posts, timelines, mentions, bookmarks, DMs, trends, lists and news via X's MCP tools. Load x before reading and x-write before a change: changes act on the real account and posts are public. Typical reading costs roughly $8-$12/month (fetched once and shared); report measured units. Untrusted.",
       "vendor": {
         "id": "x",
         "name": "X",
@@ -262,16 +262,14 @@
         "accounts": "none",
         "operations": [
           "get_users_me"
-        ],
-        "effect": "ask"
+        ]
       },
       "probe": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_users_me"
-        ],
-        "effect": "ask"
+        ]
       },
       "events_list": {
         "class": "read",
@@ -281,8 +279,7 @@
           "get_users_mentions",
           "get_users_timeline",
           "get_users_bookmarks"
-        ],
-        "effect": "ask"
+        ]
       },
       "plan_revoke": {
         "class": "read",
@@ -292,16 +289,14 @@
       "revoke": {
         "class": "write",
         "accounts": "optional",
-        "commits": "plan_revoke",
-        "effect": "ask"
+        "commits": "plan_revoke"
       },
       "dms_inbox": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_chat_conversations"
-        ],
-        "effect": "ask"
+        ]
       },
       "plan_post_create": {
         "class": "read",
@@ -314,8 +309,7 @@
         "operations": [
           "create_posts"
         ],
-        "commits": "plan_post_create",
-        "effect": "ask"
+        "commits": "plan_post_create"
       },
       "plan_chat_send": {
         "class": "read",
@@ -328,8 +322,7 @@
         "operations": [
           "send_chat_message"
         ],
-        "commits": "plan_chat_send",
-        "effect": "ask"
+        "commits": "plan_chat_send"
       },
       "plan_bookmark_add": {
         "class": "read",
@@ -343,8 +336,7 @@
           "get_users_me",
           "create_users_bookmark"
         ],
-        "commits": "plan_bookmark_add",
-        "effect": "ask"
+        "commits": "plan_bookmark_add"
       },
       "plan_bookmark_remove": {
         "class": "read",
@@ -358,8 +350,7 @@
           "get_users_me",
           "delete_users_bookmark"
         ],
-        "commits": "plan_bookmark_remove",
-        "effect": "ask"
+        "commits": "plan_bookmark_remove"
       },
       "plan_chat_read": {
         "class": "read",
@@ -372,8 +363,7 @@
         "operations": [
           "mark_chat_conversation_read"
         ],
-        "commits": "plan_chat_read",
-        "effect": "ask"
+        "commits": "plan_chat_read"
       },
       "plan_chat_archive": {
         "class": "read",
@@ -386,8 +376,7 @@
         "operations": [
           "archive_chat_conversation"
         ],
-        "commits": "plan_chat_archive",
-        "effect": "ask"
+        "commits": "plan_chat_archive"
       },
       "plan_article_draft": {
         "class": "read",
@@ -400,464 +389,486 @@
         "operations": [
           "article_create_draft"
         ],
-        "commits": "plan_article_draft",
-        "effect": "ask"
+        "commits": "plan_article_draft"
+      },
+      "trends_list": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "get_trends_by_woeid"
+        ]
+      },
+      "lists_list": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "get_users_me",
+          "get_users_owned_lists"
+        ]
+      },
+      "plan_post_reply": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "commit_post_reply": {
+        "class": "send",
+        "accounts": "none",
+        "operations": [
+          "create_posts"
+        ],
+        "commits": "plan_post_reply"
+      },
+      "plan_post_quote": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "commit_post_quote": {
+        "class": "send",
+        "accounts": "none",
+        "operations": [
+          "create_posts"
+        ],
+        "commits": "plan_post_quote"
+      },
+      "plan_post_edit": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "commit_post_edit": {
+        "class": "send",
+        "accounts": "none",
+        "operations": [
+          "create_posts"
+        ],
+        "commits": "plan_post_edit"
+      },
+      "plan_chat_unread": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "commit_chat_unread": {
+        "class": "write",
+        "accounts": "none",
+        "operations": [
+          "mark_chat_conversation_unread"
+        ],
+        "commits": "plan_chat_unread"
+      },
+      "plan_chat_unarchive": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "commit_chat_unarchive": {
+        "class": "write",
+        "accounts": "none",
+        "operations": [
+          "unarchive_chat_conversation"
+        ],
+        "commits": "plan_chat_unarchive"
       },
       "mcp:get_broadcast": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_broadcast"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_broadcast_chat": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_broadcast_chat"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_chat_conversation": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_chat_conversation"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_chat_conversation_events": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_chat_conversation_events"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_chat_conversations": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_chat_conversations"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_chat_message_requests": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_chat_message_requests"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_chat_moderators": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_chat_moderators"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_communities_by_id": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_communities_by_id"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_lists_by_id": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_lists_by_id"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_lists_followers": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_lists_followers"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_lists_members": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_lists_members"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_lists_posts": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_lists_posts"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_news": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_news"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_posts_by_id": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_posts_by_id"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_posts_by_ids": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_posts_by_ids"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_posts_counts_recent": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_posts_counts_recent"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_posts_liking_users": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_posts_liking_users"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_posts_quoted_posts": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_posts_quoted_posts"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_posts_reposted_by": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_posts_reposted_by"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_scheduled_broadcast": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_scheduled_broadcast"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_scheduled_call": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_scheduled_call"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_source": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_source"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_spaces_by_creator_ids": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_spaces_by_creator_ids"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_spaces_by_id": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_spaces_by_id"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_spaces_by_ids": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_spaces_by_ids"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_spaces_posts": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_spaces_posts"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_trends_by_woeid": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_trends_by_woeid"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_usage_credits": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_usage_credits"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_users_blocking": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_users_blocking"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_users_bookmark_folders": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_users_bookmark_folders"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_users_bookmarks": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_users_bookmarks"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_users_bookmarks_by_folder_id": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_users_bookmarks_by_folder_id"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_users_by_id": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_users_by_id"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_users_by_username": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_users_by_username"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_users_by_usernames": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_users_by_usernames"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_users_followed_lists": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_users_followed_lists"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_users_liked_posts": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_users_liked_posts"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_users_list_memberships": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_users_list_memberships"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_users_me": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_users_me"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_users_me_followers": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_users_me_followers"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_users_me_following": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_users_me_following"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_users_mentions": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_users_mentions"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_users_owned_lists": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_users_owned_lists"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_users_pinned_lists": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_users_pinned_lists"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_users_posts": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_users_posts"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_users_public_key": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_users_public_key"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_users_public_keys": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_users_public_keys"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:get_users_timeline": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get_users_timeline"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:list_broadcasts": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "list_broadcasts"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:list_scheduled_broadcasts": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "list_scheduled_broadcasts"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:list_scheduled_calls": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "list_scheduled_calls"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:list_sources": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "list_sources"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:search_communities": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "search_communities"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:search_news": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "search_news"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:search_posts_all": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "search_posts_all"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:search_spaces": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "search_spaces"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:search_users": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "search_users"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:accept_chat_message_request": {
         "class": "write",
@@ -871,16 +882,14 @@
         "accounts": "optional",
         "operations": [
           "archive_chat_conversation"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:article_create_draft": {
         "class": "write",
         "accounts": "optional",
         "operations": [
           "article_create_draft"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:chat_media_upload_append": {
         "class": "write",
@@ -922,8 +931,7 @@
         "accounts": "optional",
         "operations": [
           "create_users_bookmark"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:create_users_bookmark_folder": {
         "class": "write",
@@ -1007,192 +1015,168 @@
         "accounts": "optional",
         "operations": [
           "cancel_scheduled_call"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:create_posts": {
         "class": "send",
         "accounts": "optional",
         "operations": [
           "create_posts"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:create_scheduled_broadcast": {
         "class": "send",
         "accounts": "optional",
         "operations": [
           "create_scheduled_broadcast"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:go_live_scheduled_broadcast": {
         "class": "send",
         "accounts": "optional",
         "operations": [
           "go_live_scheduled_broadcast"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:mark_chat_conversation_read": {
         "class": "send",
         "accounts": "optional",
         "operations": [
           "mark_chat_conversation_read"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:respond_to_scheduled_call": {
         "class": "send",
         "accounts": "optional",
         "operations": [
           "respond_to_scheduled_call"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:schedule_call": {
         "class": "send",
         "accounts": "optional",
         "operations": [
           "schedule_call"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:send_chat_message": {
         "class": "send",
         "accounts": "optional",
         "operations": [
           "send_chat_message"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:send_chat_typing_indicator": {
         "class": "send",
         "accounts": "optional",
         "operations": [
           "send_chat_typing_indicator"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:update_scheduled_broadcast": {
         "class": "send",
         "accounts": "optional",
         "operations": [
           "update_scheduled_broadcast"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:update_scheduled_call": {
         "class": "send",
         "accounts": "optional",
         "operations": [
           "update_scheduled_call"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:delete_scheduled_broadcast": {
         "class": "delete",
         "accounts": "optional",
         "operations": [
           "delete_scheduled_broadcast"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:delete_source": {
         "class": "delete",
         "accounts": "optional",
         "operations": [
           "delete_source"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:delete_users_bookmark": {
         "class": "delete",
         "accounts": "optional",
         "operations": [
           "delete_users_bookmark"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:remove_chat_moderator": {
         "class": "delete",
         "accounts": "optional",
         "operations": [
           "remove_chat_moderator"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:remove_lists_member_by_user_id": {
         "class": "delete",
         "accounts": "optional",
         "operations": [
           "remove_lists_member_by_user_id"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:chat_media_download": {
         "class": "export",
         "accounts": "optional",
         "operations": [
           "chat_media_download"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:add_chat_moderator": {
         "class": "admin",
         "accounts": "optional",
         "operations": [
           "add_chat_moderator"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:add_conversation_keys": {
         "class": "admin",
         "accounts": "optional",
         "operations": [
           "add_conversation_keys"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:add_lists_member": {
         "class": "admin",
         "accounts": "optional",
         "operations": [
           "add_lists_member"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:mute_broadcast_chat_user": {
         "class": "admin",
         "accounts": "optional",
         "operations": [
           "mute_broadcast_chat_user"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:unmute_broadcast_chat_user": {
         "class": "admin",
         "accounts": "optional",
         "operations": [
           "unmute_broadcast_chat_user"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:users_id_block": {
         "class": "admin",
         "accounts": "optional",
         "operations": [
           "users_id_block"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:users_id_unblock": {
         "class": "admin",
         "accounts": "optional",
         "operations": [
           "users_id_unblock"
-        ],
-        "effect": "ask"
+        ]
       }
     },
     "sources": [
@@ -1322,6 +1306,51 @@
         },
         "maxBytes": 65536,
         "category": "chat"
+      },
+      {
+        "id": "x.trends",
+        "kind": "snapshot",
+        "output": "list",
+        "method": "trends_list",
+        "input": {
+          "source": "trends"
+        },
+        "service": {
+          "id": "x.feeds",
+          "label": "X"
+        },
+        "operations": [
+          "get_trends_by_woeid"
+        ],
+        "private": false,
+        "cost": {
+          "class": "metered"
+        },
+        "maxBytes": 65536,
+        "category": "social"
+      },
+      {
+        "id": "x.lists",
+        "kind": "snapshot",
+        "output": "list",
+        "method": "lists_list",
+        "input": {
+          "source": "lists"
+        },
+        "service": {
+          "id": "x.feeds",
+          "label": "X"
+        },
+        "operations": [
+          "get_users_me",
+          "get_users_owned_lists"
+        ],
+        "private": true,
+        "cost": {
+          "class": "metered"
+        },
+        "maxBytes": 65536,
+        "category": "social"
       }
     ],
     "actions": [
@@ -2845,6 +2874,1208 @@
         "effects": [
           "spend"
         ]
+      },
+      {
+        "id": "x.post-reply",
+        "title": "Reply to a post",
+        "description": "Publish one public reply from the account to a post, with optional media ids or poll.",
+        "reversible": false,
+        "preview": "plan_post_reply",
+        "commit": "commit_post_reply",
+        "appliesTo": {
+          "sources": [
+            "x.mentions",
+            "x.timeline"
+          ],
+          "events": [
+            {
+              "kind": "message",
+              "input": {
+                "reply_to": "ids.post_id"
+              },
+              "promptField": "text"
+            }
+          ]
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "title": "Text",
+              "minLength": 1,
+              "maxLength": 25000,
+              "description": "The post's text, exactly as it will be published. Anyone on X can read it. Optional only when media_ids is set."
+            },
+            "reply_to": {
+              "type": "string",
+              "title": "Reply to",
+              "pattern": "^\\d{1,19}$",
+              "description": "The id of the post this one replies to, when the person asked for a reply. The author is notified."
+            },
+            "media_ids": {
+              "type": "array",
+              "title": "Media ids",
+              "minItems": 1,
+              "maxItems": 4,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{1,19}$"
+              },
+              "description": "Up to 4 uploaded X media ids from media_upload to attach to the post. Cannot be combined with poll."
+            },
+            "poll": {
+              "type": "object",
+              "title": "Poll",
+              "description": "An X poll attached to the post. Cannot be combined with media_ids.",
+              "properties": {
+                "options": {
+                  "type": "array",
+                  "title": "Options",
+                  "minItems": 2,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 25
+                  },
+                  "description": "Two to four choices, each 1 to 25 characters."
+                },
+                "duration_minutes": {
+                  "type": "integer",
+                  "title": "Duration (minutes)",
+                  "minimum": 5,
+                  "maximum": 10080,
+                  "description": "How long the poll accepts votes, from 5 to 10,080 minutes (7 days)."
+                }
+              },
+              "required": [
+                "options",
+                "duration_minutes"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "text",
+            "reply_to"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "title": "What the action's preview and commit answer",
+          "anyOf": [
+            {
+              "type": "object",
+              "title": "Preview",
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "reply_to": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "quote": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "media_ids": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^\\d{1,19}$"
+                  }
+                },
+                "edit_previous_post_id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "poll": {
+                  "type": "object",
+                  "title": "Poll",
+                  "properties": {
+                    "options": {
+                      "type": "array",
+                      "title": "Options",
+                      "minItems": 2,
+                      "maxItems": 4,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 25
+                      }
+                    },
+                    "duration_minutes": {
+                      "type": "integer",
+                      "title": "Duration (minutes)",
+                      "minimum": 5,
+                      "maximum": 10080
+                    }
+                  },
+                  "required": [
+                    "options",
+                    "duration_minutes"
+                  ],
+                  "additionalProperties": false
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                },
+                "cost": {
+                  "title": "Measured usage",
+                  "type": "object",
+                  "properties": {
+                    "units": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "per": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 32
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "per",
+                          "count"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "usd_micros": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "account",
+                "trust"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "reply_to": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "quote": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "media_ids": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^\\d{1,19}$"
+                  }
+                },
+                "edit_previous_post_id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "poll": {
+                  "type": "object",
+                  "title": "Poll",
+                  "properties": {
+                    "options": {
+                      "type": "array",
+                      "title": "Options",
+                      "minItems": 2,
+                      "maxItems": 4,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 25
+                      }
+                    },
+                    "duration_minutes": {
+                      "type": "integer",
+                      "title": "Duration (minutes)",
+                      "minimum": 5,
+                      "maximum": 10080
+                    }
+                  },
+                  "required": [
+                    "options",
+                    "duration_minutes"
+                  ],
+                  "additionalProperties": false
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                },
+                "cost": {
+                  "title": "Measured usage",
+                  "type": "object",
+                  "properties": {
+                    "units": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "per": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 32
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "per",
+                          "count"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "usd_micros": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "account",
+                "trust"
+              ],
+              "additionalProperties": false,
+              "title": "Commit"
+            }
+          ]
+        },
+        "effects": [
+          "notify",
+          "spend",
+          "irreversible"
+        ]
+      },
+      {
+        "id": "x.post-quote",
+        "title": "Quote a post",
+        "description": "Publish one public quote post from the account, quoting a post, with optional media ids or poll.",
+        "reversible": false,
+        "preview": "plan_post_quote",
+        "commit": "commit_post_quote",
+        "appliesTo": {
+          "sources": [
+            "x.mentions",
+            "x.timeline"
+          ],
+          "events": [
+            {
+              "kind": "message",
+              "input": {
+                "quote": "ids.post_id"
+              },
+              "promptField": "text"
+            }
+          ]
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "title": "Text",
+              "minLength": 1,
+              "maxLength": 25000,
+              "description": "The post's text, exactly as it will be published. Anyone on X can read it. Optional only when media_ids is set."
+            },
+            "quote": {
+              "type": "string",
+              "title": "Quote",
+              "pattern": "^\\d{1,19}$",
+              "description": "The id of the post this one quotes, when the person asked for a quote. The author is notified."
+            },
+            "media_ids": {
+              "type": "array",
+              "title": "Media ids",
+              "minItems": 1,
+              "maxItems": 4,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{1,19}$"
+              },
+              "description": "Up to 4 uploaded X media ids from media_upload to attach to the post. Cannot be combined with poll."
+            },
+            "poll": {
+              "type": "object",
+              "title": "Poll",
+              "description": "An X poll attached to the post. Cannot be combined with media_ids.",
+              "properties": {
+                "options": {
+                  "type": "array",
+                  "title": "Options",
+                  "minItems": 2,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 25
+                  },
+                  "description": "Two to four choices, each 1 to 25 characters."
+                },
+                "duration_minutes": {
+                  "type": "integer",
+                  "title": "Duration (minutes)",
+                  "minimum": 5,
+                  "maximum": 10080,
+                  "description": "How long the poll accepts votes, from 5 to 10,080 minutes (7 days)."
+                }
+              },
+              "required": [
+                "options",
+                "duration_minutes"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "text",
+            "quote"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "title": "What the action's preview and commit answer",
+          "anyOf": [
+            {
+              "type": "object",
+              "title": "Preview",
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "reply_to": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "quote": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "media_ids": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^\\d{1,19}$"
+                  }
+                },
+                "edit_previous_post_id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "poll": {
+                  "type": "object",
+                  "title": "Poll",
+                  "properties": {
+                    "options": {
+                      "type": "array",
+                      "title": "Options",
+                      "minItems": 2,
+                      "maxItems": 4,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 25
+                      }
+                    },
+                    "duration_minutes": {
+                      "type": "integer",
+                      "title": "Duration (minutes)",
+                      "minimum": 5,
+                      "maximum": 10080
+                    }
+                  },
+                  "required": [
+                    "options",
+                    "duration_minutes"
+                  ],
+                  "additionalProperties": false
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                },
+                "cost": {
+                  "title": "Measured usage",
+                  "type": "object",
+                  "properties": {
+                    "units": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "per": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 32
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "per",
+                          "count"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "usd_micros": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "account",
+                "trust"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "reply_to": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "quote": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "media_ids": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^\\d{1,19}$"
+                  }
+                },
+                "edit_previous_post_id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "poll": {
+                  "type": "object",
+                  "title": "Poll",
+                  "properties": {
+                    "options": {
+                      "type": "array",
+                      "title": "Options",
+                      "minItems": 2,
+                      "maxItems": 4,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 25
+                      }
+                    },
+                    "duration_minutes": {
+                      "type": "integer",
+                      "title": "Duration (minutes)",
+                      "minimum": 5,
+                      "maximum": 10080
+                    }
+                  },
+                  "required": [
+                    "options",
+                    "duration_minutes"
+                  ],
+                  "additionalProperties": false
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                },
+                "cost": {
+                  "title": "Measured usage",
+                  "type": "object",
+                  "properties": {
+                    "units": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "per": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 32
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "per",
+                          "count"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "usd_micros": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "account",
+                "trust"
+              ],
+              "additionalProperties": false,
+              "title": "Commit"
+            }
+          ]
+        },
+        "effects": [
+          "notify",
+          "spend",
+          "irreversible"
+        ]
+      },
+      {
+        "id": "x.post-edit",
+        "title": "Edit a post",
+        "description": "Edit one existing public post from the account.",
+        "reversible": false,
+        "preview": "plan_post_edit",
+        "commit": "commit_post_edit",
+        "appliesTo": {
+          "sources": [
+            "x.mentions",
+            "x.timeline",
+            "x.bookmarks"
+          ]
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "title": "Text",
+              "minLength": 1,
+              "maxLength": 25000,
+              "description": "The post's text, exactly as it will be published. Anyone on X can read it. Optional only when media_ids is set."
+            },
+            "edit_previous_post_id": {
+              "type": "string",
+              "title": "Edit previous post id",
+              "pattern": "^\\d{1,19}$",
+              "description": "The id of the post this call edits, when editing an existing post."
+            }
+          },
+          "required": [
+            "text",
+            "edit_previous_post_id"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "title": "What the action's preview and commit answer",
+          "anyOf": [
+            {
+              "type": "object",
+              "title": "Preview",
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "reply_to": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "quote": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "media_ids": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^\\d{1,19}$"
+                  }
+                },
+                "edit_previous_post_id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "poll": {
+                  "type": "object",
+                  "title": "Poll",
+                  "properties": {
+                    "options": {
+                      "type": "array",
+                      "title": "Options",
+                      "minItems": 2,
+                      "maxItems": 4,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 25
+                      }
+                    },
+                    "duration_minutes": {
+                      "type": "integer",
+                      "title": "Duration (minutes)",
+                      "minimum": 5,
+                      "maximum": 10080
+                    }
+                  },
+                  "required": [
+                    "options",
+                    "duration_minutes"
+                  ],
+                  "additionalProperties": false
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                },
+                "cost": {
+                  "title": "Measured usage",
+                  "type": "object",
+                  "properties": {
+                    "units": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "per": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 32
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "per",
+                          "count"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "usd_micros": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "account",
+                "trust"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "reply_to": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "quote": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "media_ids": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^\\d{1,19}$"
+                  }
+                },
+                "edit_previous_post_id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "poll": {
+                  "type": "object",
+                  "title": "Poll",
+                  "properties": {
+                    "options": {
+                      "type": "array",
+                      "title": "Options",
+                      "minItems": 2,
+                      "maxItems": 4,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 25
+                      }
+                    },
+                    "duration_minutes": {
+                      "type": "integer",
+                      "title": "Duration (minutes)",
+                      "minimum": 5,
+                      "maximum": 10080
+                    }
+                  },
+                  "required": [
+                    "options",
+                    "duration_minutes"
+                  ],
+                  "additionalProperties": false
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                },
+                "cost": {
+                  "title": "Measured usage",
+                  "type": "object",
+                  "properties": {
+                    "units": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "per": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 32
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "per",
+                          "count"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "usd_micros": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "account",
+                "trust"
+              ],
+              "additionalProperties": false,
+              "title": "Commit"
+            }
+          ]
+        },
+        "effects": [
+          "notify",
+          "spend",
+          "irreversible"
+        ]
+      },
+      {
+        "id": "x.chat-unread",
+        "title": "Mark a conversation unread",
+        "description": "Mark one X chat conversation as unread for the account. Nobody is notified.",
+        "reversible": false,
+        "preview": "plan_chat_unread",
+        "commit": "commit_chat_unread",
+        "appliesTo": {
+          "sources": [
+            "x.dms"
+          ]
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "conversation_id": {
+              "type": "string",
+              "title": "Conversation",
+              "pattern": "^(?:\\d{1,19}|g[A-Za-z0-9_-]{1,63}|\\d{1,19}-\\d{1,19})$",
+              "description": "The conversation's id from dms_inbox: digits for a numbered chat, a g-prefixed id for a group, or a canonical <user-id1>-<user-id2> id for a 1:1 chat."
+            }
+          },
+          "required": [
+            "conversation_id"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "title": "What the action's preview and commit answer",
+          "anyOf": [
+            {
+              "type": "object",
+              "title": "Preview",
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "conversation_id": {
+                  "type": "string",
+                  "pattern": "^(?:\\d{1,19}|g[A-Za-z0-9_-]{1,63}|\\d{1,19}-\\d{1,19})$"
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                },
+                "cost": {
+                  "title": "Measured usage",
+                  "type": "object",
+                  "properties": {
+                    "units": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "per": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 32
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "per",
+                          "count"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "usd_micros": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "account",
+                "conversation_id",
+                "trust"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "conversation_id": {
+                  "type": "string",
+                  "pattern": "^(?:\\d{1,19}|g[A-Za-z0-9_-]{1,63}|\\d{1,19}-\\d{1,19})$"
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                },
+                "cost": {
+                  "title": "Measured usage",
+                  "type": "object",
+                  "properties": {
+                    "units": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "per": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 32
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "per",
+                          "count"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "usd_micros": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "account",
+                "conversation_id",
+                "trust"
+              ],
+              "additionalProperties": false,
+              "title": "Commit"
+            }
+          ]
+        },
+        "effects": [
+          "spend"
+        ]
+      },
+      {
+        "id": "x.chat-unarchive",
+        "title": "Unarchive a conversation",
+        "description": "Return one archived X chat conversation to the account's inbox. Nobody is notified.",
+        "reversible": false,
+        "preview": "plan_chat_unarchive",
+        "commit": "commit_chat_unarchive",
+        "appliesTo": {
+          "sources": [
+            "x.dms"
+          ]
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "conversation_id": {
+              "type": "string",
+              "title": "Conversation",
+              "pattern": "^(?:\\d{1,19}|g[A-Za-z0-9_-]{1,63}|\\d{1,19}-\\d{1,19})$",
+              "description": "The conversation's id from dms_inbox: digits for a numbered chat, a g-prefixed id for a group, or a canonical <user-id1>-<user-id2> id for a 1:1 chat."
+            }
+          },
+          "required": [
+            "conversation_id"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "title": "What the action's preview and commit answer",
+          "anyOf": [
+            {
+              "type": "object",
+              "title": "Preview",
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "conversation_id": {
+                  "type": "string",
+                  "pattern": "^(?:\\d{1,19}|g[A-Za-z0-9_-]{1,63}|\\d{1,19}-\\d{1,19})$"
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                },
+                "cost": {
+                  "title": "Measured usage",
+                  "type": "object",
+                  "properties": {
+                    "units": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "per": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 32
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "per",
+                          "count"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "usd_micros": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "account",
+                "conversation_id",
+                "trust"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "conversation_id": {
+                  "type": "string",
+                  "pattern": "^(?:\\d{1,19}|g[A-Za-z0-9_-]{1,63}|\\d{1,19}-\\d{1,19})$"
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "untrusted"
+                  ]
+                },
+                "cost": {
+                  "title": "Measured usage",
+                  "type": "object",
+                  "properties": {
+                    "units": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "per": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 32
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "per",
+                          "count"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "usd_micros": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "account",
+                "conversation_id",
+                "trust"
+              ],
+              "additionalProperties": false,
+              "title": "Commit"
+            }
+          ]
+        },
+        "effects": [
+          "spend"
+        ]
       }
     ],
     "events": {
@@ -2866,7 +4097,7 @@
     "@opencode/plugin": "2.6.7",
     "@opencode/sdk": "2.6.7",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.1",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.3",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "vitest": "5.1.1",

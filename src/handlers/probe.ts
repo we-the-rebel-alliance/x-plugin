@@ -8,12 +8,12 @@ import { refusal, RegisterError, type MethodCall } from "@we-the-rebel-alliance/
 import type { Observations } from "../accounts.js"
 import type { ReadCache } from "../provider/cache.js"
 import { ProviderError } from "../provider/errors.js"
-import { DMS, FEEDS, type Feed, type Provider } from "../provider/index.js"
+import { DMS, FEEDS, LISTS, TRENDS, type Feed, type Provider } from "../provider/index.js"
 import { beginPaidRead, costRequestOf, settleReadCounts, type CostAuthority, type CostUnitCount } from "./paid.js"
 import { createCostMeter, meteredProvider, observeFailure, observeOwner, ownerOf, withCostEvidence } from "./shared.js"
 
-/** Every source a probe names: the three feeds and the direct-message inbox. */
-const SOURCES = [...FEEDS, DMS] as const
+/** Every source a probe names: the three feeds and the snapshot sources. */
+const SOURCES = [...FEEDS, DMS, TRENDS, LISTS] as const
 
 /** The probe's input: the source whose page name it answers. The register adds `account`. */
 const PROBE_INPUT = {
@@ -22,7 +22,7 @@ const PROBE_INPUT = {
     source: {
       type: "string",
       enum: [...SOURCES],
-      description: "The source to answer for: mentions, bookmarks, timeline or dms. Omit it for mentions.",
+      description: "The source to answer for: mentions, bookmarks, timeline, dms, trends or lists. Omit it for mentions.",
     },
   },
   additionalProperties: false,
@@ -32,7 +32,7 @@ const PROBE_DESCRIPTION =
   "Read which X account is signed in for this alias and its owner, and nothing else. It makes one metered user read, the " +
   "host asks before this call even under all, cost.units reports that user unit, and it reads no post, message or bookmark."
 
-const isSource = (value: string): value is Feed | typeof DMS => (SOURCES as readonly string[]).includes(value)
+const isSource = (value: string): value is Feed | typeof DMS | typeof TRENDS | typeof LISTS => (SOURCES as readonly string[]).includes(value)
 
 /** The `probe` handler. */
 export function probeHandler(deps: {

@@ -2,8 +2,7 @@
  * Per-call classification for X's metered pass-through mutation tools.
  *
  * Every X call is metered to the app's developer account, so every restored write, send, delete, export and admin
- * tool spends quota and must ask freshly even under an allow rule. The seven vendor tools that belong to a declared
- * action also ask every time; the action shows more before you decide.
+ * tool keeps its stricter class: under `ask-changes` the guard asks for it, and `read-only` denies it.
  */
 type MethodClass = "read" | "write" | "send" | "share" | "delete" | "admin" | "export"
 
@@ -47,8 +46,8 @@ const METERED_CLASSES: Readonly<Record<string, MethodClass>> = {
   users_id_unblock: "admin",
 }
 
-/** Classify one metered raw tool as forced, so a rule alone never runs a metered call silently. */
-export function classifyMcpCall(toolName: string): { readonly class: MethodClass; readonly forced: true } | undefined {
+/** Classify one metered raw tool by its stricter class for the MCP guard. */
+export function classifyMcpCall(toolName: string): { readonly class: MethodClass } | undefined {
   const cls = METERED_CLASSES[toolName]
-  return cls === undefined ? undefined : { class: cls, forced: true }
+  return cls === undefined ? undefined : { class: cls }
 }

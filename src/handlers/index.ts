@@ -17,17 +17,29 @@ import {
   commitChatArchiveHandler,
   commitChatReadHandler,
   commitChatSendHandler,
+  commitChatUnarchiveHandler,
+  commitChatUnreadHandler,
   commitPostCreateHandler,
+  commitPostEditHandler,
+  commitPostQuoteHandler,
+  commitPostReplyHandler,
   planArticleDraftHandler,
   planBookmarkAddHandler,
   planBookmarkRemoveHandler,
   planChatArchiveHandler,
   planChatReadHandler,
   planChatSendHandler,
+  planChatUnarchiveHandler,
+  planChatUnreadHandler,
   planPostCreateHandler,
+  planPostEditHandler,
+  planPostQuoteHandler,
+  planPostReplyHandler,
 } from "./actions.js"
 import { accountsListHandler } from "./accounts_list.js"
 import { dmsInboxHandler } from "./dms_inbox.js"
+import { listsListHandler } from "./lists_list.js"
+import { trendsListHandler } from "./trends_list.js"
 import { eventsListHandler } from "./events_list.js"
 import { probeHandler } from "./probe.js"
 import { planRevokeHandler, revokeHandler } from "./revoke.js"
@@ -72,8 +84,16 @@ export function createHandlers(deps: HandlerDeps): HandlerTable {
     dms_inbox: dmsInboxHandler(withCache),
     plan_revoke: planRevokeHandler(),
     revoke: revokeHandler(withCache),
+    trends_list: trendsListHandler(actions),
+    lists_list: listsListHandler(actions),
     plan_post_create: planPostCreateHandler(actions),
     commit_post_create: commitPostCreateHandler(actions),
+    plan_post_reply: planPostReplyHandler(actions),
+    commit_post_reply: commitPostReplyHandler(actions),
+    plan_post_quote: planPostQuoteHandler(actions),
+    commit_post_quote: commitPostQuoteHandler(actions),
+    plan_post_edit: planPostEditHandler(actions),
+    commit_post_edit: commitPostEditHandler(actions),
     plan_chat_send: planChatSendHandler(actions),
     commit_chat_send: commitChatSendHandler(actions),
     plan_bookmark_add: planBookmarkAddHandler(actions),
@@ -84,6 +104,10 @@ export function createHandlers(deps: HandlerDeps): HandlerTable {
     commit_chat_read: commitChatReadHandler(actions),
     plan_chat_archive: planChatArchiveHandler(actions),
     commit_chat_archive: commitChatArchiveHandler(actions),
+    plan_chat_unread: planChatUnreadHandler(actions),
+    commit_chat_unread: commitChatUnreadHandler(actions),
+    plan_chat_unarchive: planChatUnarchiveHandler(actions),
+    commit_chat_unarchive: commitChatUnarchiveHandler(actions),
     plan_article_draft: planArticleDraftHandler(actions),
     commit_article_draft: commitArticleDraftHandler(actions),
   }

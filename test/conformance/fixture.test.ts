@@ -173,6 +173,26 @@ describe("the conformance recording", () => {
         answer: await run.handlers.probe!.run({ source: "dms" }, run.call("work")),
       },
     }
+    sources["x.trends"] = {
+      snapshot: {
+        input: { source: "trends", account: "work" },
+        answer: await run.handlers.trends_list!.run({ source: "trends" }, run.call("work")),
+      },
+      probe: {
+        input: { source: "trends", account: "work" },
+        answer: await run.handlers.probe!.run({ source: "trends" }, run.call("work")),
+      },
+    }
+    sources["x.lists"] = {
+      snapshot: {
+        input: { source: "lists", account: "work" },
+        answer: await run.handlers.lists_list!.run({ source: "lists" }, run.call("work")),
+      },
+      probe: {
+        input: { source: "lists", account: "work" },
+        answer: await run.handlers.probe!.run({ source: "lists" }, run.call("work")),
+      },
+    }
     const status = await run.handlers.status!.run({}, run.call("work"))
     const revokePreview = await run.handlers.plan_revoke!.run({}, run.call("work"))
     const revokeCommit = await run.handlers.revoke!.run({}, commitCall("plan_fixture_revoke_1", revokePreview))
@@ -193,6 +213,16 @@ describe("the conformance recording", () => {
     const archiveCommit = await run.handlers.commit_chat_archive!.run({ planId: "plan_fixture_archive_1" }, commitCall("plan_fixture_archive_1", archivePreview))
     const articlePreview = await run.handlers.plan_article_draft!.run({ title: "Why evals matter", content_state: ARTICLE }, run.call("work"))
     const articleCommit = await run.handlers.commit_article_draft!.run({ planId: "plan_fixture_article_1" }, commitCall("plan_fixture_article_1", articlePreview))
+    const replyPreview = await run.handlers.plan_post_reply!.run({ text: "A reply from the fixture.", reply_to: POST }, run.call("work"))
+    const replyCommit = await run.handlers.commit_post_reply!.run({ planId: "plan_fixture_reply_1" }, commitCall("plan_fixture_reply_1", replyPreview))
+    const quotePreview = await run.handlers.plan_post_quote!.run({ text: "A quote from the fixture.", quote: POST }, run.call("work"))
+    const quoteCommit = await run.handlers.commit_post_quote!.run({ planId: "plan_fixture_quote_1" }, commitCall("plan_fixture_quote_1", quotePreview))
+    const editPreview = await run.handlers.plan_post_edit!.run({ text: "An edited line from the fixture.", edit_previous_post_id: POST }, run.call("work"))
+    const editCommit = await run.handlers.commit_post_edit!.run({ planId: "plan_fixture_edit_1" }, commitCall("plan_fixture_edit_1", editPreview))
+    const unreadPreview = await run.handlers.plan_chat_unread!.run({ conversation_id: CONVERSATION }, run.call("work"))
+    const unreadCommit = await run.handlers.commit_chat_unread!.run({ planId: "plan_fixture_unread_1" }, commitCall("plan_fixture_unread_1", unreadPreview))
+    const unarchivePreview = await run.handlers.plan_chat_unarchive!.run({ conversation_id: CONVERSATION }, run.call("work"))
+    const unarchiveCommit = await run.handlers.commit_chat_unarchive!.run({ planId: "plan_fixture_unarchive_1" }, commitCall("plan_fixture_unarchive_1", unarchivePreview))
 
     const workCursor = (cases["x.mentions"]![0] as { answer: { events: unknown[]; cursor: string } }).answer.cursor
     const binding: CursorBinding = { plugin: "x", source: "mentions", account: "work" }
@@ -200,7 +230,7 @@ describe("the conformance recording", () => {
 
     const fixture = {
       $comment:
-        "Recorded from the synthetic X in test/support/fake-x.ts through the plugin's own handlers: two MCP account aliases, the three feeds and the direct-message inbox, a probe per source, status, the seven actions' previews and commits, the bus event a commit emits, and a cursor that another account may not use. Every handle, post, conversation and id is invented.",
+        "Recorded from the synthetic X in test/support/fake-x.ts through the plugin's own handlers: two MCP account aliases, the three feeds and the three snapshot sources, a probe per source, status, the thirteen actions' previews and commits, the bus event a commit emits, and a cursor that another account may not use. Every handle, post, conversation and id is invented.",
       plugin: PACKAGE,
       accounts: {
         real: false,
@@ -220,12 +250,19 @@ describe("the conformance recording", () => {
         actionCase("x.chat-read", readPreview, readCommit),
         actionCase("x.chat-archive", archivePreview, archiveCommit),
         actionCase("x.article-draft", articlePreview, articleCommit),
+        actionCase("x.post-reply", replyPreview, replyCommit),
+        actionCase("x.post-quote", quotePreview, quoteCommit),
+        actionCase("x.post-edit", editPreview, editCommit),
+        actionCase("x.chat-unread", unreadPreview, unreadCommit),
+        actionCase("x.chat-unarchive", unarchivePreview, unarchiveCommit),
       ],
       grants: heldGrants() ?? grantCases(),
       rpc: {
         inputs: {
           events_list: { source: "mentions" },
           dms_inbox: { source: "dms" },
+          trends_list: { source: "trends" },
+          lists_list: { source: "lists" },
           plan_revoke: {},
           plan_post_create: { text: "A release note from the fixture, with a link to the runbook." },
           plan_chat_send: { conversation_id: CONVERSATION, message_id: MESSAGE, text: "The rollout is on for Thursday." },
@@ -234,6 +271,11 @@ describe("the conformance recording", () => {
           plan_chat_read: { conversation_id: CONVERSATION },
           plan_chat_archive: { conversation_id: CONVERSATION },
           plan_article_draft: { title: "Why evals matter", content_state: ARTICLE },
+          plan_post_reply: { text: "A reply from the fixture.", reply_to: POST },
+          plan_post_quote: { text: "A quote from the fixture.", quote: POST },
+          plan_post_edit: { text: "An edited line from the fixture.", edit_previous_post_id: POST },
+          plan_chat_unread: { conversation_id: CONVERSATION },
+          plan_chat_unarchive: { conversation_id: CONVERSATION },
         },
       },
       namespace: manifest.plugin.summary,

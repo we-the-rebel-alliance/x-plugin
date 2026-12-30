@@ -21,7 +21,7 @@ The options and their defaults, generated from `capabilities.options`.
 ## Install
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.10
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.11
 ```
 
 ## One account
@@ -34,7 +34,7 @@ the app's OAuth 2.0 client id.
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/x-plugin#v0.0.10",
+      "package": "github:we-the-rebel-alliance/x-plugin#v0.0.11",
       "options": {
         "access": "ask-changes",
         "accounts": {
@@ -71,21 +71,20 @@ Sign in to `x-work` and `x-personal` separately. With two aliases a call that na
 reports the measured counts it returned in `cost.units`. Documented X unit rates are recorded in `fixtures/pricing.json`
 (retrieved `2026-12-27` from `https://docs.x.com/x-api/getting-started/pricing`), while effective per-call USD depends on
 app type and 24-hour UTC deduplication, so the sources declare
-`cost: { class: "metered" }` with no price units and no USD amount is derived. Every metered call asks the host even
-under `access: all`. A change preview carries a structured cost with a host-verified finite microdollar bound, current
-ceiling and price provenance, or discloses that the unit price and USD bound are unknown. Raw pass-through MCP writes
-work by class: the seven vendor tools that belong to a declared action ask every time (the action shows more before you
-decide; a commit asks once in total), while every restored metered tool asks every time through the per-call classifier.
-`read-only` still refuses every mutating call. The plugin stops at the page's limit.
+`cost: { class: "metered" }` with no price units and no USD amount is derived. Permissions follow plugin-contract
+v0.8.3: `access: "all"` is allow-by-default for every non-denied method, `ask-changes` asks before mutating methods,
+`read-only` denies them, and user OpenCode rules and `effect: "deny"` always apply. A change preview carries a
+structured cost with a host-verified finite microdollar bound, current ceiling and price provenance, or discloses that
+the unit price and USD bound are unknown. Raw pass-through MCP mutations keep their classes; the nine action-backed
+vendor tools are routed to their actions, and a commit's fresh inner call asks once in total. The plugin stops at the
+page's limit.
 
-On plain OpenCode, metered own methods (`accounts_list` when connected, `probe`, `events_list`, `dms_inbox` and every
-`commit_*`) run after the person approves the forced confirmation question; a missing price is no reason to refuse,
-and the question says the price is unknown. When a host configures a `CostAuthority`, it checks the reviewed pricing
-provenance, finite microdollar bound and current ceiling at preflight and dispatch. Unbilled `status`, `plan_revoke`,
-the seven `plan_*` previews and an `accounts_list` with no alias to read cost nothing. A refusal after a metered read
-names the actual units X reported, discloses that their USD price is unknown and never retries automatically. On a
-USD-bounded plan, missing, contradictory or over-bound post-dispatch usage is uncertain without retrying; without a USD
-bound, a commit without reported MCP `usage` still succeeds.
+A missing price is no reason to refuse: previews state that the price is unknown. When a host configures a
+`CostAuthority`, it checks the reviewed pricing provenance, finite microdollar bound and current ceiling at preflight
+and dispatch. Unbilled `status`, `plan_revoke`, the thirteen `plan_*` previews and an `accounts_list` with no alias to
+read cost nothing. A refusal after a metered read names the actual units X reported, discloses that their USD price is
+unknown and never retries automatically. On a USD-bounded plan, missing, contradictory or over-bound post-dispatch
+usage is uncertain without retrying; without a USD bound, a commit without reported MCP `usage` still succeeds.
 
 ## Daily UTC read limits
 

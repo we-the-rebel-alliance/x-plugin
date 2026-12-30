@@ -13,5 +13,7 @@ export const MCP_ROUTES: Readonly<Record<string, string>> = {
   delete_users_bookmark: "x.bookmark-remove",
   mark_chat_conversation_read: "x.chat-read",
   archive_chat_conversation: "x.chat-archive",
+  unarchive_chat_conversation: "x.chat-unarchive",
+  mark_chat_conversation_unread: "x.chat-unread",
   article_create_draft: "x.article-draft",
 }

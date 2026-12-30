@@ -12,6 +12,8 @@ const USAGE_BY_TOOL: Readonly<Record<string, readonly { readonly per: string; re
   delete_users_bookmark: [{ per: "bookmark", count: 1 }],
   mark_chat_conversation_read: [{ per: "conversation", count: 1 }],
   archive_chat_conversation: [{ per: "conversation", count: 1 }],
+  mark_chat_conversation_unread: [{ per: "conversation", count: 1 }],
+  unarchive_chat_conversation: [{ per: "conversation", count: 1 }],
   article_create_draft: [{ per: "article", count: 1 }],
 }
 
@@ -36,6 +38,11 @@ const ACTION_INPUT: Readonly<Record<string, Readonly<Record<string, unknown>>>> 
   "x.chat-read": { conversation_id: "g1w2x3y4z5" },
   "x.chat-archive": { conversation_id: "g1w2x3y4z5" },
   "x.article-draft": { title: "Why evals matter", content_state: ARTICLE },
+  "x.post-reply": { text: "A reply.", reply_to: "9101" },
+  "x.post-quote": { text: "A quote.", quote: "9101" },
+  "x.post-edit": { text: "An edit.", edit_previous_post_id: "9101" },
+  "x.chat-unread": { conversation_id: "g1w2x3y4z5" },
+  "x.chat-unarchive": { conversation_id: "g1w2x3y4z5" },
 }
 
 describe("reads, accounts and scopes through the real register", () => {

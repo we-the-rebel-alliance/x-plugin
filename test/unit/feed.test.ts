@@ -55,6 +55,8 @@ describe("event kinds, ids and appliesTo.events mappings", () => {
     )
     expect(mapped).toEqual({
       "x.post-create": [{ kind: "message", input: { reply_to: "ids.post_id" }, promptField: "text" }],
+      "x.post-reply": [{ kind: "message", input: { reply_to: "ids.post_id" }, promptField: "text" }],
+      "x.post-quote": [{ kind: "message", input: { quote: "ids.post_id" }, promptField: "text" }],
       "x.bookmark-add": [{ kind: ["message", "bookmark"], input: { post_id: "ids.post_id" } }],
       "x.bookmark-remove": [{ kind: "bookmark", input: { post_id: "ids.post_id" } }],
     })
