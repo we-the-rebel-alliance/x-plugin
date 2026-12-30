@@ -55,7 +55,7 @@ are routed to their actions, and a commit's fresh inner call asks once in total.
 
 ## Requirements
 
-- OpenCode `2.6.7`, the exact supported and recommended beta host. `tested` stays empty until a real binary passes.
+- OpenCode `2.6.7`, the exact supported and recommended host. `tested` stays empty until a real binary passes.
 - An X developer app with an OAuth 2.0 client id, and its callback URL in the app's User authentication settings. The
   plugin's default is `http://127.0.0.1:8766/callback`.
 - Node 24 to build and test the plugin. An install needs no build, because `dist/index.js` is committed.

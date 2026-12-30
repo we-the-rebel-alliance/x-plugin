@@ -222,7 +222,7 @@ describe("connectorToken('x') broker stand-in lifecycle", () => {
 
     const handlers = createHandlers({
       manifest,
-      version: "0.0.11",
+      version: "0.0.12",
       hostVersion: "2.6.7",
       profiles: plan.value.accounts,
       provider,
@@ -509,7 +509,7 @@ describe("connectorToken('x') broker stand-in lifecycle", () => {
     })
     const handlers = createHandlers({
       manifest,
-      version: "0.0.11",
+      version: "0.0.12",
       hostVersion: "2.6.7",
       profiles: plan.value.accounts,
       provider: createProvider({

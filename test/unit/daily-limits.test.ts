@@ -892,7 +892,7 @@ describe("durability, rollover, isolation and privacy", () => {
         { ...decoded, p: "4010", u: "4010", h: "4012" },
         { ...decoded, u: "4010", h: "4012", k: [["4011", "4015"]] },
       ]
-      // Check cursor validation with a fresh budget so preflight doesn't stop at RATE_LIMITED first.
+      // Check cursor validation with a fresh budget so preflight does not stop at RATE_LIMITED first.
       const checkRun = harness({ dailyBudgetPath: join(dir, "tamper-check.json"), ownerStorePath: ownerFile, dailyLimits: { mentions: 50 }, maxCalls: 2, provider: pagedProvider(harness().fake, { mentions: makePosts(4001, 15) }), now: () => now })
       for (const bad of badCursors) {
         const clean = Object.fromEntries(Object.entries(bad).filter(([, value]) => value !== undefined))

@@ -40,21 +40,21 @@ action grant, and a commit nudges `rpc.x.changed` for each source it changed.
 
 ## Publishes
 
-`v0.0.11` is a release for OpenCode 2.6.7 with contract capabilities wire version 2. Its three files are:
+`v0.0.12` is a release for OpenCode 2.6.7 with contract capabilities wire version 2. Its three files are:
 
-- `we-the-rebel-alliance-x-plugin-0.0.11.tgz`, the packed plugin. It installs through the `./server` entry for
+- `we-the-rebel-alliance-x-plugin-0.0.12.tgz`, the packed plugin. It installs through the `./server` entry for
   OpenCode's plugin API and carries the contract's manifest at wire version 2.
 - `conformance.json`, the `plugin-kit` conformance report for `@we-the-rebel-alliance/plugin-contract` `v0.8.3`.
 - `SHA256SUMS`, the SHA-256 digest of the tarball and the conformance report.
 
-Install `github:we-the-rebel-alliance/x-plugin#v0.0.11`; `dist/` is committed, so
+Install `github:we-the-rebel-alliance/x-plugin#v0.0.12`; `dist/` is committed, so
 the install runs no build. Nothing is published to npm.
 
 ## Consumes
 
 - `@we-the-rebel-alliance/plugin-contract` v0.8.3, at commit `cccf84a31421717b335bde9f7d06bf86e5a863ec` (pinned by tag in `package.json` and bundled into `dist/index.js`).
 - OpenCode's plugin API `@opencode/plugin` 2.6.7, which the host provides at run time. The exact supported and
-  recommended beta host is OpenCode `2.6.7`; `tested` stays empty until a real binary passes.
+  recommended host is OpenCode `2.6.7`; `tested` stays empty until a real binary passes.
 - X's hosted MCP server at `https://api.x.com/mcp`, whose 101 tools the plugin passes through per account alias.
 
 ## Run by

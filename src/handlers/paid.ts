@@ -3,7 +3,7 @@
 // X's documented per-unit prices are recorded in `fixtures/pricing.json`, while the effective per-call USD rate depends
 // on app type (shared vs own developer app) and 24-hour UTC deduplication, so the manifest declares `metered` without
 // fixed price units. On stock OpenCode a preview answers the contract's unknown-price cost shape `{ kind: "unknown", unit, limit,
-// note }`, never a zero-dollar placeholder, and a metered read or commit runs after the forced permission question,
+// note }`, never a zero-dollar placeholder, and a metered read or commit runs under the generated access rules,
 // checking measured usage against its planned unit bound. When a host supplies reviewed pricing with a real source and
 // date, a finite microdollar bound and its current ceiling, the plugin keeps that strict USD path at preview, preflight
 // and dispatch. Missing or contradictory measurements stay uncertain and are never retried.
