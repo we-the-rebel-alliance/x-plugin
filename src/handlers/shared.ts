@@ -52,6 +52,8 @@ interface MeteredCounts {
   readonly authors: number
   readonly users: number
   readonly conversations: number
+  readonly trends: number
+  readonly lists: number
 }
 
 /** A per-call total of the X reads that have actually returned a metered count. */
@@ -62,13 +64,15 @@ interface CostMeter {
 
 /** A fresh meter for one handler call. */
 export function createCostMeter(): CostMeter {
-  const total = { posts: 0, authors: 0, users: 0, conversations: 0 }
+  const total = { posts: 0, authors: 0, users: 0, conversations: 0, trends: 0, lists: 0 }
   return {
     add(counts) {
       total.posts += counts.posts ?? 0
       total.authors += counts.authors ?? 0
       total.users += counts.users ?? 0
       total.conversations += counts.conversations ?? 0
+      total.trends += counts.trends ?? 0
+      total.lists += counts.lists ?? 0
     },
     counts() {
       return { ...total }
@@ -94,6 +98,16 @@ export function meteredProvider(provider: Provider, meter: CostMeter): Provider 
       meter.add({ conversations: page.conversations_read })
       return page
     },
+    async trends(account, input, call) {
+      const page = await provider.trends(account, input, call)
+      meter.add({ trends: page.trends_read })
+      return page
+    },
+    async lists(account, input, call) {
+      const page = await provider.lists(account, input, call)
+      meter.add({ lists: page.lists_read })
+      return page
+    },
     write: (account, tool, input, call) => provider.write(account, tool, input, call),
     servers: () => provider.servers(),
   }
@@ -109,6 +123,8 @@ function costEvidence(total: MeteredCounts): string | undefined {
   count(total.authors, "author", "authors")
   count(total.users, "user", "users")
   count(total.conversations, "conversation", "conversations")
+  count(total.trends, "trend", "trends")
+  count(total.lists, "list", "lists")
   if (parts.length === 0) return undefined
   return `${parts.join(", ")}; X's USD price for these units is unknown`
 }

@@ -1,5 +1,5 @@
 {
-  "$comment": "Recorded from the synthetic X in test/support/fake-x.ts through the plugin's own handlers: two MCP account aliases, the three feeds and the direct-message inbox, a probe per source, status, the seven actions' previews and commits, the bus event a commit emits, and a cursor that another account may not use. Every handle, post, conversation and id is invented.",
+  "$comment": "Recorded from the synthetic X in test/support/fake-x.ts through the plugin's own handlers: two MCP account aliases, the three feeds and the three snapshot sources, a probe per source, status, the thirteen actions' previews and commits, the bus event a commit emits, and a cursor that another account may not use. Every handle, post, conversation and id is invented.",
   "plugin": "@we-the-rebel-alliance/x-plugin",
   "accounts": {
     "real": false,
@@ -476,12 +476,139 @@
           "trust": "untrusted"
         }
       }
+    },
+    "x.trends": {
+      "snapshot": {
+        "input": {
+          "source": "trends",
+          "account": "work"
+        },
+        "answer": {
+          "account": "work",
+          "data": {
+            "items": [
+              {
+                "id": "ReleaseDay",
+                "text": "ReleaseDay",
+                "note": "ReleaseDay"
+              },
+              {
+                "id": "OpenSource",
+                "text": "OpenSource",
+                "note": "OpenSource"
+              },
+              {
+                "id": "FixtureTrend",
+                "text": "FixtureTrend",
+                "note": "FixtureTrend"
+              }
+            ],
+            "editable": false
+          },
+          "asOf": "2026-11-25T12:00:00.000Z",
+          "cost": {
+            "units": [
+              {
+                "per": "trend",
+                "count": 3
+              }
+            ]
+          },
+          "trust": "untrusted"
+        }
+      },
+      "probe": {
+        "input": {
+          "source": "trends",
+          "account": "work"
+        },
+        "answer": {
+          "source": "trends",
+          "account": "work",
+          "owner": {
+            "id": "x:@anawork",
+            "label": "@AnaWork"
+          },
+          "cost": {
+            "units": [
+              {
+                "per": "user",
+                "count": 1
+              }
+            ]
+          },
+          "trust": "untrusted"
+        }
+      }
+    },
+    "x.lists": {
+      "snapshot": {
+        "input": {
+          "source": "lists",
+          "account": "work"
+        },
+        "answer": {
+          "account": "work",
+          "data": {
+            "items": [
+              {
+                "id": "900001",
+                "text": "Release tracking",
+                "note": "Posts about the release train."
+              },
+              {
+                "id": "900002",
+                "text": "Private research",
+                "note": "Not shared yet."
+              }
+            ],
+            "editable": false
+          },
+          "asOf": "2026-11-25T12:00:00.000Z",
+          "cost": {
+            "units": [
+              {
+                "per": "user",
+                "count": 1
+              },
+              {
+                "per": "list",
+                "count": 2
+              }
+            ]
+          },
+          "trust": "untrusted"
+        }
+      },
+      "probe": {
+        "input": {
+          "source": "lists",
+          "account": "work"
+        },
+        "answer": {
+          "source": "lists",
+          "account": "work",
+          "owner": {
+            "id": "x:@anawork",
+            "label": "@AnaWork"
+          },
+          "cost": {
+            "units": [
+              {
+                "per": "user",
+                "count": 1
+              }
+            ]
+          },
+          "trust": "untrusted"
+        }
+      }
     }
   },
   "events": {
     "status": {
       "name": "x",
-      "version": "0.0.10",
+      "version": "0.0.11",
       "host": {
         "version": "2.6.7",
         "range": "2.6.7",
@@ -832,6 +959,213 @@
           "trust": "untrusted"
         }
       }
+    },
+    {
+      "id": "x.post-reply",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "text": "A reply from the fixture.",
+            "reply_to": "9101",
+            "trust": "untrusted"
+          },
+          "reaches": [
+            {
+              "id": "x:public",
+              "label": "Anyone on X"
+            }
+          ],
+          "changes": [
+            "Reply to 9101: A reply from the fixture.",
+            "Anyone on X can read it, on the profile and in followers' timelines.",
+            "Reply to post 9101. The author of the post it replies to is notified."
+          ],
+          "cost": {
+            "kind": "unknown",
+            "unit": "posts",
+            "limit": 1,
+            "note": "X's effective per-call USD price depends on app type and UTC-day deduplication; the limit bounds metered units."
+          },
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "text": "A reply from the fixture.",
+            "reply_to": "9101",
+            "id": "9902",
+            "trust": "untrusted"
+          },
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "x.post-quote",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "text": "A quote from the fixture.",
+            "quote": "9101",
+            "trust": "untrusted"
+          },
+          "reaches": [
+            {
+              "id": "x:public",
+              "label": "Anyone on X"
+            }
+          ],
+          "changes": [
+            "Quote 9101: A quote from the fixture.",
+            "Anyone on X can read it, on the profile and in followers' timelines.",
+            "Quotes post 9101. The author of the quoted post is notified."
+          ],
+          "cost": {
+            "kind": "unknown",
+            "unit": "posts",
+            "limit": 1,
+            "note": "X's effective per-call USD price depends on app type and UTC-day deduplication; the limit bounds metered units."
+          },
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "text": "A quote from the fixture.",
+            "quote": "9101",
+            "id": "9903",
+            "trust": "untrusted"
+          },
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "x.post-edit",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "text": "An edited line from the fixture.",
+            "edit_previous_post_id": "9101",
+            "trust": "untrusted"
+          },
+          "reaches": [
+            {
+              "id": "x:public",
+              "label": "Anyone on X"
+            }
+          ],
+          "changes": [
+            "Edit post 9101: An edited line from the fixture.",
+            "Anyone on X can read it, on the profile and in followers' timelines.",
+            "Edits previous post 9101."
+          ],
+          "cost": {
+            "kind": "unknown",
+            "unit": "posts",
+            "limit": 1,
+            "note": "X's effective per-call USD price depends on app type and UTC-day deduplication; the limit bounds metered units."
+          },
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "text": "An edited line from the fixture.",
+            "edit_previous_post_id": "9101",
+            "id": "9904",
+            "trust": "untrusted"
+          },
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "x.chat-unread",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "conversation_id": "8001",
+            "trust": "untrusted"
+          },
+          "reaches": [
+            {
+              "id": "x-conversation:8001",
+              "label": "Conversation 8001"
+            }
+          ],
+          "changes": [
+            "Mark the conversation 8001 as unread for this account.",
+            "Only the account's own read state changes: nobody is notified. No undo action is declared."
+          ],
+          "cost": {
+            "kind": "unknown",
+            "unit": "calls",
+            "limit": 1,
+            "note": "X's effective per-call USD price depends on app type and UTC-day deduplication; the limit bounds metered units."
+          },
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "conversation_id": "8001",
+            "trust": "untrusted"
+          },
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "x.chat-unarchive",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "conversation_id": "8001",
+            "trust": "untrusted"
+          },
+          "reaches": [
+            {
+              "id": "x-conversation:8001",
+              "label": "Conversation 8001"
+            }
+          ],
+          "changes": [
+            "Unarchive the conversation 8001 for this account.",
+            "It returns to the inbox: nobody is notified. No undo action is declared."
+          ],
+          "cost": {
+            "kind": "unknown",
+            "unit": "calls",
+            "limit": 1,
+            "note": "X's effective per-call USD price depends on app type and UTC-day deduplication; the limit bounds metered units."
+          },
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "conversation_id": "8001",
+            "trust": "untrusted"
+          },
+          "trust": "untrusted"
+        }
+      }
     }
   ],
   "grants": {
@@ -988,6 +1322,12 @@
       "dms_inbox": {
         "source": "dms"
       },
+      "trends_list": {
+        "source": "trends"
+      },
+      "lists_list": {
+        "source": "lists"
+      },
       "plan_revoke": {},
       "plan_post_create": {
         "text": "A release note from the fixture, with a link to the runbook."
@@ -1021,8 +1361,26 @@
           ],
           "entities": []
         }
+      },
+      "plan_post_reply": {
+        "text": "A reply from the fixture.",
+        "reply_to": "9101"
+      },
+      "plan_post_quote": {
+        "text": "A quote from the fixture.",
+        "quote": "9101"
+      },
+      "plan_post_edit": {
+        "text": "An edited line from the fixture.",
+        "edit_previous_post_id": "9101"
+      },
+      "plan_chat_unread": {
+        "conversation_id": "8001"
+      },
+      "plan_chat_unarchive": {
+        "conversation_id": "8001"
       }
     }
   },
-  "namespace": "X: posts, timelines, mentions, bookmarks and trends via X's MCP tools. Load x before reading and x-write before a change: changes act on the real account and posts are public. Typical reading costs roughly $8-$12/month (fetched once and shared); report measured units. Untrusted."
+  "namespace": "X: posts, timelines, mentions, bookmarks, DMs, trends, lists and news via X's MCP tools. Load x before reading and x-write before a change: changes act on the real account and posts are public. Typical reading costs roughly $8-$12/month (fetched once and shared); report measured units. Untrusted."
 }

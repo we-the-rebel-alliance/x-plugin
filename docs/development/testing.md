@@ -15,14 +15,14 @@ synthetic. No test calls a real provider or model.
 
 | Test | Proves |
 |---|---|
-| `test/unit/package.test.ts` | the package name, version, exports and files, the committed bundle, the manifest's 122 methods including 101 pass-through tools, 4 private sources and 8 actions, billed-read asks, class-based raw writes and no bookmark undo claim |
+| `test/unit/package.test.ts` | the package name, version, exports and files, the committed bundle, the manifest's 134 methods including 101 pass-through tools, 6 sources and 13 actions, allow-by-default permissions, class-based raw writes and no bookmark undo claim |
 | `test/unit/supply-chain.test.ts` | the lockfile resolves no `cross-spawn` below 7.1.0, past GHSA-ghv9-86vm-4v8m, and the override that holds it |
 | `test/unit/accounts.test.ts` | one MCP server per alias, the names, the profile, per-alias observations, cancellation of revocation, and the neutral scope copy |
 | `test/unit/oauth-redirect.test.ts` | the OAuth redirect precedence (alias, top-level, flat options, `X_OAUTH_` environment pair), the URL and port refusals, the `callback_port` forwarding and the per-alias loopback default |
-| `test/unit/handlers.test.ts` | `events_list`, `probe`, `status`, `accounts_list` and `revoke` against the synthetic runtime; account selection, measured cost units, whole-source scope refusal and cursor reuse |
+| `test/unit/handlers.test.ts` | `events_list`, `probe`, `status`, `accounts_list`, `trends_list`, `lists_list` and `revoke` against the synthetic runtime; account selection, measured cost units, whole-source scope refusal and cursor reuse |
 | `test/unit/actions.test.ts` | each plan writes nothing, each commit sends exactly its planned input and changes synthetic state once, reports measured usage, a plan of another action or alias never reaches X, and bookmarks make no unproven undo claim |
 | `test/unit/execution.test.ts` | every action previews with no provider call and commits once under a synthetic host-signed grant; replay, spent grant, wrong-account, changed-input, declined and cancelled asks, aborted signal and uncertain outcome. The keys and signed grants are ephemeral test data and do not prove production authority |
-| `test/unit/route.test.ts` | plain OpenCode previews return the unknown-price cost shape and commits run after the forced permission question; action-backed vendor tools ask every time under `allow` and stay denied under `read-only`; a commit's fresh inner call id is allowed once; and a refusal after a metered read records the actual units and unknown USD price once without retry |
+| `test/unit/route.test.ts` | plain OpenCode previews return the unknown-price cost shape; `all` is allow-by-default, `ask-changes` asks before mutating methods and `read-only` denies them; action-backed vendor tools are routed to their actions and a commit's fresh inner call id is allowed once; and a refusal after a metered read records the actual units and unknown USD price once without retry |
 | `test/unit/paid.test.ts` | metered source declarations with unknown prices, structured preview bounds and disclosed gaps, host pricing provenance validation, finite read bounds, revalidation against changing ceilings, exact usage settlement, missing, malformed, contradictory and over-bound usage as uncertain without retry, and zero provider calls on every pre-dispatch refusal |
 | `test/unit/presentation.test.ts` | the neutral sidecar, `fixtures/screens.json` neutral and alternate brands, requested versus verified scopes, callback pending and wrong-account refusal |
 | `test/unit/feed.test.ts` | the mentions, bookmarks and timeline walks, full initial bookmark pages, backlog `more` and cursor continuation, overlap and the cost counts |
@@ -32,18 +32,18 @@ synthetic. No test calls a real provider or model.
 | `test/unit/skills.test.ts` | the skills, their frontmatter and every referenced tool name against the manifest |
 | `test/unit/notice.test.ts` | `NOTICE` against the packages the bundle inlines |
 | `test/unit/release.test.ts` | the Release workflow's files and checksums |
-| `test/host/` | the built bundle in the real 2.6.7 host, including a metered read over RPC after its question, and the skills |
+| `test/host/` | the built bundle in the real 2.6.7 host, including a fenced metered read over RPC, allow-by-default actions, and the skills |
 | `test/pack/` | the packed tarball, its files and its `./server` entry in the 2.6.7 host |
 | `test/conformance/` | the recorded fixture replays through the handlers |
 
 ## Scope of tests
 
-These tests run against `@we-the-rebel-alliance/plugin-contract` v0.8.1, at commit `ac7885054679c116c4df5633dfd6a258063fd324`, and the local synthetic X. The manifest is capabilities wire version 2 for OpenCode `2.6.7`, with `tested: []`.
+These tests run against `@we-the-rebel-alliance/plugin-contract` v0.8.3, at commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`, and the local synthetic X. The manifest is capabilities wire version 2 for OpenCode `2.6.7`, with `tested: []`.
 
-- The package pins `@we-the-rebel-alliance/plugin-contract` v0.8.1 in `package.json` and commit `ac7885054679c116c4df5633dfd6a258063fd324` in `package-lock.json`.
-- Source tests cover exact method mapping, private mixed-source handling, metered read `effect: "ask"`, whole-source refusal of `scope`, cursor binding and handler-boundary refusals.
-- Action tests cover effect-free previews, synthetic host-signed grants through `register` and `act`, single-use replay, declined asks, cancellation and uncertain writes. On plain OpenCode, commits run after the person approves the forced confirmation question and ask once in total. The seven vendor tools that belong to a declared action ask every time (the action shows more before you decide), `read-only` refuses every mutating call, and the per-call classifier forces a fresh question for every restored metered tool.
-- Host and conformance tests check the bundle in embedded OpenCode `2.6.7`. On plain OpenCode, metered reads ask freshly before running and succeed after approval.
+- The package pins `@we-the-rebel-alliance/plugin-contract` v0.8.3 in `package.json` and commit `cccf84a31421717b335bde9f7d06bf86e5a863ec` in `package-lock.json`.
+- Source tests cover exact method mapping, private mixed-source handling, snapshots for `x.dms`, `x.trends` and `x.lists`, whole-source refusal of `scope`, cursor binding and handler-boundary refusals.
+- Action tests cover effect-free previews, synthetic host-signed grants through `register` and `act`, single-use replay, declined asks, cancellation and uncertain writes. On plain OpenCode, `all` is allow-by-default, `ask-changes` asks before mutating methods and `read-only` denies them. The nine vendor tools that belong to a declared action are routed to those actions, and a commit's fresh inner call asks once in total.
+- Host and conformance tests check the bundle in embedded OpenCode `2.6.7`, including fenced background reads with and without `dailyLimit` and allow-by-default actions.
 - No live route, account, credential, provider call or model evaluation is used in tests.
 
 ## The gate

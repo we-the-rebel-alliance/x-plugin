@@ -239,6 +239,82 @@ export function postsPage(tool: string, response: XResult): PostsPage {
   }
 }
 
+/** One trending topic from X's trends read. */
+interface Trend {
+  readonly name: string
+  readonly query?: string
+  readonly url?: string
+}
+
+/** One page of trends: the topics X returned, and how many trends the read returned for the bill. */
+export interface TrendsPage {
+  readonly trends: readonly Trend[]
+  readonly trends_read: number
+}
+
+/** One page of X's `get_trends_by_woeid` answer, or a ProviderError when the answer is not one. */
+export function trendsPage(tool: string, response: XResult): TrendsPage {
+  const value = payload(response)
+  if (value === undefined) throw unreadable(tool)
+  const failure = upstreamFailure(tool, value)
+  if (failure) throw failure
+  const raw = value["data"]
+  const list = Array.isArray(raw) ? raw : isRecord(raw) && Array.isArray(raw["trends"]) ? raw["trends"] : undefined
+  if (raw !== undefined && list === undefined) throw unreadable(tool)
+  const entries = list ?? []
+  const trends = entries.flatMap((entry): Trend[] => {
+    const trend = record(entry)
+    const name = text(trend["trend_name"]) ?? text(trend["name"])
+    if (name === undefined) return []
+    const query = text(trend["query"])
+    const url = text(trend["url"])
+    return [{ name, ...(query === undefined ? {} : { query }), ...(url === undefined ? {} : { url }) }]
+  })
+  return { trends, trends_read: entries.length }
+}
+
+/** One X list record from the account's lists read. */
+interface XList {
+  readonly id: string
+  readonly name?: string
+  readonly description?: string
+  readonly isPrivate?: boolean
+}
+
+/** One page of lists: the lists X returned, and how many lists the read returned for the bill. */
+export interface ListsPage {
+  readonly lists: readonly XList[]
+  readonly lists_read: number
+}
+
+/** One page of X's `get_users_owned_lists` answer, or a ProviderError when the answer is not one. */
+export function listsPage(tool: string, response: XResult): ListsPage {
+  const value = payload(response)
+  if (value === undefined) throw unreadable(tool)
+  const failure = upstreamFailure(tool, value)
+  if (failure) throw failure
+  const data = value["data"]
+  if (data !== undefined && !Array.isArray(data)) throw unreadable(tool)
+  const entries = Array.isArray(data) ? data : []
+  const lists = entries.flatMap((entry): XList[] => {
+    const list = record(entry)
+    const id = text(list["id"])
+    if (id === undefined) return []
+    const name = text(list["name"])
+    const description = text(list["description"])
+    const isPrivate = typeof list["private"] === "boolean" ? list["private"] : undefined
+    return [
+      {
+        id,
+        ...(name === undefined ? {} : { name }),
+        ...(description === undefined ? {} : { description }),
+        ...(isPrivate === undefined ? {} : { isPrivate }),
+      },
+    ]
+  })
+  return { lists, lists_read: entries.length }
+}
+
 /** The refusal for an answer in a shape this module does not read. It names the tool, never the answer. */
 function unreadable(tool: string): ProviderError {
   return new ProviderError(

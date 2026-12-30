@@ -478,18 +478,20 @@ export async function verifyPaidCommit(
   return { ...dispatch, ceiling: dispatch.ceiling }
 }
 
-function countsOf(counts: { readonly posts: number; readonly authors: number; readonly users: number; readonly conversations: number }): readonly CostUnitCount[] {
+function countsOf(counts: { readonly posts: number; readonly authors: number; readonly users: number; readonly conversations: number; readonly trends: number; readonly lists: number }): readonly CostUnitCount[] {
   return [
     { per: "post", count: counts.posts },
     { per: "author", count: counts.authors },
     { per: "user", count: counts.users },
     { per: "conversation", count: counts.conversations },
+    { per: "trend", count: counts.trends },
+    { per: "list", count: counts.lists },
   ]
 }
 
 /** Verify the counts X returned stay valid and within the finite unit bound authorised before the read. */
 export function settleReadCounts(
-  counts: { readonly posts: number; readonly authors: number; readonly users: number; readonly conversations: number },
+  counts: { readonly posts: number; readonly authors: number; readonly users: number; readonly conversations: number; readonly trends: number; readonly lists: number },
   planned: readonly CostUnitCount[],
   method: string,
 ): CostUnitCount[] {
@@ -608,6 +610,6 @@ export function settleCommitUsage(
 }
 
 /** The read units a metered provider has actually returned so far. */
-export function meterUnits(counts: { readonly posts: number; readonly authors: number; readonly users: number; readonly conversations: number }): CostUnitCount[] {
+export function meterUnits(counts: { readonly posts: number; readonly authors: number; readonly users: number; readonly conversations: number; readonly trends: number; readonly lists: number }): CostUnitCount[] {
   return countsOf(counts).filter((unit) => unit.count > 0)
 }

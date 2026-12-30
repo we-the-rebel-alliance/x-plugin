@@ -1,6 +1,6 @@
-// The built bundle over the real RPC door on stock OpenCode 2.6.7. A metered source with a declared dailyLimit reads
-// in a fenced background session without asking; a metered source without dailyLimit is refused in words; and a write
-// action still asks freshly. The test uses only a synthetic MCP tool list and never contacts X.
+// The built bundle over the real RPC door on stock OpenCode 2.6.7. A metered source reads in a fenced background session
+// without asking, a second fenced source without dailyLimit also runs under v0.8.3 allow-by-default, and a write action
+// runs without an extra ask in an allow-all session. The test uses only a synthetic MCP tool list and never contacts X.
 import { afterAll, describe, expect, test } from "vitest"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -86,7 +86,7 @@ const tools = [
 ]
 
 describe("the metered routes over RPC on stock 2.6.7", () => {
-  test("dailyLimit allows fenced background reads, no dailyLimit refuses in words, and actions still ask", async () => {
+  test("fenced background reads and allow-by-default actions run over RPC", async () => {
     const loaded = (await import(pathToFileURL(join(root, "dist", "index.js")).href)) as { default: Plugin.Plugin }
     const definition = loaded.default
     const wrapper: Plugin.Plugin = {
@@ -227,16 +227,15 @@ describe("the metered routes over RPC on stock 2.6.7", () => {
       expect(executed).toEqual(["x_get_users_me", "x_get_users_mentions"])
       expect(mentions.seen.size).toBe(0)
 
-      // 2. Metered source without dailyLimit is refused in a fenced background session and explains why in words.
+      // 2. A fenced snapshot read without dailyLimit runs under v0.8.3 allow-by-default with zero asks.
       executed.length = 0
       const dms = await runWithAnswerer(fencedDms.id, "dms_inbox", { source: "dms", account: "default" })
-      expect(dms.failure).toBeDefined()
-      const dmsMessage = dms.failure instanceof Error ? dms.failure.message : String(dms.failure)
-      expect(dmsMessage).toMatch(/costs money and declares no daily limit/i)
-      expect(executed).toEqual([])
+      expect(dms.failure).toBeUndefined()
+      expect(dms.answer?.output).toMatchObject({ account: "default", data: { items: [] } })
+      expect(executed).toEqual(["x_get_chat_conversations"])
       expect(dms.seen.size).toBe(0)
 
-      // 3. A metered write action still asks freshly even under an allow-all interactive session.
+      // 3. A metered write action runs under an allow-all interactive session without a forced ask.
       executed.length = 0
       const planned = await runWithAnswerer(interactive.id, "plan_bookmark_add", {
         account: "default",
@@ -249,7 +248,7 @@ describe("the metered routes over RPC on stock 2.6.7", () => {
       const committed = await runWithAnswerer(interactive.id, "commit_bookmark_add", { planId })
       expect(committed.failure).toBeUndefined()
       expect(executed).toContain("x_create_users_bookmark")
-      expect(committed.seen.size).toBe(1)
+      expect(committed.seen.size).toBe(0)
     } finally {
       await host.close()
     }

@@ -2,11 +2,11 @@
 
 An events source is read with a cursor in OpenCode automation state. The suggested cadence is a hint for the
 automation, not a schedule the plugin sets, and an automation is the person's choice: the plugin never polls by itself.
-All four sources are personal: mentions and the timeline can include the account's own or protected posts, and
-bookmarks and direct messages are private. Every billed read asks the host even under `access: all`, and raw
-pass-through MCP writes ask every time through the per-call classifier. On plain OpenCode, `events_list` and `dms_inbox`
-run after the person approves the forced confirmation question; a missing price is no reason to refuse, and the
-question says the price is unknown. `maxCalls` still bounds the reads per call.
+Five sources are private: mentions and the timeline can include the account's own or protected posts, and bookmarks,
+direct messages and lists are private; `x.trends` is public topic data. Permissions are allow-by-default under
+`access: all`; `ask-changes` asks before mutating methods and raw mutations, `read-only` denies them, and user OpenCode
+rules and `effect: "deny"` always apply. A missing price is no reason to refuse, and previews state the unknown price.
+`maxCalls` still bounds the reads per call.
 
 <!-- generated:automations -->
 | Source | Method | Provider floor | Suggested | Signals |
@@ -48,7 +48,7 @@ own cursor. A cursor from one feed or account is refused with `CURSOR_INVALID`, 
 | `x.bookmarks` | 10 minutes | Bookmarks change only when the person saves something; the first listing is small. |
 | `x.timeline` | 5 minutes | The busiest and dearest feed; leave it off an automation unless the person wants it. |
 
-Every call is metered and asks the host even under `access: all`; one call makes at most `maxCalls` reads (4 by
+Every call is metered; one call makes at most `maxCalls` reads (4 by
 default), the account lookup included. Each page carries `cost.units` with measured counts only. Documented X unit rates
 are recorded in `fixtures/pricing.json` (retrieved `2026-12-27`), while effective per-call USD depends on app type and
 24-hour UTC deduplication, so no USD amount is derived or quoted; when a host cost authority is configured, it
@@ -61,9 +61,10 @@ backlog.
 
 ## The inbox and the bus
 
-`x.dms` is a snapshot, not an events source: an automation reads it through `dms_inbox` (or a `read()` fence when a host
-uses one), with no cursor, and it carries no provider floor. It asks every time before reading. It is the one source
-that signals `bus`, because the
-plugin's three chat actions change it: when `rpc.x.changed` names `x.dms`, re-read the inbox. The same event names any
-other source a commit changed, so one automation may watch `rpc.x.changed` and re-read only the sources it names. The
-snapshot accepts only its fixed `source: "dms"` input; a cursor, window, scope, limit or page parameter is refused.
+`x.dms`, `x.trends` and `x.lists` are snapshots, not events sources: an automation reads them through `dms_inbox`,
+`trends_list` and `lists_list` (or a `read()` fence when a host uses one), with no cursor, and they carry no provider
+floor. `x.dms` signals `bus`, because the plugin's chat actions change it: when `rpc.x.changed` names `x.dms`, re-read
+the inbox. The same event names any other source a commit changed, so one automation may watch `rpc.x.changed` and
+re-read only the sources it names. Each snapshot accepts only its fixed source input; a cursor, window, scope, limit or
+page parameter is refused. The metered snapshots declare no `dailyLimit`, so the v0.8.3 kit warns that background reads carry no declared daily cap;
+interactive reads follow the generated access rules.

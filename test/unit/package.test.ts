@@ -32,7 +32,7 @@ const npm = (...args: string[]) =>
 describe("the package", () => {
   test("is the standard's name, version, exports and files, with devDependencies only", () => {
     expect(pkg.name).toBe("@we-the-rebel-alliance/x-plugin")
-    expect(pkg.version).toBe("0.0.10")
+    expect(pkg.version).toBe("0.0.11")
     expect(pkg.exports).toEqual({
       "./server": "./dist/index.js",
       "./package.json": "./package.json",
@@ -45,7 +45,7 @@ describe("the package", () => {
     expect(pkg.dependencies).toBeUndefined()
     expect(pkg.peerDependencies).toBeUndefined()
     expect(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"]).toBe(
-      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.1",
+      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.3",
     )
     expect(pkg.devDependencies["@opencode/plugin"]).toBe("2.6.7")
     expect(pkg.devDependencies["@opencode/sdk"]).toBe("2.6.7")
@@ -121,62 +121,57 @@ describe("the manifest", () => {
     expect(accounts["allowUntestedHost"]).toMatchObject({ default: false })
   })
 
-  test("every callable is classified: 21 own methods and 101 pass-through tools", () => {
+  test("every callable is classified: 33 own methods and 101 pass-through tools", () => {
     const counts: Record<string, number> = {}
     for (const item of Object.values(manifest.methods)) counts[item.class] = (counts[item.class] ?? 0) + 1
-    expect(Object.keys(manifest.methods)).toHaveLength(122)
-    expect(counts).toEqual({ read: 70, write: 24, send: 14, delete: 6, export: 1, admin: 7 })
-    for (const own of ["status", "accounts_list", "probe", "events_list", "dms_inbox", "plan_revoke"]) expect(manifest.methods[own]?.class).toBe("read")
+    expect(Object.keys(manifest.methods)).toHaveLength(134)
+    expect(counts).toEqual({ read: 77, write: 26, send: 17, delete: 6, export: 1, admin: 7 })
+    for (const own of ["status", "accounts_list", "probe", "events_list", "dms_inbox", "trends_list", "lists_list", "plan_revoke"]) expect(manifest.methods[own]?.class).toBe("read")
     expect(manifest.methods["revoke"]).toMatchObject({ class: "write", accounts: "optional", commits: "plan_revoke" })
     expect(manifest.methods["status"]?.accounts).toBe("none")
     expect(manifest.methods["accounts_list"]?.accounts).toBe("none")
     expect(manifest.methods["probe"]?.accounts).toBe("optional")
     expect(manifest.methods["events_list"]?.accounts).toBe("optional")
     expect(manifest.methods["plan_revoke"]?.accounts).toBe("optional")
-    const actionBackedRawWrites = [
-      "archive_chat_conversation",
-      "article_create_draft",
-      "create_posts",
-      "create_users_bookmark",
-      "delete_users_bookmark",
-      "mark_chat_conversation_read",
-      "send_chat_message",
-    ]
     for (const [name, item] of Object.entries(manifest.methods)) {
       if (!name.startsWith("mcp:")) continue
       expect(item.accounts).toBe("optional")
       expect(item.operations).toEqual([name.slice("mcp:".length)])
-      const actionBacked = actionBackedRawWrites.includes(name.slice("mcp:".length))
-      const strict = ["send", "share", "delete", "admin", "export"].includes(item.class)
-      expect(item.effect).toBe(item.class === "read" || actionBacked || strict ? "ask" : undefined)
+      expect(item.effect, name).toBeUndefined()
     }
     expect(Object.hasOwn(manifest.methods, "mcp:*")).toBe(false)
     expect(Object.hasOwn(manifest.methods, "mcp:made_up_tool")).toBe(false)
-    for (const billed of ["accounts_list", "probe", "events_list", "dms_inbox"]) expect(manifest.methods[billed]?.effect).toBe("ask")
-    for (const free of ["status", "plan_revoke", "plan_post_create", "plan_chat_send", "plan_bookmark_add", "plan_bookmark_remove", "plan_chat_read", "plan_chat_archive", "plan_article_draft"]) {
-      expect(manifest.methods[free]?.effect, free).toBeUndefined()
-    }
-    for (const [name, item] of Object.entries(manifest.methods)) {
-      if (!name.startsWith("mcp:") && item.class !== "read") expect(`${name}:${item.effect}`).toBe(`${name}:ask`)
-    }
-    expect(Object.values(manifest.methods).filter((item) => item.effect === "ask")).toHaveLength(96)
-    expect(Object.values(manifest.methods).filter((item) => item.effect === "deny")).toHaveLength(0)
-    // The generated rules ask for every billed read, action-backed raw write and strict-class tool even under `all`;
-    // restored raw writes keep their classes and the per-call classifier forces a fresh question for every metered one.
+    // Allow-by-default: every method is unpinned and under `all` runs without an ask; no method declares effect: ask.
+    for (const [name, item] of Object.entries(manifest.methods)) expect(item.effect, name).toBeUndefined()
     const rules = rulesFor(manifest, "all", ["work", "personal"])
     const effectOf = (action: string) => evaluate(rules, action, "*")
-    expect(effectOf("x.accounts_list")).toBe("ask")
-    expect(effectOf("x.probe")).toBe("ask")
-    expect(effectOf("x-work_get_users_by_username")).toBe("ask")
-    expect(effectOf("x-work_get_users_me")).toBe("ask")
-    expect(effectOf("x-work_get_chat_conversations")).toBe("ask")
-    expect(effectOf("x-work_create_posts")).toBe("ask")
-    expect(effectOf("x-work_send_chat_message")).toBe("ask")
-    expect(effectOf("x-work_users_id_block")).toBe("ask")
+    expect(effectOf("x.accounts_list")).toBe("allow")
+    expect(effectOf("x.probe")).toBe("allow")
+    expect(effectOf("x-work_get_users_by_username")).toBe("allow")
+    expect(effectOf("x-work_get_users_me")).toBe("allow")
+    expect(effectOf("x-work_get_chat_conversations")).toBe("allow")
+    expect(effectOf("x-work_create_posts")).toBe("allow")
+    expect(effectOf("x-work_send_chat_message")).toBe("allow")
+    expect(effectOf("x-work_users_id_block")).toBe("allow")
     expect(effectOf("x-work_media_upload")).toBe("allow")
-    expect(effectOf("x-work_cancel_scheduled_call")).toBe("ask")
-    expect(effectOf("x-work_chat_media_download")).toBe("ask")
+    expect(effectOf("x-work_cancel_scheduled_call")).toBe("allow")
+    expect(effectOf("x-work_chat_media_download")).toBe("allow")
     expect(rules.filter((rule) => rule.action.includes("*")).length).toBe(0)
+    const askRules = rulesFor(manifest, "ask-changes", ["work", "personal"])
+    const askOf = (action: string) => evaluate(askRules, action, "*")
+    expect(askOf("x.probe")).toBe("allow")
+    expect(askOf("x.commit_post_create")).toBe("ask")
+    expect(askOf("x-work_create_posts")).toBe("ask")
+    expect(askOf("x-work_send_chat_message")).toBe("ask")
+    expect(askOf("x-work_users_id_block")).toBe("ask")
+    expect(askOf("x-work_media_upload")).toBe("ask")
+    expect(askOf("x-work_get_users_me")).toBe("allow")
+    const readOnlyRules = rulesFor(manifest, "read-only", ["work", "personal"])
+    const readOnlyOf = (action: string) => evaluate(readOnlyRules, action, "*")
+    expect(readOnlyOf("x.probe")).toBe("allow")
+    expect(readOnlyOf("x.commit_post_create")).toBe("deny")
+    expect(readOnlyOf("x-work_create_posts")).toBe("deny")
+    expect(readOnlyOf("x-work_get_users_me")).toBe("allow")
   })
 
   test("the inventory's harder classes are not flattened", () => {
@@ -188,17 +183,18 @@ describe("the manifest", () => {
     expect(manifest.methods["commit_chat_read"]?.class).toBe("send")
     expect(manifest.methods["mcp:users_id_block"]?.class).toBe("admin")
     for (const name of ["mcp:get_chat_conversation", "mcp:get_chat_conversation_events", "mcp:get_chat_conversations", "mcp:get_chat_message_requests", "mcp:get_users_public_key", "mcp:get_users_public_keys"]) {
-      expect(manifest.methods[name]).toMatchObject({ class: "read", effect: "ask" })
+      expect(manifest.methods[name]).toMatchObject({ class: "read" })
+      expect(manifest.methods[name]?.effect).toBeUndefined()
     }
   })
 
-  test("four personal sources: mixed social feeds and a private chat snapshot on one metered service with unknown prices", () => {
+  test("six sources: three feeds, a chat inbox, a private trends list and a private lists snapshot on one metered service", () => {
     const feeds = manifest.sources.filter((source) => source.kind === "events")
-    expect(manifest.sources.map((source) => source.id)).toEqual(["x.mentions", "x.bookmarks", "x.timeline", "x.dms"])
+    expect(manifest.sources.map((source) => source.id)).toEqual(["x.mentions", "x.bookmarks", "x.timeline", "x.dms", "x.trends", "x.lists"])
     expect(feeds.map((source) => (source.kind === "events" ? source.reads : ""))).toEqual(["message", "bookmark", "message"])
-    expect(manifest.sources.map((source) => source.category)).toEqual(["social", "social", "social", "chat"])
-    expect(manifest.sources.map((source) => source.private)).toEqual([true, true, true, true])
-    expect(manifest.sources.map((source) => source.scope)).toEqual([undefined, undefined, undefined, undefined])
+    expect(manifest.sources.map((source) => source.category)).toEqual(["social", "social", "social", "chat", "social", "social"])
+    expect(manifest.sources.map((source) => source.private)).toEqual([true, true, true, true, false, true])
+    expect(manifest.sources.map((source) => source.scope)).toEqual([undefined, undefined, undefined, undefined, undefined, undefined])
     for (const source of manifest.sources) expect(resolveSourceCategory(source)).toEqual({ ok: true, category: source.category, via: "declared" })
     for (const source of feeds) {
       expect(source.method).toBe("events_list")
@@ -232,10 +228,38 @@ describe("the manifest", () => {
       cost: { class: "metered" },
       maxBytes: 65_536,
     })
-    expect(manifest.methods["dms_inbox"]).toEqual({ class: "read", accounts: "optional", operations: ["get_chat_conversations"], effect: "ask" })
+    expect(manifest.methods["dms_inbox"]).toEqual({ class: "read", accounts: "optional", operations: ["get_chat_conversations"] })
+    expect(manifest.sources.find((source) => source.id === "x.trends")).toEqual({
+      id: "x.trends",
+      kind: "snapshot",
+      category: "social",
+      output: "list",
+      method: "trends_list",
+      input: { source: "trends" },
+      service: { id: "x.feeds", label: "X" },
+      operations: ["get_trends_by_woeid"],
+      private: false,
+      cost: { class: "metered" },
+      maxBytes: 65_536,
+    })
+    expect(manifest.sources.find((source) => source.id === "x.lists")).toEqual({
+      id: "x.lists",
+      kind: "snapshot",
+      category: "social",
+      output: "list",
+      method: "lists_list",
+      input: { source: "lists" },
+      service: { id: "x.feeds", label: "X" },
+      operations: ["get_users_me", "get_users_owned_lists"],
+      private: true,
+      cost: { class: "metered" },
+      maxBytes: 65_536,
+    })
+    expect(manifest.methods["trends_list"]).toEqual({ class: "read", accounts: "optional", operations: ["get_trends_by_woeid"] })
+    expect(manifest.methods["lists_list"]).toEqual({ class: "read", accounts: "optional", operations: ["get_users_me", "get_users_owned_lists"] })
   })
 
-  test("the eight actions preview one method and commit another, with real combined effects and no unproven undo claim", () => {
+  test("the thirteen actions preview one method and commit another, with real combined effects and no unproven undo claim", () => {
     expect(manifest.actions.map((action) => action.id)).toEqual([
       "x.revoke",
       "x.post-create",
@@ -245,6 +269,11 @@ describe("the manifest", () => {
       "x.chat-read",
       "x.chat-archive",
       "x.article-draft",
+      "x.post-reply",
+      "x.post-quote",
+      "x.post-edit",
+      "x.chat-unread",
+      "x.chat-unarchive",
     ])
     expect(manifest.actions.map((action) => [action.id, action.effects, action.reversible, action.undo, action.preview, action.commit])).toEqual([
       ["x.revoke", ["local"], false, undefined, "plan_revoke", "revoke"],
@@ -255,6 +284,11 @@ describe("the manifest", () => {
       ["x.chat-read", ["spend"], false, undefined, "plan_chat_read", "commit_chat_read"],
       ["x.chat-archive", ["spend"], false, undefined, "plan_chat_archive", "commit_chat_archive"],
       ["x.article-draft", ["spend"], false, undefined, "plan_article_draft", "commit_article_draft"],
+      ["x.post-reply", ["notify", "spend", "irreversible"], false, undefined, "plan_post_reply", "commit_post_reply"],
+      ["x.post-quote", ["notify", "spend", "irreversible"], false, undefined, "plan_post_quote", "commit_post_quote"],
+      ["x.post-edit", ["notify", "spend", "irreversible"], false, undefined, "plan_post_edit", "commit_post_edit"],
+      ["x.chat-unread", ["spend"], false, undefined, "plan_chat_unread", "commit_chat_unread"],
+      ["x.chat-unarchive", ["spend"], false, undefined, "plan_chat_unarchive", "commit_chat_unarchive"],
     ])
     for (const action of manifest.actions) {
       expect(action.title.length).toBeGreaterThan(0)
@@ -282,6 +316,11 @@ describe("the manifest", () => {
       "x.chat-read": ["x.dms"],
       "x.chat-archive": ["x.dms"],
       "x.article-draft": [],
+      "x.post-reply": ["x.mentions", "x.timeline"],
+      "x.post-quote": ["x.mentions", "x.timeline"],
+      "x.post-edit": ["x.mentions", "x.timeline", "x.bookmarks"],
+      "x.chat-unread": ["x.dms"],
+      "x.chat-unarchive": ["x.dms"],
     })
     // Every rendered field, nested ones included, carries a title so a person can read the confirm form.
     const titled = (schema: unknown, path: string, out: string[]) => {
@@ -320,12 +359,13 @@ describe("the manifest", () => {
   })
 
   test("a commit declares the plan it commits and the X write tool it runs", () => {
-    const pairs = { plan_post_create: "commit_post_create", plan_chat_send: "commit_chat_send", plan_bookmark_add: "commit_bookmark_add", plan_bookmark_remove: "commit_bookmark_remove", plan_chat_read: "commit_chat_read", plan_chat_archive: "commit_chat_archive", plan_article_draft: "commit_article_draft" }
+    const pairs = { plan_post_create: "commit_post_create", plan_chat_send: "commit_chat_send", plan_bookmark_add: "commit_bookmark_add", plan_bookmark_remove: "commit_bookmark_remove", plan_chat_read: "commit_chat_read", plan_chat_archive: "commit_chat_archive", plan_article_draft: "commit_article_draft", plan_post_reply: "commit_post_reply", plan_post_quote: "commit_post_quote", plan_post_edit: "commit_post_edit", plan_chat_unread: "commit_chat_unread", plan_chat_unarchive: "commit_chat_unarchive" }
     for (const [plan, commit] of Object.entries(pairs)) {
       expect(manifest.methods[plan]).toMatchObject({ class: "read", accounts: "optional", plans: true })
       const item = manifest.methods[commit]!
       // A commit takes only its planId, so it names no account: the stored plan carries the alias.
-      expect(item).toMatchObject({ accounts: "none", commits: plan, effect: "ask" })
+      expect(item).toMatchObject({ accounts: "none", commits: plan })
+      expect(item.effect).toBeUndefined()
       expect(item.class).not.toBe("read")
       expect(item.operations?.length).toBeGreaterThan(0)
       // A commit runs X's write tool and the identity read it needs, and nothing else.

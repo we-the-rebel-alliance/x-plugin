@@ -340,26 +340,128 @@ const POST_OUTPUT = {
   additionalProperties: false,
 } as const
 
-/** `plan_post_create`: preview a public post without publishing it. */
-export function planPostCreateHandler(deps: ActionDeps) {
-  return {
+/** The input shape for a dedicated reply action: text and target are required. */
+const POST_REPLY_INPUT = {
+  type: "object",
+  properties: {
+    text: POST_INPUT.properties.text,
+    reply_to: POST_INPUT.properties.reply_to,
+    media_ids: POST_INPUT.properties.media_ids,
+    poll: POLL_SCHEMA,
+  },
+  required: ["text", "reply_to"],
+  additionalProperties: false,
+} as const
+
+/** The input shape for a dedicated quote action: text and target are required. */
+const POST_QUOTE_INPUT = {
+  type: "object",
+  properties: {
+    text: POST_INPUT.properties.text,
+    quote: POST_INPUT.properties.quote,
+    media_ids: POST_INPUT.properties.media_ids,
+    poll: POLL_SCHEMA,
+  },
+  required: ["text", "quote"],
+  additionalProperties: false,
+} as const
+
+/** The input shape for a dedicated edit action: text and the post it edits are required. */
+const POST_EDIT_INPUT = {
+  type: "object",
+  properties: {
+    text: POST_INPUT.properties.text,
+    edit_previous_post_id: POST_INPUT.properties.edit_previous_post_id,
+  },
+  required: ["text", "edit_previous_post_id"],
+  additionalProperties: false,
+} as const
+
+type PostKind = "create" | "reply" | "quote" | "edit"
+
+interface PostSpec {
+  readonly kind: PostKind
+  readonly action: string
+  readonly planMethod: string
+  readonly commitMethod: string
+  readonly input: JsonSchema
+  readonly description: string
+}
+
+const POST_SPECS: Readonly<Record<PostKind, PostSpec>> = {
+  create: {
+    kind: "create",
+    action: "x.post-create",
+    planMethod: "plan_post_create",
+    commitMethod: "commit_post_create",
+    input: POST_INPUT,
     description:
       "Preview a post on X: text, reply/quote/edit, media ids or poll, public reach and cost bound or gap. Publishes, reads and costs nothing; answers the planId commit_post_create takes.",
-    input: POST_INPUT,
+  },
+  reply: {
+    kind: "reply",
+    action: "x.post-reply",
+    planMethod: "plan_post_reply",
+    commitMethod: "commit_post_reply",
+    input: POST_REPLY_INPUT,
+    description:
+      "Preview a public reply on X to one post: text, optional media ids or poll, public reach and cost bound or gap. Publishes, reads and costs nothing; answers the planId commit_post_reply takes.",
+  },
+  quote: {
+    kind: "quote",
+    action: "x.post-quote",
+    planMethod: "plan_post_quote",
+    commitMethod: "commit_post_quote",
+    input: POST_QUOTE_INPUT,
+    description:
+      "Preview a public quote post on X: text quoting one post, optional media ids or poll, public reach and cost bound or gap. Publishes, reads and costs nothing; answers the planId commit_post_quote takes.",
+  },
+  edit: {
+    kind: "edit",
+    action: "x.post-edit",
+    planMethod: "plan_post_edit",
+    commitMethod: "commit_post_edit",
+    input: POST_EDIT_INPUT,
+    description:
+      "Preview an edit to one existing public post on X: new text, public reach and cost bound or gap. Publishes, reads and costs nothing; answers the planId commit_post_edit takes.",
+  },
+}
+
+/** Whether a stored post plan carries the target field its dedicated action requires. */
+function postMatchesSpec(kind: PostKind, output: Record<string, unknown>): boolean {
+  if (kind === "reply") return output["reply_to"] !== undefined && output["quote"] === undefined && output["edit_previous_post_id"] === undefined
+  if (kind === "quote") return output["quote"] !== undefined && output["reply_to"] === undefined && output["edit_previous_post_id"] === undefined
+  if (kind === "edit") return output["edit_previous_post_id"] !== undefined && output["reply_to"] === undefined && output["quote"] === undefined
+  return true
+}
+
+/** The plan handler for one post action kind. */
+function planPostHandler(deps: ActionDeps, spec: PostSpec) {
+  return {
+    description: spec.description,
+    input: spec.input,
     output: planSchema(POST_OUTPUT),
     async run(input: Readonly<Record<string, unknown>>, call: ActionCall) {
-      const text = input["text"] === undefined || input["text"] === null ? undefined : stringOf(input["text"], "text", POST_LIMIT)
-      const replyTo = optionalId(input["reply_to"], "reply_to")
-      const quote = optionalId(input["quote"], "quote")
-      const mediaIds = mediaIdsOf(input["media_ids"])
-      const editPreviousPostId = optionalId(input["edit_previous_post_id"], "edit_previous_post_id")
-      const poll = pollOf(input["poll"])
+      const text =
+        spec.kind === "create" && (input["text"] === undefined || input["text"] === null)
+          ? undefined
+          : stringOf(input["text"], "text", POST_LIMIT)
+      const replyTo = spec.kind === "reply" ? idOf(input["reply_to"], "reply_to") : spec.kind === "create" ? optionalId(input["reply_to"], "reply_to") : undefined
+      const quote = spec.kind === "quote" ? idOf(input["quote"], "quote") : spec.kind === "create" ? optionalId(input["quote"], "quote") : undefined
+      const editPreviousPostId =
+        spec.kind === "edit"
+          ? idOf(input["edit_previous_post_id"], "edit_previous_post_id")
+          : spec.kind === "create"
+            ? optionalId(input["edit_previous_post_id"], "edit_previous_post_id")
+            : undefined
+      const mediaIds = spec.kind === "edit" ? undefined : mediaIdsOf(input["media_ids"])
+      const poll = spec.kind === "edit" ? undefined : pollOf(input["poll"])
       if (replyTo !== undefined && quote !== undefined) throw invalid("reply_to and quote are both set", "Plan a reply or a quote, not both.")
       if (mediaIds !== undefined && poll !== undefined) throw invalid("media_ids and poll are both set", "Attach media or a poll, not both.")
       if (text === undefined && mediaIds === undefined) throw invalid("text is empty", "Pass text, or attach at least one media id.")
       const cost = await previewCost(
         deps.cost,
-        actionRequest(deps, call, "x.post-create", "commit_post_create", POST_UNITS),
+        actionRequest(deps, call, spec.action, spec.commitMethod, POST_UNITS),
         deps.now(),
       )
       const tail: string[] = [
@@ -380,7 +482,7 @@ export function planPostCreateHandler(deps: ActionDeps) {
               : "Publish post: "
       const head = text === undefined ? [`${prefix}(no text)`] : textChanges(prefix, text, tail.length)
       return planAnswer(
-        "commit_post_create",
+        spec.commitMethod,
         {
           account: call.account,
           ...(text === undefined ? {} : { text }),
@@ -397,6 +499,26 @@ export function planPostCreateHandler(deps: ActionDeps) {
       )
     },
   }
+}
+
+/** `plan_post_create`: preview a public post without publishing it. */
+export function planPostCreateHandler(deps: ActionDeps) {
+  return planPostHandler(deps, POST_SPECS.create)
+}
+
+/** `plan_post_reply`: preview a public reply without publishing it. */
+export function planPostReplyHandler(deps: ActionDeps) {
+  return planPostHandler(deps, POST_SPECS.reply)
+}
+
+/** `plan_post_quote`: preview a public quote post without publishing it. */
+export function planPostQuoteHandler(deps: ActionDeps) {
+  return planPostHandler(deps, POST_SPECS.quote)
+}
+
+/** `plan_post_edit`: preview an edit to a public post without publishing it. */
+export function planPostEditHandler(deps: ActionDeps) {
+  return planPostHandler(deps, POST_SPECS.edit)
 }
 
 /**
@@ -445,19 +567,23 @@ function postOf(output: Record<string, unknown>): {
   }
 }
 
-/** `commit_post_create`: publish the planned post through X's own create tool. */
-export function commitPostCreateHandler(deps: ActionDeps) {
+/** The commit handler for one post action kind. */
+function commitPostHandler(deps: ActionDeps, spec: PostSpec) {
   return {
-    description: "Commit a plan_post_create: publish the post it previewed, and answer the new post's id. It takes only the planId plan_post_create answered.",
+    description: `Commit a ${spec.planMethod}: publish the post it previewed, and answer the new post's id. It takes only the planId ${spec.planMethod} answered.`,
     input: COMMIT_INPUT,
     output: commitSchema(POST_OUTPUT),
     async run(_input: Readonly<Record<string, unknown>>, call: MethodCall) {
-      const plan = plannedPlan(call.plan, "commit_post_create", (output) => output["account"] === call.account && postOf(output) !== undefined)
+      const plan = plannedPlan(
+        call.plan,
+        spec.commitMethod,
+        (output) => output["account"] === call.account && postOf(output) !== undefined && postMatchesSpec(spec.kind, output),
+      )
       const held = postOf(plan.output)
-      if (held === undefined) throw invalid("the stored plan is not the post plan_post_create answers", "Call plan_post_create again, then commit the new planId.")
+      if (held === undefined) throw invalid(`the stored plan is not the post ${spec.planMethod} answers`, `Call ${spec.planMethod} again, then commit the new planId.`)
       const { text, replyTo, quote: quoteId, mediaIds, editPreviousPostId, poll } = held
-      const request = actionRequest(deps, call, "x.post-create", "commit_post_create", POST_UNITS)
-      const approved = approvedPlanBound(plan.cost, POST_UNITS, "commit_post_create", deps.now())
+      const request = actionRequest(deps, call, spec.action, spec.commitMethod, POST_UNITS)
+      const approved = approvedPlanBound(plan.cost, POST_UNITS, spec.commitMethod, deps.now())
       const quote = await verifyPaidCommit(deps.cost, request, approved, deps.now())
       let id: string | undefined
       let measured: ReturnType<typeof settleCommitUsage> | undefined
@@ -476,7 +602,7 @@ export function commitPostCreateHandler(deps: ActionDeps) {
           call,
         )
         id = newId("create_posts", result, isSnowflake)
-        measured = settleCommitUsage(result.usage, POST_UNITS, approved?.bound.usd_micros, quote?.ceiling.usd_micros, [], "commit_post_create")
+        measured = settleCommitUsage(result.usage, POST_UNITS, approved?.bound.usd_micros, quote?.ceiling.usd_micros, [], spec.commitMethod)
       } catch (error) {
         if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) {
           deps.readCache?.clear(call.account)
@@ -485,7 +611,7 @@ export function commitPostCreateHandler(deps: ActionDeps) {
         observeFailure(deps.observations, call.account, error)
         throw error
       }
-      await nudge(call, deps.manifest, "x.post-create", "post")
+      await nudge(call, deps.manifest, spec.action, "post")
       return {
         output: {
           account: call.account,
@@ -503,6 +629,26 @@ export function commitPostCreateHandler(deps: ActionDeps) {
       }
     },
   }
+}
+
+/** `commit_post_create`: publish the planned post through X's own create tool. */
+export function commitPostCreateHandler(deps: ActionDeps) {
+  return commitPostHandler(deps, POST_SPECS.create)
+}
+
+/** `commit_post_reply`: publish the planned reply through X's own create tool. */
+export function commitPostReplyHandler(deps: ActionDeps) {
+  return commitPostHandler(deps, POST_SPECS.reply)
+}
+
+/** `commit_post_quote`: publish the planned quote post through X's own create tool. */
+export function commitPostQuoteHandler(deps: ActionDeps) {
+  return commitPostHandler(deps, POST_SPECS.quote)
+}
+
+/** `commit_post_edit`: publish the planned edit through X's own create tool. */
+export function commitPostEditHandler(deps: ActionDeps) {
+  return commitPostHandler(deps, POST_SPECS.edit)
 }
 
 // ── x.chat-send ─────────────────────────────────────────────────────────
@@ -1012,6 +1158,110 @@ export function commitChatArchiveHandler(deps: ActionDeps) {
         throw error
       }
       await nudge(call, deps.manifest, "x.chat-archive", "archive")
+      return { output: { account: call.account, conversation_id: conversationId, ...costField(measured), trust: "untrusted" }, trust: "untrusted" as const }
+    },
+  }
+}
+
+/** `plan_chat_unread`: preview marking one conversation as unread. */
+export function planChatUnreadHandler(deps: ActionDeps) {
+  return {
+    description:
+      "Preview marking one X chat conversation as unread for this account: the conversation, what changes and the metered cost bound or disclosed gap. It marks nothing, reads nothing and costs nothing, and answers the planId commit_chat_unread takes.",
+    input: CONVERSATION_INPUT,
+    output: planSchema(CONVERSATION_OUTPUT),
+    async run(input: Readonly<Record<string, unknown>>, call: ActionCall) {
+      const conversationId = conversationIdOf(input["conversation_id"], "conversation_id")
+      return conversationPlan(
+        deps,
+        "x.chat-unread",
+        "commit_chat_unread",
+        [`Mark the conversation ${conversationId} as unread for this account.`, "Only the account's own read state changes: nobody is notified. No undo action is declared."],
+        call,
+        conversationId,
+      )
+    },
+  }
+}
+
+/** `commit_chat_unread`: mark the planned conversation as unread through X's own chat tool. */
+export function commitChatUnreadHandler(deps: ActionDeps) {
+  return {
+    description: "Commit a plan_chat_unread: mark the conversation it previewed as unread for this account. It takes only the planId plan_chat_unread answered.",
+    input: COMMIT_INPUT,
+    output: commitSchema(CONVERSATION_OUTPUT),
+    async run(_input: Readonly<Record<string, unknown>>, call: MethodCall) {
+      const plan = plannedPlan(call.plan, "commit_chat_unread", (output) => output["account"] === call.account && isConversationId(output["conversation_id"]))
+      const conversationId = conversationIdOf(plan.output["conversation_id"], "conversation_id")
+      const request = actionRequest(deps, call, "x.chat-unread", "commit_chat_unread", CHAT_STATE_UNITS)
+      const approved = approvedPlanBound(plan.cost, CHAT_STATE_UNITS, "commit_chat_unread", deps.now())
+      const quote = await verifyPaidCommit(deps.cost, request, approved, deps.now())
+      let measured: ReturnType<typeof settleCommitUsage>
+      try {
+        const result = await deps.provider.write(call.account, "mark_chat_conversation_unread", { id: conversationId }, call)
+        payloadOf("mark_chat_conversation_unread", result)
+        measured = settleCommitUsage(result.usage, CHAT_STATE_UNITS, approved?.bound.usd_micros, quote?.ceiling.usd_micros, [], "commit_chat_unread")
+      } catch (error) {
+        if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) {
+          deps.readCache?.clear(call.account)
+          deps.observations.clear(call.account)
+        }
+        observeFailure(deps.observations, call.account, error)
+        throw error
+      }
+      await nudge(call, deps.manifest, "x.chat-unread", "unread")
+      return { output: { account: call.account, conversation_id: conversationId, ...costField(measured), trust: "untrusted" }, trust: "untrusted" as const }
+    },
+  }
+}
+
+/** `plan_chat_unarchive`: preview returning one archived conversation to the inbox. */
+export function planChatUnarchiveHandler(deps: ActionDeps) {
+  return {
+    description:
+      "Preview returning one archived X chat conversation to this account's inbox: the conversation, what changes and the metered cost bound or disclosed gap. It unarchives nothing, reads nothing and costs nothing, and answers the planId commit_chat_unarchive takes.",
+    input: CONVERSATION_INPUT,
+    output: planSchema(CONVERSATION_OUTPUT),
+    async run(input: Readonly<Record<string, unknown>>, call: ActionCall) {
+      const conversationId = conversationIdOf(input["conversation_id"], "conversation_id")
+      return conversationPlan(
+        deps,
+        "x.chat-unarchive",
+        "commit_chat_unarchive",
+        [`Unarchive the conversation ${conversationId} for this account.`, "It returns to the inbox: nobody is notified. No undo action is declared."],
+        call,
+        conversationId,
+      )
+    },
+  }
+}
+
+/** `commit_chat_unarchive`: unarchive the planned conversation through X's own chat tool. */
+export function commitChatUnarchiveHandler(deps: ActionDeps) {
+  return {
+    description: "Commit a plan_chat_unarchive: return the conversation it previewed to the account's inbox. It takes only the planId plan_chat_unarchive answered.",
+    input: COMMIT_INPUT,
+    output: commitSchema(CONVERSATION_OUTPUT),
+    async run(_input: Readonly<Record<string, unknown>>, call: MethodCall) {
+      const plan = plannedPlan(call.plan, "commit_chat_unarchive", (output) => output["account"] === call.account && isConversationId(output["conversation_id"]))
+      const conversationId = conversationIdOf(plan.output["conversation_id"], "conversation_id")
+      const request = actionRequest(deps, call, "x.chat-unarchive", "commit_chat_unarchive", CHAT_STATE_UNITS)
+      const approved = approvedPlanBound(plan.cost, CHAT_STATE_UNITS, "commit_chat_unarchive", deps.now())
+      const quote = await verifyPaidCommit(deps.cost, request, approved, deps.now())
+      let measured: ReturnType<typeof settleCommitUsage>
+      try {
+        const result = await deps.provider.write(call.account, "unarchive_chat_conversation", { id: conversationId }, call)
+        payloadOf("unarchive_chat_conversation", result)
+        measured = settleCommitUsage(result.usage, CHAT_STATE_UNITS, approved?.bound.usd_micros, quote?.ceiling.usd_micros, [], "commit_chat_unarchive")
+      } catch (error) {
+        if (error instanceof ProviderError && (error.code === "NEEDS_SIGN_IN" || error.code === "SCOPE_MISSING")) {
+          deps.readCache?.clear(call.account)
+          deps.observations.clear(call.account)
+        }
+        observeFailure(deps.observations, call.account, error)
+        throw error
+      }
+      await nudge(call, deps.manifest, "x.chat-unarchive", "unarchive")
       return { output: { account: call.account, conversation_id: conversationId, ...costField(measured), trust: "untrusted" }, trust: "untrusted" as const }
     },
   }

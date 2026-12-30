@@ -76,28 +76,28 @@ X's OAuth scopes are pinned, because X's 401 names none: `tweet.read`, `users.re
 OpenCode owns sign-in and the connection screen. The presentation sidecar shows the requested scopes before sign-in
 and explains known scopes without controlling branding; after connection the host verifies the account and the scopes
 X actually granted, so a callback alone is not a verified connection. Missing granted scopes show as limited access,
-and the plugin never supplies provider sign-in HTML or a redirect choice. Every metered account call asks even under
-`access: all`. `accounts_list` and `probe` each make one user read per connected alias and report its user cost units
-after the person approves the confirmation question; an `accounts_list` with no alias to read returns an empty list at
-no cost.
+and the plugin never supplies provider sign-in HTML or a redirect choice. `accounts_list` and `probe` each make one
+user read per connected alias and report its user cost units; an `accounts_list` with no alias to read returns an
+empty list at no cost. Permissions follow `options.access`: `all` is allow-by-default, `ask-changes` asks before
+mutating methods, `read-only` denies them, and user OpenCode rules and `effect: "deny"` always apply.
 
 ## Picking an account
 
-`probe`, `events_list`, `dms_inbox`, `plan_revoke` and each `plan_*` method take `account: "<alias>"`, as the tool's
+`probe`, `events_list`, `dms_inbox`, `trends_list`, `lists_list`, `plan_revoke` and each `plan_*` method take `account: "<alias>"`, as the tool's
 input or the contract route's input. A `commit_*` or `revoke` call takes only `{ planId }`: the stored plan names the
 alias, never the commit input. With one account it may be left out; with two and no account the call is
 `ACCOUNT_REQUIRED`; an alias the plugin does not have is `ACCOUNT_UNKNOWN`. `status` and `accounts_list` take no account.
 
-Every metered own method asks the person freshly on plain OpenCode, even under `access: all`, and runs after the
-person approves the confirmation question; a missing price is no reason to refuse, and the question says the price is
-unknown. A cursor is bound to its plugin, feed and account. A cursor issued for `work` is refused for `personal` with
-`CURSOR_INVALID`, and a cursor from one feed is refused by another.
+Under `access: "all"`, ordinary OpenCode allows every non-denied method without a forced prompt; `ask-changes` asks a
+fresh confirmation question before mutating methods, `read-only` denies them, and user rules and `effect: "deny"`
+always apply. A missing price is no reason to refuse, and previews state that the price is unknown. A cursor is bound
+to its plugin, feed and account. A cursor issued for `work` is refused for `personal` with `CURSOR_INVALID`, and a
+cursor from one feed is refused by another.
 
 ## X's own tools per alias
 
 X's pass-through tools are per alias too: `x-work_get_users_me` is the `work` server's tool and
 `x-personal_get_users_me` is `personal`'s. A rule or grant for one alias never matches the other's tools. The plugin's
-own methods resolve their account through the same alias; they never assume `default`. Every raw pass-through write,
-send, delete, export and admin tool asks every time through the per-call classifier, and `read-only` denies every
-non-read call on every alias. Every concrete raw read tool asks once at the host boundary in an ordinary session, and
-no plugin rule widens one.
+own methods resolve their account through the same alias; they never assume `default`. Every raw pass-through mutation
+keeps its stricter class for `ask-changes` and `read-only`, the nine action-backed vendor tools are routed to their
+actions, and no plugin rule widens the person's level or own rules.

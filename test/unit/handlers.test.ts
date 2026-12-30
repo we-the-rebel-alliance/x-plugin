@@ -165,6 +165,77 @@ describe("probe", () => {
   })
 })
 
+describe("trends_list and lists_list", () => {
+  test("trends_list answers a list snapshot with measured trend units and default WOEID 1", async () => {
+    const { handlers, fake, call } = harness()
+    const before = fake.calls.length
+    const answer = (await handlers.trends_list!.run({ source: "trends" }, call("work"))) as {
+      account: string
+      data: { editable: boolean; items: { id: string; text: string; note?: string }[] }
+      asOf: string
+      cost: { units: { per: string; count: number }[] }
+      trust: string
+    }
+    expect(answer.account).toBe("work")
+    expect(answer.data.editable).toBe(false)
+    expect(answer.data.items.map((item) => item.text)).toEqual(["ReleaseDay", "OpenSource", "FixtureTrend"])
+    expect(answer.cost.units).toEqual([{ per: "trend", count: 3 }])
+    expect(answer.trust).toBe("untrusted")
+    expect(fake.calls.slice(before)).toEqual([{ account: "work", tool: "get_trends_by_woeid", input: { woeid: 1 } }])
+    expect(fake.billed("work").at(-1)).toEqual({ account: "work", tool: "get_trends_by_woeid", units: [{ per: "trend", count: 3 }] })
+  })
+
+  test("trends_list passes a chosen WOEID and refuses bad input before calling X", async () => {
+    const { handlers, fake, call } = harness()
+    const before = fake.calls.length
+    for (const input of [{ source: "mentions" }, { source: "trends", woeid: 0 }, { source: "trends", woeid: 1.5 }, { source: "trends", cursor: "x" }]) {
+      const refused = await handlers.trends_list!.run(input, call("work")).catch((error: unknown) => error)
+      expect(refused, JSON.stringify(input)).toMatchObject({ refusal: { code: "INPUT_INVALID" } })
+    }
+    expect(fake.calls.length).toBe(before)
+    const chosen = (await handlers.trends_list!.run({ source: "trends", woeid: 23424977 }, call("work"))) as { data: { items: { text: string }[] } }
+    expect(chosen.data.items.map((item) => item.text)).toEqual(["TrendFor23424977"])
+    expect(fake.calls.at(-1)).toEqual({ account: "work", tool: "get_trends_by_woeid", input: { woeid: 23424977 } })
+  })
+
+  test("lists_list answers the account's owned lists with measured user and list units", async () => {
+    const { handlers, fake, call } = harness()
+    const before = fake.calls.length
+    const answer = (await handlers.lists_list!.run({ source: "lists" }, call("work"))) as {
+      account: string
+      data: { editable: boolean; items: { id: string; text: string; note?: string }[] }
+      cost: { units: { per: string; count: number }[] }
+      trust: string
+    }
+    expect(answer.account).toBe("work")
+    expect(answer.data.editable).toBe(false)
+    expect(answer.data.items).toEqual([
+      { id: "900001", text: "Release tracking", note: "Posts about the release train." },
+      { id: "900002", text: "Private research", note: "Not shared yet." },
+    ])
+    expect(answer.cost.units).toEqual([
+      { per: "user", count: 1 },
+      { per: "list", count: 2 },
+    ])
+    expect(fake.calls.slice(before)).toEqual([
+      { account: "work", tool: "get_users_me", input: {} },
+      { account: "work", tool: "get_users_owned_lists", input: { id: "1001", max_results: 100 } },
+    ])
+  })
+
+  test("lists_list reads the personal alias's own lists and refuses extra input", async () => {
+    const { handlers, fake, call } = harness()
+    const before = fake.calls.length
+    for (const input of [{ source: "trends" }, { source: "lists", cursor: "x" }, { source: "lists", limit: 1 }]) {
+      const refused = await handlers.lists_list!.run(input, call("work")).catch((error: unknown) => error)
+      expect(refused, JSON.stringify(input)).toMatchObject({ refusal: { code: "INPUT_INVALID" } })
+    }
+    expect(fake.calls.length).toBe(before)
+    const answer = (await handlers.lists_list!.run({ source: "lists" }, call("personal"))) as { data: { items: { text: string }[] } }
+    expect(answer.data.items.map((item) => item.text)).toEqual(["Weekend reading"])
+  })
+})
+
 describe("status", () => {
   test("lists both aliases with their owners and no X read", async () => {
     const { handlers, fake, call } = harness()
@@ -181,7 +252,7 @@ describe("status", () => {
     }
     expect(fake.calls.length).toBe(before)
     expect(answer.name).toBe("x")
-    expect(answer.version).toBe("0.0.10")
+    expect(answer.version).toBe("0.0.11")
     expect(answer.host).toEqual({ version: "2.6.7", range: "2.6.7", tested: [], note: "OpenCode 2.6.7 is the supported target for x, and has not been recorded as tested yet." })
     expect(answer.state).toBe("ready")
     expect(answer.accounts.map((account) => [account.alias, account.state, account.owner?.id])).toEqual([

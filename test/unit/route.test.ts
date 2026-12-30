@@ -1,10 +1,9 @@
 // Unhosted routes, unknown-price costs, raw-write guard and billed cost evidence.
 //
-// Stock OpenCode supplies no private host authority. The plugin's own billed reads and action commits now run through
-// the contract's permission ask and plugin-local journal: previews answer the contract's unknown-price cost shape and
-// every charged call asks freshly with required metadata and no saved answer. Direct calls to the seven action-backed
-// vendor tools ask every time (the action shows more before you decide), the commit's fresh inner call id is allowed
-// once so a commit asks once in total, `read-only` still refuses, and a refusal after a metered read keeps the actual
+// Stock OpenCode supplies no private host authority. Under contract v0.8.3 permissions are allow-by-default under
+// `access: "all"`: previews answer the contract's unknown-price cost shape, charged calls run under the generated allow
+// rules, `ask-changes` asks before mutating methods, `read-only` denies them, and user OpenCode rules and effect: deny
+// always apply. A commit's fresh inner call id is allowed once, and a refusal after a metered read keeps the actual
 // units without retrying.
 import { describe, expect, test } from "vitest"
 import { evaluate, rulesFor, toolAction, type PermissionRule } from "@we-the-rebel-alliance/plugin-contract/access"
@@ -44,6 +43,11 @@ const ACTION_INPUT: Readonly<Record<string, Readonly<Record<string, unknown>>>> 
   "x.chat-read": { conversation_id: "g1w2x3y4z5" },
   "x.chat-archive": { conversation_id: "g1w2x3y4z5" },
   "x.article-draft": { title: "Why evals matter", content_state: { blocks: [{ key: "b1", text: "A block.", type: "unstyled" }], entities: [] } },
+  "x.post-reply": { text: "A reply.", reply_to: "9101" },
+  "x.post-quote": { text: "A quote.", quote: "9101" },
+  "x.post-edit": { text: "An edit.", edit_previous_post_id: "9101" },
+  "x.chat-unread": { conversation_id: "g1w2x3y4z5" },
+  "x.chat-unarchive": { conversation_id: "g1w2x3y4z5" },
 }
 
 async function refusalOf(call: Promise<unknown>): Promise<{ readonly code: string; readonly what: string; readonly next: string; readonly message: string }> {
@@ -101,7 +105,7 @@ describe("unhosted billed routes", () => {
         changes: string[]
       }
       expect(preview.method, action.id).toBe(action.commit)
-      expect(preview.cost, action.id).toMatchObject({ kind: "unknown", unit: action.id === "x.post-create" ? "posts" : "calls" })
+      expect(preview.cost, action.id).toMatchObject({ kind: "unknown", unit: ["x.post-create", "x.post-reply", "x.post-quote", "x.post-edit"].includes(action.id) ? "posts" : "calls" })
       expect(preview.cost.limit, action.id).toBeGreaterThan(0)
       expect(typeof preview.cost.note, action.id).toBe("string")
       expect(preview.cost.usd_micros, action.id).toBeUndefined()
@@ -124,7 +128,7 @@ describe("unhosted billed routes", () => {
     expect(run.fake.state("work").posts).toEqual([])
   })
 
-  test("production-shaped unhosted register asks freshly on every charged call with required metadata and no save", async () => {
+  test("production-shaped unhosted register allows charged calls under all and asks for a commit under ask-changes", async () => {
     const asks: Array<{
       readonly action?: string
       readonly metadata?: { readonly required?: unknown; readonly input?: unknown }
@@ -149,20 +153,44 @@ describe("unhosted billed routes", () => {
       const commit = await fixture.runAction("x.post-create", "commit", { planId: preview.preview.planId })
       expect(commit.ok, commit.ok ? "" : commit.failure.message).toBe(true)
       expect(fixture.fake.state("work").posts).toEqual([{ id: "9901", text: "A release note." }])
-
-      for (const action of ["x.events_list", "x.commit_post_create"]) {
-        const ask = asks.find((entry) => entry.action === action)
-        expect(ask, action).toBeDefined()
-        expect(ask?.metadata?.required, action).toBe(true)
-        expect(typeof ask?.metadata?.input, action).toBe("object")
-        expect(ask?.save, action).toBeUndefined()
-      }
+      expect(asks.filter((entry) => entry.metadata?.required === true)).toEqual([])
     } finally {
       await fixture.dispose()
     }
+
+    const guardedAsks: Array<{
+      readonly action?: string
+      readonly metadata?: { readonly required?: unknown; readonly input?: unknown }
+      readonly save?: unknown
+    }> = []
+    const askChanges = await createRegisterFixture({
+      access: "ask-changes",
+      costAuthority: null,
+      signedGrants: false,
+      permissionAssert: async (input) => {
+        guardedAsks.push(input as never)
+      },
+    })
+    try {
+      const preview = await askChanges.runAction("x.post-create", "preview", { input: { text: "Another release note." } })
+      expect(preview.ok, preview.ok ? "" : preview.failure.message).toBe(true)
+      if (!preview.ok || preview.phase !== "preview") return
+      const read = await askChanges.callRpc("events_list", { source: "mentions", since: SINCE, account: "work" })
+      expect(read.ok, read.ok ? "" : read.message).toBe(true)
+      const commit = await askChanges.runAction("x.post-create", "commit", { planId: preview.preview.planId })
+      expect(commit.ok, commit.ok ? "" : commit.failure.message).toBe(true)
+      const ask = guardedAsks.find((entry) => entry.action === "x.commit_post_create")
+      expect(ask).toBeDefined()
+      expect(ask?.metadata?.required).toBe(true)
+      expect(typeof ask?.metadata?.input).toBe("object")
+      expect(ask?.save).toBeUndefined()
+      expect(guardedAsks.find((entry) => entry.action === "x.events_list")?.metadata?.required).toBeUndefined()
+    } finally {
+      await askChanges.dispose()
+    }
   })
 
-  test("probe and events_list ask once: their inner vendor reads run inside the kit's method-allowance scope", async () => {
+  test("probe and events_list run their inner vendor reads inside the kit's method-allowance scope without extra asks", async () => {
     const nested: { evaluate?: (event: GuardEvent) => Promise<void> } = {}
     const nestedEffects: string[] = []
     const executor = (id: string, answer: unknown): ToolExecutor => ({
@@ -228,12 +256,12 @@ describe("unhosted billed routes", () => {
         agent: "build",
         action: "x-work_get_users_me",
         resources: ["*"],
-        effect: "ask",
+        effect: evaluate(rulesFor(manifest, "all", ["work"]), "x-work_get_users_me", "*"),
         metadata: { input: {} },
       }
       await fixture.evaluate(direct)
-      expect(direct.effect).toBe("ask")
-      expect(direct.metadata?.["required"]).toBe(true)
+      expect(direct.effect).toBe("allow")
+      expect(direct.metadata?.["required"]).toBeUndefined()
     } finally {
       await fixture.dispose()
     }
@@ -247,7 +275,7 @@ describe("unhosted billed routes", () => {
 })
 
 describe("action-backed raw-write guard", () => {
-  test("the seven action-backed raw write tools ask in the manifest and are routed to their plans", () => {
+  test("the nine action-backed raw write tools are routed to their plans", () => {
     const guarded = Object.keys(MCP_ROUTES).sort()
     expect(guarded).toEqual([
       "archive_chat_conversation",
@@ -256,34 +284,47 @@ describe("action-backed raw-write guard", () => {
       "create_users_bookmark",
       "delete_users_bookmark",
       "mark_chat_conversation_read",
+      "mark_chat_conversation_unread",
       "send_chat_message",
+      "unarchive_chat_conversation",
     ])
     const allowance = createMcpActionAllowance({ plugin: manifest.plugin.name, aliases: ["work"], manifest, routes: MCP_ROUTES })
     for (const tool of guarded) {
-      expect(manifest.methods[`mcp:${tool}`]?.effect, tool).toBe("ask")
+      expect(manifest.methods[`mcp:${tool}`]?.effect, tool).toBeUndefined()
       expect(allowance.routeFor(tool)?.plan, tool).toMatch(/^plan_/)
       expect(allowance.routeFor(tool)?.commit, tool).toMatch(/^commit_/)
     }
-    expect(manifest.methods["mcp:users_id_block"]?.effect).toBe("ask")
+    expect(manifest.methods["mcp:users_id_block"]?.effect).toBeUndefined()
     expect(allowance.routeFor("users_id_block")).toBeUndefined()
   })
 
-  test("every restored raw mutation is classified as forced so an allow rule still asks", async () => {
+  test("every restored raw mutation keeps its stricter class for the MCP guard", async () => {
     const routed = new Set(Object.keys(MCP_ROUTES))
     const restored = Object.entries(manifest.methods).filter(([name, item]) => name.startsWith("mcp:") && item.class !== "read" && !routed.has(name.slice("mcp:".length)))
-    expect(restored).toHaveLength(37)
+    expect(restored).toHaveLength(35)
     for (const [name, item] of restored) {
-      expect(classifyMcpCall(name.slice("mcp:".length)), name).toEqual({ class: item.class, forced: true })
+      expect(classifyMcpCall(name.slice("mcp:".length)), name).toEqual({ class: item.class })
     }
     const fixture = await createRegisterFixture({ signedGrants: false })
     try {
-      for (const [tool, expected] of [
-        ["media_upload", "ask"],
-        ["create_lists", "ask"],
-        ["schedule_call", "ask"],
-        ["users_id_block", "ask"],
-        ["chat_media_download", "ask"],
-      ] as const) {
+      for (const tool of ["media_upload", "create_lists", "schedule_call", "users_id_block", "chat_media_download"]) {
+        const event: GuardEvent = {
+          sessionID: "ses_act_fixture",
+          agent: "build",
+          action: toolAction("x-work", tool),
+          resources: ["*"],
+          effect: evaluate(rulesFor(manifest, "all", ["work"]), toolAction("x-work", tool), "*"),
+          metadata: { input: {} },
+        }
+        await fixture.evaluate(event)
+        expect(event.effect, tool).toBe("allow")
+      }
+    } finally {
+      await fixture.dispose()
+    }
+    const askChanges = await createRegisterFixture({ access: "ask-changes", signedGrants: false })
+    try {
+      for (const tool of ["media_upload", "create_lists", "schedule_call", "users_id_block", "chat_media_download"]) {
         const event: GuardEvent = {
           sessionID: "ses_act_fixture",
           agent: "build",
@@ -292,51 +333,54 @@ describe("action-backed raw-write guard", () => {
           effect: "allow",
           metadata: { input: {} },
         }
-        await fixture.evaluate(event)
-        expect(event.effect, tool).toBe(expected)
+        await askChanges.evaluate(event)
+        expect(event.effect, tool).toBe("ask")
       }
     } finally {
-      await fixture.dispose()
+      await askChanges.dispose()
     }
   })
 
-  test("a direct raw write asks every time, the commit's fresh inner call is allowed once, and release ends it", async () => {
-    const fixture = await createRegisterFixture({ signedGrants: false })
-    try {
-      const action = toolAction("x-work", "create_posts")
-      const event = (id?: string, effect: GuardEvent["effect"] = "ask"): GuardEvent => ({
-        sessionID: "ses_act_fixture",
-        agent: "build",
-        action,
-        resources: ["*"],
-        effect,
-        ...(id === undefined ? {} : { source: { type: "tool" as const, messageID: "msg_guard", id } }),
-      })
-      const direct = event("call_outer", "allow")
-      await fixture.evaluate(direct)
-      expect(direct.effect).toBe("ask")
-      expect(evaluate(rulesFor(manifest, "all", ["work"]), action, "*")).toBe("ask")
+  test("a direct raw write is allowed under all and asks under ask-changes; the commit's fresh inner call is allowed once; read-only denies", async () => {
+    for (const level of ["all", "ask-changes"] as const) {
+      const fixture = await createRegisterFixture({ ...(level === "all" ? {} : { access: level }), signedGrants: false })
+      try {
+        const action = toolAction("x-work", "create_posts")
+        const event = (id?: string, effect: GuardEvent["effect"] = "ask"): GuardEvent => ({
+          sessionID: "ses_act_fixture",
+          agent: "build",
+          action,
+          resources: ["*"],
+          effect,
+          ...(id === undefined ? {} : { source: { type: "tool" as const, messageID: "msg_guard", id } }),
+        })
+        const expected = level === "all" ? "allow" : "ask"
+        expect(evaluate(rulesFor(manifest, level, ["work"]), action, "*")).toBe(expected)
+        const direct = event("call_outer", evaluate(rulesFor(manifest, level, ["work"]), action, "*"))
+        await fixture.evaluate(direct)
+        expect(direct.effect).toBe(expected)
 
-      const release = fixture.allowance.dispatch("call_inner", action)
-      const inner = event("call_inner")
-      await fixture.evaluate(inner)
-      expect(inner.effect).toBe("allow")
-      release()
-      const after = event("call_inner", "allow")
-      await fixture.evaluate(after)
-      expect(after.effect).toBe("ask")
+        const release = fixture.allowance.dispatch("call_inner", action)
+        const inner = event("call_inner")
+        await fixture.evaluate(inner)
+        expect(inner.effect).toBe("allow")
+        release()
+        const after = event("call_inner", expected)
+        await fixture.evaluate(after)
+        expect(after.effect).toBe(expected)
 
-      const untouched: GuardEvent = {
-        sessionID: "ses_act_fixture",
-        agent: "build",
-        action: toolAction("x-work", "users_id_block"),
-        resources: ["*"],
-        effect: "deny",
+        const untouched: GuardEvent = {
+          sessionID: "ses_act_fixture",
+          agent: "build",
+          action: toolAction("x-work", "users_id_block"),
+          resources: ["*"],
+          effect: "deny",
+        }
+        await fixture.evaluate(untouched)
+        expect(untouched.effect).toBe("deny")
+      } finally {
+        await fixture.dispose()
       }
-      await fixture.evaluate(untouched)
-      expect(untouched.effect).toBe("deny")
-    } finally {
-      await fixture.dispose()
     }
 
     const readOnly = await createRegisterFixture({ access: "read-only", signedGrants: false })
@@ -431,7 +475,7 @@ describe("with a host cost authority the real host executor still enforces raw d
     if (!plan.ok) throw new Error(plan.problems.join("; "))
     const handlers = createHandlers({
       manifest,
-      version: "0.0.10",
+      version: "0.0.11",
       hostVersion: "2.6.7",
       profiles: plan.value.accounts,
       provider,

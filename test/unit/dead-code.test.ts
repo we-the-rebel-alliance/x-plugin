@@ -116,12 +116,15 @@ describe("no dead code", () => {
     // handlers run end to end and the provider is the code under test, not a stand-in for it.
     const called: string[] = []
     const executors: readonly ToolExecutor[] = ["x", "x-work"].flatMap((server) =>
-      ["get_users_me", "get_users_mentions", "get_users_bookmarks", "get_users_timeline", "get_users_by_username", "get_chat_conversations"].map((tool) => ({
+      ["get_users_me", "get_users_mentions", "get_users_bookmarks", "get_users_timeline", "get_users_by_username", "get_chat_conversations", "get_trends_by_woeid", "get_users_owned_lists"].map((tool) => ({
         id: `${server}_${tool}`,
         async execute() {
           called.push(tool)
           if (tool === "get_users_me") {
             return { output: { data: { id: "1001", username: "anawork", name: "Ana Work" } } }
+          }
+          if (tool === "get_trends_by_woeid") {
+            return { output: { data: [{ trend_name: "FixtureTrend" }] } }
           }
           return { output: { data: [], meta: { result_count: 0 } } }
         },
@@ -138,7 +141,7 @@ describe("no dead code", () => {
       const budgetFile = join(state, "daily-limits.json")
       const handlers = createHandlers({
         manifest,
-        version: "0.0.10",
+        version: "0.0.11",
         hostVersion: "2.6.7",
         profiles: plan.value.accounts,
         provider,
@@ -180,7 +183,7 @@ describe("no dead code", () => {
       // `events_list` reads the identity and one feed's own read, for every feed, with nothing else.
       const eventsHandlers = createHandlers({
         manifest,
-        version: "0.0.10",
+        version: "0.0.11",
         hostVersion: "2.6.7",
         profiles: plan.value.accounts,
         provider,
@@ -208,6 +211,8 @@ describe("no dead code", () => {
         bookmarks: ["get_users_bookmarks", "get_users_me"],
         timeline: ["get_users_me", "get_users_timeline"],
         dms: ["get_chat_conversations"],
+        trends: ["get_trends_by_woeid"],
+        lists: ["get_users_me", "get_users_owned_lists"],
       })
 
       // `dms_inbox` reads the conversations, and nothing else.
@@ -215,6 +220,18 @@ describe("no dead code", () => {
       await handlers.dms_inbox!.run({ source: "dms" }, call)
       expect([...new Set(called.slice(atDms))]).toEqual(["get_chat_conversations"])
       expect(manifest.methods["dms_inbox"]?.operations).toEqual(["get_chat_conversations"])
+
+      // `trends_list` reads trends, and nothing else.
+      const atTrends = called.length
+      await handlers.trends_list!.run({ source: "trends" }, call)
+      expect([...new Set(called.slice(atTrends))]).toEqual(["get_trends_by_woeid"])
+      expect(manifest.methods["trends_list"]?.operations).toEqual(["get_trends_by_woeid"])
+
+      // `lists_list` reads the identity and the account's owned lists, and nothing else.
+      const atLists = called.length
+      await handlers.lists_list!.run({ source: "lists" }, call)
+      expect([...new Set(called.slice(atLists))]).toEqual(["get_users_me", "get_users_owned_lists"])
+      expect(manifest.methods["lists_list"]?.operations).toEqual(["get_users_me", "get_users_owned_lists"])
 
       // Every plan declines to declare an X tool, because a preview writes nothing and reads nothing.
       for (const action of manifest.actions) expect(`${action.preview}: ${manifest.methods[action.preview]?.operations === undefined}`).toBe(`${action.preview}: true`)

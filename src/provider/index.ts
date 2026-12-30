@@ -10,7 +10,7 @@ import { accountName, redactReason } from "@we-the-rebel-alliance/plugin-contrac
 import type { ErrorCode } from "@we-the-rebel-alliance/plugin-contract/events"
 import type { McpActionAllowance } from "@we-the-rebel-alliance/plugin-contract/register"
 import { ProviderError, signInNext, type ServerState, type ServerStatus } from "./errors.js"
-import { conversationsPage, postsPage, record, text, userOf, type ConversationsPage, type PostsPage, type XResult, type XUser } from "./parse.js"
+import { conversationsPage, listsPage, postsPage, record, text, trendsPage, userOf, type ConversationsPage, type ListsPage, type PostsPage, type TrendsPage, type XResult, type XUser } from "./parse.js"
 
 /** The plugin's name, which derives every server and tool name. */
 export const PLUGIN = "x"
@@ -56,8 +56,15 @@ export type Feed = (typeof FEEDS)[number]
 
 /** The snapshot source: the account's chat conversations, one page at a time. */
 export const DMS = "dms"
+/** The snapshot source: worldwide or chosen-WOEID trends. */
+export const TRENDS = "trends"
+/** The snapshot source: the account's owned lists. */
+export const LISTS = "lists"
 /** The X read behind the direct-message inbox. Named once. */
 const DMS_TOOL = "get_chat_conversations"
+/** The X reads behind the trends and lists snapshots. Named once. */
+const TRENDS_TOOL = "get_trends_by_woeid"
+const LISTS_TOOL = "get_users_owned_lists"
 
 /** The X read behind each feed. Named once; every handler and manifest operation uses these names. */
 const FEED_TOOL: Readonly<Record<Feed, string>> = {
@@ -100,6 +107,10 @@ export interface Provider {
   page(account: string, feed: Feed, input: Readonly<Record<string, unknown>>, call: unknown): Promise<PostsPage>
   /** One page of the account's chat conversations. */
   conversations(account: string, input: Readonly<Record<string, unknown>>, call: unknown): Promise<ConversationsPage>
+  /** One page of trends for a numeric WOEID. */
+  trends(account: string, input: Readonly<Record<string, unknown>>, call: unknown): Promise<TrendsPage>
+  /** One page of the account's owned lists. */
+  lists(account: string, input: Readonly<Record<string, unknown>>, call: unknown): Promise<ListsPage>
   /** Run one X tool that writes, and answer X's own result for the handler to read. */
   write(account: string, tool: string, input: Readonly<Record<string, unknown>>, call: unknown): Promise<XResult>
   /** OpenCode's MCP servers, or an empty list when the host has none to read. */
@@ -251,6 +262,14 @@ export function createProvider(host: ProviderHost, mcpAllowance?: McpActionAllow
 
     async conversations(account, input, call) {
       return conversationsPage(DMS_TOOL, await execute(account, DMS_TOOL, input, call))
+    },
+
+    async trends(account, input, call) {
+      return trendsPage(TRENDS_TOOL, await execute(account, TRENDS_TOOL, input, call))
+    },
+
+    async lists(account, input, call) {
+      return listsPage(LISTS_TOOL, await execute(account, LISTS_TOOL, input, call))
     },
 
     async write(account, tool, input, call) {

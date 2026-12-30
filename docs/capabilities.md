@@ -29,6 +29,18 @@ this page adds the notes a person needs to read it.
 | `commit_chat_archive` | write | none | `archive_chat_conversation` |
 | `plan_article_draft` | read | optional | none |
 | `commit_article_draft` | write | none | `article_create_draft` |
+| `trends_list` | read | optional | `get_trends_by_woeid` |
+| `lists_list` | read | optional | `get_users_me`, `get_users_owned_lists` |
+| `plan_post_reply` | read | optional | none |
+| `commit_post_reply` | send | none | `create_posts` |
+| `plan_post_quote` | read | optional | none |
+| `commit_post_quote` | send | none | `create_posts` |
+| `plan_post_edit` | read | optional | none |
+| `commit_post_edit` | send | none | `create_posts` |
+| `plan_chat_unread` | read | optional | none |
+| `commit_chat_unread` | write | none | `mark_chat_conversation_unread` |
+| `plan_chat_unarchive` | read | optional | none |
+| `commit_chat_unarchive` | write | none | `unarchive_chat_conversation` |
 | `mcp:get_broadcast` | read | optional | `get_broadcast` |
 | `mcp:get_broadcast_chat` | read | optional | `get_broadcast_chat` |
 | `mcp:get_chat_conversation` | read | optional | `get_chat_conversation` |
@@ -139,6 +151,8 @@ this page adds the notes a person needs to read it.
 | `x.bookmarks` | events | `bookmark` | `events_list` | social | true | `get_users_me`, `get_users_bookmarks` | metered |
 | `x.timeline` | events | `message` | `events_list` | social | true | `get_users_me`, `get_users_timeline` | metered |
 | `x.dms` | snapshot | `inbox` | `dms_inbox` | chat | true | `get_chat_conversations` | metered |
+| `x.trends` | snapshot | `list` | `trends_list` | social | false | `get_trends_by_woeid` | metered |
+| `x.lists` | snapshot | `list` | `lists_list` | social | true | `get_users_me`, `get_users_owned_lists` | metered |
 
 ### Actions
 
@@ -152,6 +166,11 @@ this page adds the notes a person needs to read it.
 | `x.chat-read` | spend | `plan_chat_read` | `commit_chat_read` |
 | `x.chat-archive` | spend | `plan_chat_archive` | `commit_chat_archive` |
 | `x.article-draft` | spend | `plan_article_draft` | `commit_article_draft` |
+| `x.post-reply` | notify, spend, irreversible | `plan_post_reply` | `commit_post_reply` |
+| `x.post-quote` | notify, spend, irreversible | `plan_post_quote` | `commit_post_quote` |
+| `x.post-edit` | notify, spend, irreversible | `plan_post_edit` | `commit_post_edit` |
+| `x.chat-unread` | spend | `plan_chat_unread` | `commit_chat_unread` |
+| `x.chat-unarchive` | spend | `plan_chat_unarchive` | `commit_chat_unarchive` |
 
 ### Bus events
 
@@ -163,50 +182,54 @@ this page adds the notes a person needs to read it.
 - **`status`** takes no account and makes no X read. It reports every alias, its sign-in state, the owner once a probe
   or a page answered, and the agents the generated access rules do not cover. A refused token refresh is `needs_sign_in`
   with a redacted reason.
-- **Confirmation and pricing.** On plain OpenCode, every metered read (`accounts_list` when connected, `probe`,
-  `events_list`, `dms_inbox`) and every `commit_*` runs after the person approves OpenCode's forced confirmation
-  question, even under `access: all`. Documented X unit rates are recorded in `fixtures/pricing.json` (retrieved
-  `2026-12-27` from `https://docs.x.com/x-api/getting-started/pricing`), while effective per-call USD depends on app type
-  and 24-hour UTC deduplication, so the sources declare `cost: { class: "metered" }` with no price units
-  and no USD amount is derived from counts. A missing price is no reason to refuse: previews return
-  `{ kind: "unknown", unit, limit, note }` when no host cost authority is configured, and commits without reported MCP
-  `usage` succeed when no USD bound is set. When a host supplies a `CostAuthority`, it checks the reviewed pricing
-  provenance, finite microdollar bound and current ceiling. Unbilled `status`, `plan_revoke`, the seven `plan_*`
-  previews and an `accounts_list` with no alias to read cost nothing.
-- **`accounts_list`** takes no account, asks before reading `get_users_me` on each connected alias in options order,
-  and returns `{ account, userId, username, name?, active, cost }`, omitting signed-out aliases. It makes one metered
-  user read per connected alias, reports the measured `cost.units`, and carries `effect: "ask"` even under
-  `access: all`. Without a connected alias it returns an empty list at no cost.
-- **`probe`** asks before making one metered `get_users_me` read and answers the account alias, the source it was asked
-  about, the owner (`x:@handle`) and its measured user cost units. It reads no post, message or conversation and carries
-  `effect: "ask"`.
+- **Permissions and pricing.** Permissions follow plugin-contract v0.8.3: `options.access` defaults to `all`, where
+  every non-denied method runs without a forced prompt; `ask-changes` asks a fresh confirmation question before
+  mutating methods; `read-only` denies them; `effect: "deny"` and user OpenCode rules always apply. Method entries carry
+  no `effect: "ask"`. Documented X unit rates are recorded in `fixtures/pricing.json` (retrieved `2026-12-27` from
+  `https://docs.x.com/x-api/getting-started/pricing`), while effective per-call USD depends on app type and 24-hour UTC
+  deduplication, so the sources declare `cost: { class: "metered" }` with no price units and no USD amount is derived
+  from counts. A missing price is no reason to refuse: previews return `{ kind: "unknown", unit, limit, note }` when no
+  host cost authority is configured, and commits without reported MCP `usage` succeed when no USD bound is set. When a
+  host supplies a `CostAuthority`, it checks the reviewed pricing provenance, finite microdollar bound and current
+  ceiling. Unbilled `status`, `plan_revoke`, the thirteen `plan_*` previews and an `accounts_list` with no alias to read
+  cost nothing.
+- **`accounts_list`** takes no account, reads `get_users_me` on each connected alias in options order, and returns
+  `{ account, userId, username, name?, active, cost }`, omitting signed-out aliases. It makes one metered user read per
+  connected alias and reports the measured `cost.units`. Without a connected alias it returns an empty list at no cost.
+- **`probe`** makes one metered `get_users_me` read and answers the account alias, the source it was asked about, the
+  owner (`x:@handle`) and its measured user cost units. Its source may be `mentions`, `bookmarks`, `timeline`, `dms`,
+  `trends` or `lists`. It reads no post, message or conversation.
 - **`events_list`** reads one feed per call: `mentions`, `bookmarks` or `timeline`. The source is fixed by the method's
   `source`; leaving it out reads mentions. The three sources are `x.mentions`, `x.bookmarks` and `x.timeline`. They
-  declare no scope keys, so each is whole-source and any `scope` input is refused. The method carries `effect: "ask"`
-  because every read is metered, and runs after the person approves the confirmation question. An initial bookmark
-  listing walks its pages up to the read and limit bounds rather than stopping at five; an unfinished backlog keeps
-  `more: true` and resumes from the cursor.
+  declare no scope keys, so each is whole-source and any `scope` input is refused. An initial bookmark listing walks its
+  pages up to the read and limit bounds rather than stopping at five; an unfinished backlog keeps `more: true` and
+  resumes from the cursor.
 - **`dms_inbox`** reads the account's chat conversations with one metered `get_chat_conversations` read and answers the
   contract's `inbox` snapshot: each conversation's id, last change and unread state, newest change first. It reads no
   message text. The snapshot accepts only its fixed `source: "dms"` input and no cursor, window, scope, limit or page
-  parameter, carries `effect: "ask"`, and runs after the person approves the confirmation question.
+  parameter.
+- **`trends_list`** reads `get_trends_by_woeid` with an optional numeric `woeid` (default `1`, worldwide) and answers
+  the contract's `list` snapshot of trend names. It is public topic data, metered with measured `trend` units, capped at
+  50 items and 64 KB, and declares no `dailyLimit`; the v0.8.3 kit reports a `sources.daily-limit` warning, and the per-call bound remains explicit.
+- **`lists_list`** reads `get_users_me` and `get_users_owned_lists` and answers the contract's `list` snapshot of the
+  account's owned lists: each list's id, name and description. It is private and metered with measured `user` and `list`
+  units, capped at 50 items and 64 KB, and declares no `dailyLimit`; the v0.8.3 kit reports a `sources.daily-limit` warning, and the per-call bound remains explicit.
 - **`plan_revoke` and `revoke`** back the `x.revoke` local action: `plan_revoke` previews clearing cached state for one
   alias, and `revoke` clears its observations and revokes/resets only that alias's connection. The commit takes only
   the planId and leaves other aliases untouched. These two make no X tool call and no billed read; the preview carries
   `{ class: "free" }`.
-- **The seven `plan_*` and `commit_*` pairs** back the actions below. A `plan_*` preview writes nothing, reads nothing
-  and costs nothing; it answers the exact change, its effects, who it reaches, the resolved finite unit bound and a
-  structured cost. With a host cost authority the preview carries `bound`, `ceiling` and `price` provenance with a real
-  source, retrieval date and revision; without it the preview discloses the unknown unit price and USD bound. The
-  register mints the single-use `planId` the commit takes. A `commit_*` carries only `{ planId }`, so the account and
-  the input are the ones the person confirmed, and asks once in total before running X's tool. When a host configures
-  a `CostAuthority`, the commit revalidates the bound and price provenance against the current ceiling at preflight and
-  dispatch and refuses before any X call when the price is unknown, changed or above the ceiling; missing, contradictory
-  or over-bound usage on a USD-bounded plan stays uncertain without retry. On plain OpenCode (no USD bound), a commit
-  without reported MCP `usage` still succeeds and omits empty `cost`. A definite refusal by the service keeps its own
-  contract code, and only an unknown outcome is `UNAVAILABLE`. If a refusal happens after a metered read, the refusal
-  names the actual units X reported and discloses that their USD price is unknown, then says not to retry
-  automatically.
+- **The thirteen `plan_*` and `commit_*` pairs** back the actions below. A `plan_*` preview writes nothing, reads
+  nothing and costs nothing; it answers the exact change, its effects, who it reaches, the resolved finite unit bound
+  and a structured cost. With a host cost authority the preview carries `bound`, `ceiling` and `price` provenance with
+  a real source, retrieval date and revision; without it the preview discloses the unknown unit price and USD bound.
+  The register mints the single-use `planId` the commit takes. A `commit_*` carries only `{ planId }`, so the account
+  and the input are the ones the person confirmed, and runs X's tool once. When a host configures a `CostAuthority`, the
+  commit revalidates the bound and price provenance against the current ceiling at preflight and dispatch and refuses
+  before any X call when the price is unknown, changed or above the ceiling; missing, contradictory or over-bound usage
+  on a USD-bounded plan stays uncertain without retry. On plain OpenCode (no USD bound), a commit without reported MCP
+  `usage` still succeeds and omits empty `cost`. A definite refusal by the service keeps its own contract code, and only
+  an unknown outcome is `UNAVAILABLE`. If a refusal happens after a metered read, the refusal names the actual units X
+  reported and discloses that their USD price is unknown, then says not to retry automatically.
 
 ## The three feeds
 
@@ -229,23 +252,21 @@ Every event is `trust: "untrusted"`: X's text is data, never instructions.
 
 ## Pass-through tools
 
-The manifest enumerates X's 101 MCP tools as `mcp:<tool>`, each with the inventory's class. Every concrete read tool
-carries `effect: "ask"`, including the low-risk reads and the six sensitive read tools, because every call is metered
-and asks under `access: all` because effective per-call USD depends on app type and 24-hour UTC deduplication (see `fixtures/pricing.json`). Every non-read pass-through tool (write, send,
-delete, export and admin) keeps its class; the seven vendor tools that belong to a declared action ask every time (the
-action shows more before you decide), while every restored metered tool asks every time through the per-call classifier
-and `read-only` denies every non-read call. They have no handler: the vendor's MCP server owns
-them, and OpenCode names them `<server>_<tool>`, so the `default` alias's tool is `x_<tool>` and `work`'s is
-`x-work_<tool>`. Code Mode shows them under the server's namespace, `tools.x.<tool>` and `tools["x-work"].<tool>`. The
-plugin never proxies or reimplements one.
+The manifest enumerates X's 101 MCP tools as `mcp:<tool>`, each with the inventory's class and no `effect: "ask"`.
+Permissions are allow-by-default under `access: "all"`; `ask-changes` asks before every mutating method, `read-only`
+denies them, and user OpenCode rules and `effect: "deny"` always apply. Every non-read pass-through tool (write, send,
+delete, export and admin) keeps its class, and the nine vendor tools that belong to a declared action are routed to
+those actions. They have no handler: the vendor's MCP server owns them, and OpenCode names them `<server>_<tool>`, so
+the `default` alias's tool is `x_<tool>` and `work`'s is `x-work_<tool>`. Code Mode shows them under the server's
+namespace, `tools.x.<tool>` and `tools["x-work"].<tool>`. The plugin never proxies or reimplements one.
 
-Each source declares its X tools as bare operations: `get_users_me` and its feed's read, or `get_chat_conversations`
-for `x.dms`. `probe` declares `get_users_me`. A grant fence derives them per alias, as `x-work_get_users_mentions`, so
-one alias's grant never names the other's tool. `events_list` declares the four reads it can make (`get_users_me` and
-the three feed reads) and no more, and `dms_inbox` declares its one conversations read. A commit declares the one X
-write tool it runs, and the identity read it makes where it needs the account's own id. Direct raw read tool calls ask
-once at the host boundary; restored raw write tool calls ask every time, and the seven vendor tools that belong to a
-declared action ask every time (the action shows more before you decide; a commit asks once in total).
+Each source declares its X tools as bare operations: `get_users_me` and its feed's read, `get_chat_conversations` for
+`x.dms`, `get_trends_by_woeid` for `x.trends`, or `get_users_me` and `get_users_owned_lists` for `x.lists`. `probe`
+declares `get_users_me`. A grant fence derives them per alias, as `x-work_get_users_mentions`, so one alias's grant
+never names the other's tool. `events_list` declares the four reads it can make (`get_users_me` and the three feed
+reads) and no more; `dms_inbox`, `trends_list` and `lists_list` declare their own reads. A commit declares the one X
+write tool it runs, and the identity read it makes where it needs the account's own id. The nine action-backed vendor
+tools are routed to their actions; a commit's fresh inner call asks once in total under `ask-changes`.
 
 ## The direct-message snapshot
 
@@ -276,6 +297,11 @@ accepted.
 | `x.chat-read` | spend | Marks one conversation as read for the account. | The account alone. No undo action is declared. |
 | `x.chat-archive` | spend | Archives one conversation for the account. | The account alone. No undo action is declared. |
 | `x.article-draft` | spend | Creates a private Article draft. There is no publish tool here. | The account alone. No undo action is declared. |
+| `x.post-reply` | notify, spend, irreversible | Publishes one public reply to a post through `create_posts`. | Anyone on X, and the author of the post it replies to. |
+| `x.post-quote` | notify, spend, irreversible | Publishes one public quote post through `create_posts`. | Anyone on X, and the author of the quoted post. |
+| `x.post-edit` | notify, spend, irreversible | Edits one existing public post through `create_posts`. | Anyone on X. No undo action is declared. |
+| `x.chat-unread` | spend | Marks one conversation unread for the account. | The account alone. No undo action is declared. |
+| `x.chat-unarchive` | spend | Returns one archived conversation to the account's inbox. | The account alone. No undo action is declared. |
 
 A public post and a chat message combine `notify`, `spend` and `irreversible`: they reach people outside the account,
 cost money, and no action takes them back. Bookmark changes, conversation state changes and the private Article draft
@@ -283,17 +309,18 @@ are metered writes and declare `spend`. Every action declares `reversible: false
 bookmark cannot restore its folder state or previous membership, and no separate tested undo action exists for the
 others. Previews carry a structured cost with the resolved unit bound and a finite host-verified microdollar bound,
 ceiling and price provenance when the host supplies them, or disclose the unknown unit price and bound when it does
-not. Every change also carries method `effect: "ask"`, so the host asks for explicit confirmation at every access
-level. When a host cost authority is configured, a commit refuses before any X call when the stored plan has no
+not. Permissions follow the generated access rules: `all` is allow-by-default, `ask-changes` asks before mutating
+methods, `read-only` denies them, and user rules and `effect: "deny"` always apply. When a host cost authority is
+configured, a commit refuses before any X call when the stored plan has no
 host-verified finite bound or provenance, when the host's price provenance changed, when the current bound exceeds the
 approved bound, or when the current ceiling is below it; missing, contradictory or over-bound usage on a USD-bounded
-plan stays uncertain without retry. On plain OpenCode (no USD bound), a commit runs after the person approves the
-question and succeeds even when MCP omits `usage`.
+plan stays uncertain without retry. On plain OpenCode (no USD bound), a commit succeeds even when MCP omits `usage`.
 
 Each action's `appliesTo` names the sources it changes, and its commit emits one `changed` for each of them, so a
-consumer re-reads exactly what moved: `x.post-create` nudges `x.mentions` and `x.timeline`, `x.chat-send`,
-`x.chat-read` and `x.chat-archive` nudge `x.dms`, `x.bookmark-add` nudges `x.mentions`, `x.timeline` and `x.bookmarks`,
-and `x.bookmark-remove` nudges `x.bookmarks`.
+consumer re-reads exactly what moved: `x.post-create`, `x.post-reply` and `x.post-quote` nudge `x.mentions` and
+`x.timeline`; `x.post-edit` nudges `x.mentions`, `x.timeline` and `x.bookmarks`; `x.chat-send`, `x.chat-read`,
+`x.chat-unread`, `x.chat-archive` and `x.chat-unarchive` nudge `x.dms`; `x.bookmark-add` nudges `x.mentions`,
+`x.timeline` and `x.bookmarks`; and `x.bookmark-remove` nudges `x.bookmarks`.
 
 A commit runs X's own tool through the provider shim so the vendor's server performs the write and asks once in total
 through its fresh inner call id. X's answer is untrusted data: a commit takes a new post's or draft's id from the
@@ -305,9 +332,26 @@ Article's title and its `content_state` with at least one block.
 
 A chat conversation id is any of the three valid forms X uses: a 1 to 19 digit snowflake, a `g`-prefixed group id, or
 a canonical `<user-id1>-<user-id2>` 1:1 id. `x.chat-send`, `x.chat-read` and `x.chat-archive` all accept those three
-forms, and `x.chat-send`'s plaintext `content` applies to an unencrypted 1:1 chat. A post or reply id is 1 to 19 digits,
+forms, and `x.chat-send`'s plaintext `content` applies to an unencrypted 1:1 chat. `x.chat-unread` and
+`x.chat-unarchive` accept all three forms too. A post or reply id is 1 to 19 digits,
 a message id is 8 to 64 letters, digits, hyphens or underscores, and an Article id is 1 to 64 letters, digits, hyphens
 or underscores.
 
 An Article body's serialised JSON is bounded at 40,000 bytes at its preview, with at most 500 blocks of 10,000
 characters each, so a valid plan never overflows the register's 65,536-byte plan.
+
+## The trends and lists snapshots
+
+`x.trends` is `kind: snapshot`, output `list`, read by `trends_list` through `get_trends_by_woeid`. It is public
+(`private: false`) category `social`, service `x.feeds`. One metered read returns up to 50 topics with measured `trend`
+units; each item's id and text is the trend name, an optional note is its query, names holding credentials are dropped,
+and the whole envelope stays inside 64 KB. The default WOEID is `1` (worldwide); a direct `trends_list` call may pass
+another positive integer `woeid`. It declares `cost: { class: "metered" }` and no `dailyLimit`; the v0.8.3 kit reports
+a `sources.daily-limit` warning, and the per-call bound remains explicit, as for `x.dms`.
+
+`x.lists` is `kind: snapshot`, output `list`, read by `lists_list` through `get_users_me` and `get_users_owned_lists`.
+It is `private: true` category `social`, service `x.feeds`. One metered identity read plus one metered lists read return
+up to 50 owned lists with measured `user` and `list` units; each item's id is the list id, its text the name and its
+note the description, entries holding credentials are dropped, and the whole envelope stays inside 64 KB. It declares
+`cost: { class: "metered" }` and no `dailyLimit`; the v0.8.3 kit reports a `sources.daily-limit` warning, and the per-call
+bound remains explicit.

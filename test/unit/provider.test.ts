@@ -1,7 +1,7 @@
 // The provider: X's answer parsing, per-alias executor selection, and the contract code each host failure becomes.
 import { describe, expect, test } from "vitest"
 import { createProvider, serverStates, type ProviderHost, type ToolExecutor } from "../../src/provider/index.js"
-import { postsPage, userOf, type XResult } from "../../src/provider/parse.js"
+import { listsPage, postsPage, trendsPage, userOf, type XResult } from "../../src/provider/parse.js"
 
 const signal = new AbortController().signal
 const call = { signal } as unknown as { readonly signal: AbortSignal }
@@ -45,6 +45,30 @@ describe("X's answers", () => {
     expect(page.posts[0]!.author).toEqual({ id: "2002", username: "kaim", name: "Kai Mensah" })
     expect(page.next).toBe(paging)
     expect({ posts: page.posts_read, authors: page.authors_read }).toEqual({ posts: 2, authors: 2 })
+  })
+
+  test("a trends answer parses trend names, queries and the returned count", () => {
+    const page = trendsPage(
+      "get_trends_by_woeid",
+      result({ data: [{ trend_name: "ReleaseDay", query: "ReleaseDay", url: "https://x.com/search?q=ReleaseDay" }, { name: "OpenSource" }] }),
+    )
+    expect(page.trends).toEqual([
+      { name: "ReleaseDay", query: "ReleaseDay", url: "https://x.com/search?q=ReleaseDay" },
+      { name: "OpenSource" },
+    ])
+    expect(page.trends_read).toBe(2)
+  })
+
+  test("a lists answer parses list ids, names, descriptions and privacy and counts the returned lists", () => {
+    const page = listsPage(
+      "get_users_owned_lists",
+      result({ data: [{ id: "900001", name: "Release tracking", description: "Posts.", private: false }, { id: "900002", name: "Private research", private: true }] }),
+    )
+    expect(page.lists).toEqual([
+      { id: "900001", name: "Release tracking", description: "Posts.", isPrivate: false },
+      { id: "900002", name: "Private research", isPrivate: true },
+    ])
+    expect(page.lists_read).toBe(2)
   })
 
   test("an answer that is not X's shape is UNAVAILABLE, never a guess", () => {

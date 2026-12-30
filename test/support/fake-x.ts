@@ -6,8 +6,8 @@
 import type { Feed, Provider, ReadCounts } from "../../src/provider/index.js"
 import type { ServerState } from "../../src/provider/errors.js"
 import { ProviderError } from "../../src/provider/errors.js"
-import type { ConversationsPage, PostsPage, XResult, XUser } from "../../src/provider/parse.js"
-import { conversationsPage, postsPage } from "../../src/provider/parse.js"
+import type { ConversationsPage, ListsPage, PostsPage, TrendsPage, XResult, XUser } from "../../src/provider/parse.js"
+import { conversationsPage, listsPage, postsPage, trendsPage } from "../../src/provider/parse.js"
 
 interface FakePost {
   readonly id: string
@@ -54,6 +54,13 @@ interface FakeDraft {
   readonly content_state: Readonly<Record<string, unknown>>
 }
 
+interface FakeList {
+  readonly id: string
+  readonly name: string
+  readonly description?: string
+  readonly isPrivate?: boolean
+}
+
 interface Account {
   readonly user: XUser
   readonly feeds: Record<Feed, FakePost[]>
@@ -61,6 +68,7 @@ interface Account {
   readonly messages: Record<string, FakeMessage[]>
   readonly posts: FakeWrittenPost[]
   readonly drafts: FakeDraft[]
+  readonly lists: FakeList[]
 }
 
 interface FakeCall {
@@ -84,6 +92,7 @@ interface FakeState {
   readonly messages: Readonly<Record<string, readonly FakeMessage[]>>
   readonly posts: readonly FakeWrittenPost[]
   readonly drafts: readonly FakeDraft[]
+  readonly lists: readonly FakeList[]
 }
 
 const author = (id: string, username: string) => ({ id, username })
@@ -111,13 +120,14 @@ const post = (id: string, created: string, text: string, conversation: string, b
 
 /** Invented accounts; `work` has two mentions, one bookmark and two timeline posts, `personal` one of each, and `pair` two bookmarks. */
 function seedAccounts(): Record<string, Account> {
-  const account = (user: XUser, feeds: Record<Feed, FakePost[]>, conversations: FakeConversation[]): Account => ({
+  const account = (user: XUser, feeds: Record<Feed, FakePost[]>, conversations: FakeConversation[], lists: FakeList[] = []): Account => ({
     user,
     feeds,
     conversations,
     messages: {},
     posts: [],
     drafts: [],
+    lists,
   })
   return {
     work: account(
@@ -138,6 +148,10 @@ function seedAccounts(): Record<string, Account> {
         // A 1:1 chat's canonical id, and no group name: the read names it from its participants.
         fakeConversation("1001-1002", "2026-11-19T16:05:00.000Z", false, { participants: ["1001", "1002"] }),
       ],
+      [
+        { id: "900001", name: "Release tracking", description: "Posts about the release train." },
+        { id: "900002", name: "Private research", description: "Not shared yet.", isPrivate: true },
+      ],
     ),
     personal: account(
       { id: "1002", username: "AnaPersonal" },
@@ -147,6 +161,7 @@ function seedAccounts(): Record<string, Account> {
         timeline: [post("9501", "2026-11-17T21:15:00.000Z", "A personal timeline post.", "7501", ROWAN)],
       },
       [fakeConversation("g9a8b7c6d5", "2026-11-17T18:00:00.000Z", true, { participants: ["1002"] })],
+      [{ id: "910001", name: "Weekend reading" }],
     ),
     // Two posts share a timestamp, on purpose: a page boundary between them must not lose the second.
     same: account(
@@ -409,6 +424,24 @@ function writeResult(accounts: Record<string, Account>, account: string, tool: s
       const units = [{ per: "conversation", count: 1 }]
       return { result: answerOf(conversationId), bill: { account, tool, units } }
     }
+    case "mark_chat_conversation_unread": {
+      const conversationId = input["id"]
+      if (typeof conversationId !== "string" || !CONVERSATION_ID.test(conversationId)) throw new Error("the fake X refuses a malformed conversation id")
+      const conversation = held.conversations.find((entry) => entry.id === conversationId)
+      if (conversation === undefined) held.conversations.push(fakeConversation(conversationId, "2026-11-25T12:00:00.000Z", true))
+      else conversation.unread = true
+      const units = [{ per: "conversation", count: 1 }]
+      return { result: answerOf(conversationId), bill: { account, tool, units } }
+    }
+    case "unarchive_chat_conversation": {
+      const conversationId = input["id"]
+      if (typeof conversationId !== "string" || !CONVERSATION_ID.test(conversationId)) throw new Error("the fake X refuses a malformed conversation id")
+      const conversation = held.conversations.find((entry) => entry.id === conversationId)
+      if (conversation === undefined) held.conversations.push({ ...fakeConversation(conversationId, "2026-11-25T12:00:00.000Z", false), archived: false })
+      else conversation.archived = false
+      const units = [{ per: "conversation", count: 1 }]
+      return { result: answerOf(conversationId), bill: { account, tool, units } }
+    }
     case "article_create_draft": {
       const title = text(input["title"])
       const content = input["content_state"]
@@ -478,6 +511,7 @@ export function createFakeX(): FakeX {
         messages: held.messages,
         posts: held.posts,
         drafts: held.drafts,
+        lists: held.lists,
       })
     },
     billed(account?: string) {
@@ -513,6 +547,40 @@ export function createFakeX(): FakeX {
       calls.push({ account, tool: "get_chat_conversations", input })
       const page = conversationsPage("get_chat_conversations", conversationsAnswer(accounts, account, input))
       bill({ account, tool: "get_chat_conversations", units: [{ per: "conversation", count: page.conversations_read }] })
+      return page
+    },
+    async trends(account: string, input: Readonly<Record<string, unknown>>): Promise<TrendsPage> {
+      calls.push({ account, tool: "get_trends_by_woeid", input })
+      const woeid = typeof input["woeid"] === "number" ? input["woeid"] : 1
+      const names = woeid === 1 ? ["ReleaseDay", "OpenSource", "FixtureTrend"] : [`TrendFor${woeid}`]
+      const answer: XResult = {
+        content: [{ type: "text", text: JSON.stringify({ data: names.map((name) => ({ trend_name: name, query: name, url: `https://x.com/search?q=${encodeURIComponent(name)}` })) }) }],
+      }
+      const page = trendsPage("get_trends_by_woeid", answer)
+      bill({ account, tool: "get_trends_by_woeid", units: [{ per: "trend", count: page.trends_read }] })
+      return page
+    },
+    async lists(account: string, input: Readonly<Record<string, unknown>>): Promise<ListsPage> {
+      calls.push({ account, tool: "get_users_owned_lists", input })
+      const held = hold(account)
+      const answer: XResult = {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              data: held.lists.map((list) => ({
+                id: list.id,
+                name: list.name,
+                ...(list.description === undefined ? {} : { description: list.description }),
+                ...(list.isPrivate === undefined ? {} : { private: list.isPrivate }),
+              })),
+              meta: { result_count: held.lists.length },
+            }),
+          },
+        ],
+      }
+      const page = listsPage("get_users_owned_lists", answer)
+      bill({ account, tool: "get_users_owned_lists", units: [{ per: "list", count: page.lists_read }] })
       return page
     },
     async write(account: string, tool: string, input: Readonly<Record<string, unknown>>): Promise<XResult> {

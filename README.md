@@ -38,50 +38,53 @@ plugin-contract · MCP · OpenMono docs
 X for OpenCode, on [plugin-contract](https://github.com/we-the-rebel-alliance/plugin-contract). X's hosted MCP server
 holds each account's OAuth credential and owns its 101 tools, and this plugin passes those tools through per account
 alias. It adds reads and actions of its own: `events_list` lists mentions, bookmarks or the home timeline as contract
-events with a cursor, `dms_inbox` lists chat conversations as an inbox snapshot, `probe` names the account signed in to
-an alias, `status` reports the plugin and every alias, `accounts_list` lists connected aliases with their user identity,
-`plan_revoke` / `revoke` revoke one alias's sign-in state, and seven `plan_*` / `commit_*` pairs preview and commit a
-post, a chat message, a bookmark, a conversation's read or archive state, and an Article draft. It is for a person who
-reads and writes X through an agent, and for a team that keeps a work account and a personal one apart.
+events with a cursor, `dms_inbox` lists chat conversations as an inbox snapshot, `trends_list` lists trends for a WOEID
+as a `list` snapshot, `lists_list` lists the account's owned lists as a `list` snapshot, `probe` names the account
+signed in to an alias, `status` reports the plugin and every alias, `accounts_list` lists connected aliases with their
+user identity, `plan_revoke` / `revoke` revoke one alias's sign-in state, and thirteen `plan_*` / `commit_*` pairs
+preview and commit a post (create, reply, quote or edit), a chat message, a bookmark, a conversation's read, unread,
+archive or unarchive state, and an Article draft. It is for a person who reads and writes X through an agent, and for a
+team that keeps a work account and a personal one apart.
 
 Each alias signs in to X's hosted MCP server with the person's own X developer app, so one alias's token never reads
-another alias's posts. Every X call is metered to that app's developer account, every metered call asks the host even
-under `access: all`, and each page reports measured cost units without inventing a per-call dollar rate (documented rates
-are recorded in `fixtures/pricing.json`, retrieved `2026-12-27`). On stock OpenCode, `status`, `accounts_list`, `probe`, `events_list`, `dms_inbox`, the
-seven `plan_*` previews, `plan_revoke`, `revoke` and every `commit_*` action work through the contract's permission ask
-and plugin-local journal. Each charged action preview carries the contract's unknown-price shape
-`{ kind: "unknown", unit: "calls" | "posts", limit, note }` and never a zero-dollar placeholder; every metered read and
-commit asks freshly with `metadata: { required: true, input }` and no saved answer. The seven vendor tools that belong
-to a declared action ask every time; the action shows more before you decide, and a commit asks once in total. Every
-other raw write, send, delete, export and admin tool asks every time through the per-call classifier, because every X
-call is metered, and `read-only` refuses every change.
+another alias's posts. Every X call is metered to that app's developer account, and each page reports measured cost units
+without inventing a per-call dollar rate (documented rates are recorded in `fixtures/pricing.json`, retrieved
+`2026-12-27`). Permissions follow plugin-contract v0.8.3: `access` defaults to `all`, where every non-denied method runs
+allow-by-default and user OpenCode rules decide prompts; `ask-changes` asks a fresh confirmation question before
+mutating methods; `read-only` denies them; `effect: "deny"` and user rules always apply. On stock OpenCode, `status`,
+`accounts_list`, `probe`, `events_list`, `dms_inbox`, `trends_list`, `lists_list`, the thirteen `plan_*` previews,
+`plan_revoke`, `revoke` and every `commit_*` action work through generated rules and the plugin-local journal. Each
+charged action preview carries the contract's unknown-price shape `{ kind: "unknown", unit: "calls" | "posts", limit,
+note }` and never a zero-dollar placeholder. The nine vendor tools that belong to a declared action are routed to those
+actions, and a commit's fresh inner call asks once in total; raw write, send, delete, export and admin tools keep their
+stricter classes for the guard.
 
 ## What it does
 
 - **Reads three feeds.** `events_list` lists mentions, bookmarks or the home timeline, oldest first, with a cursor bound
   to the feed and the account.
-- **Reads the inbox.** `dms_inbox` lists the account's chat conversations as the contract's `inbox` snapshot, with each
-  conversation's last change and unread state.
-- **Previews every change.** Seven actions pair an unbilled `plan_*` method that writes and reads nothing with a
+- **Reads the inbox and snapshots.** `dms_inbox` lists the account's chat conversations as the contract's `inbox`
+  snapshot, with each conversation's last change and unread state. `trends_list` lists trends for a numeric WOEID as a
+  `list` snapshot (worldwide WOEID 1 by default), and `lists_list` lists the account's owned lists as a `list` snapshot.
+- **Previews every change.** Thirteen actions pair an unbilled `plan_*` method that writes and reads nothing with a
   `commit_*` method that takes only the single-use `planId` the preview answered, so a person confirms the exact change
   first; previews carry a structured host USD bound when a host supplies reviewed pricing, or the contract's
   unknown-price cost with its vendor unit, limit and note on stock OpenCode.
 - **Names the account.** `probe` reads which X account is signed in to an alias with one metered user read, and `status`
   reports every alias without any X read.
-- **Passes X's tools through.** The 101 tools of X's hosted MCP server are enumerated with their own classes. Every
-  concrete read tool asks for confirmation even under `access: all` because every call is metered. The seven vendor
-  tools that belong to a declared action ask every time; the action shows more before you decide, and a commit asks once
-  in total through its fresh inner call id. Every other raw write, send, delete, export and admin tool asks every time
-  through the per-call classifier, so an allow rule never runs a metered call silently, and `read-only` denies every
-  non-read call.
+- **Passes X's tools through.** The 101 tools of X's hosted MCP server are enumerated with their own classes. Permissions
+  are allow-by-default under `access: all`; `ask-changes` asks before mutating methods, `read-only` denies them, and
+  user OpenCode rules and `effect: "deny"` always apply. The nine vendor tools that belong to a declared action are
+  routed to those actions, and a commit's fresh inner call asks once in total through its fresh inner call id.
 - **Keeps accounts apart.** Each alias is its own MCP server, `x` or `x-<alias>`, with its own OAuth sign-in and its own
   permission rules.
 - **Bounds a page's spending.** One call makes at most `maxCalls` X reads, the account lookup included, and the
   configured `maxCalls` limit still refuses over-bound measured usage; the page reports the measured counts it
   returned in `cost.units`. With a host cost authority the call also requires a finite USD microdollar bound within
   the current ceiling; a refusal after a metered read names the actual units and the unknown USD price and never
-  retries automatically. All four sources are personal: mentions and the timeline are mixed with the account's own or
-  protected posts, and bookmarks and direct messages are private. Only a new post is public.
+  retries automatically. Five sources are `private: true`: mentions and the timeline are mixed with the account's own
+  or protected posts, and bookmarks, direct messages and owned lists are private. `x.trends` is public topic data, and a
+  new post is public.
 - **Treats every post as data.** X content is `trust: "untrusted"`, and a post that holds a secret is refused before it
   reaches a consumer.
 
@@ -92,10 +95,10 @@ call is metered, and `read-only` refuses every change.
 - **Not for:** a general-purpose X client, a credential store, X's own tools or their billing, or the plugin standard
   itself. `plugin-contract` holds the standard and its registration; X's hosted MCP server at
   `https://api.x.com/mcp` owns the 101 tools, and OpenCode holds each alias's OAuth token.
-- **Publishes:** `v0.0.10`, a release for OpenCode 2.6.7, with contract capabilities wire version 2. The release
-  names `we-the-rebel-alliance-x-plugin-0.0.10.tgz`, `conformance.json` as the `plugin-kit` conformance report for
-  plugin-contract `v0.8.1`, and `SHA256SUMS` with the SHA-256 digest of each.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.8.1`, pinned by tag in `package.json` and bundled
+- **Publishes:** `v0.0.11`, a release for OpenCode 2.6.7, with contract capabilities wire version 2. The release
+  names `we-the-rebel-alliance-x-plugin-0.0.11.tgz`, `conformance.json` as the `plugin-kit` conformance report for
+  plugin-contract `v0.8.3`, and `SHA256SUMS` with the SHA-256 digest of each.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.8.3`, pinned by tag in `package.json` and bundled
   into `dist/index.js`; OpenCode's plugin API from the host; and X's hosted MCP server at `https://api.x.com/mcp`,
   whose 101 tools it passes through.
 - **Run by:** the OpenCode hosts that install it: the host in an app profile and a person's own OpenCode. `deploy` does
@@ -105,36 +108,36 @@ call is metered, and `read-only` refuses every change.
 
 Hosts can load `./package.json` and `./presentation.v1.json` from the installed package without starting the plugin.
 Use `./icon.svg`, `./icon-128.png` or `./icon-256.png` for the plugin. Supply your own product name, logo and theme through
-[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.8.1/docs/reference/presentation.md).
+[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.8.3/docs/reference/presentation.md).
 The host chooses an available account method and verifies the selected account after approval.
 Show only the scopes the current connection requests, then the scopes the provider actually grants.
 
 ## Highlights
 
 - **X's tools, passed through.** The plugin neither wraps nor proxies a vendor tool: OpenCode runs it on the alias's
-  server, and the plugin classifies it for access. Every vendor read asks because every call is metered, and every
-  restored raw write, send, delete, export and admin tool asks every time through the per-call classifier. The seven
-  vendor tools that belong to a declared action ask every time; the action shows more before you decide. A commit's own
-  fresh inner call id is allowed once and released, so the commit asks once in total. The plugin's own billed reads and
-  commits run on stock OpenCode through the contract's forced permission question and plugin-local journal.
+  server, and the plugin classifies it for access. Permissions are allow-by-default under `all`; `ask-changes` asks
+  before mutating methods and raw mutations, `read-only` denies them, and user OpenCode rules and `effect: "deny"` always
+  apply. The nine vendor tools that belong to a declared action are routed to those actions. A commit's own fresh inner
+  call id is allowed once and released, so the commit asks once in total under `ask-changes`. The plugin's own billed
+  reads and commits run on stock OpenCode through generated rules and the plugin-local journal.
 - **Three feeds, one method.** `events_list` reads `mentions`, `bookmarks` or `timeline`, chosen by `source`, and every
   page carries the signed-in owner, its cursor and its measured cost units without a dollar claim. A cursor is bound to
   the plugin, the feed and the account, so one from another feed or account is `CURSOR_INVALID`.
 - **One alias, one server.** Each account is an MCP server, `x` or `x-<alias>`, so OpenCode keeps each OAuth session and
   each tool rule apart.
 - **Three access levels.** `all`, `ask-changes` and `read-only`, generated into every agent as OpenCode permission rules.
-  Every billed read and every plugin change asks even under `all`; restored raw writes ask every time through the
-  per-call classifier, and `read-only` refuses every change.
+  `all` is allow-by-default for every non-denied method, `ask-changes` asks before mutating methods, and `read-only`
+  denies them; explicit user rules and `effect: "deny"` always apply.
 - **No credential in the plugin.** OpenCode holds each server's OAuth, and the plugin stores no token and prints no
   provider body.
-- **Metered reads, counted.** A page, probe and `accounts_list` report the measured posts, authors, users and
-  conversations X returned; all four sources declare `cost: { class: "metered" }` with no price units, the plugin leaves
-  `usd` and `usd_micros` out because effective per-call USD depends on app type and 24-hour UTC deduplication (see
-  `fixtures/pricing.json`, retrieved `2026-12-27`), and no count is converted to dollars. The
+- **Metered reads, counted.** A page, probe, snapshot and `accounts_list` report the measured units X returned (posts,
+  authors, users, conversations, trends and lists); all six sources declare `cost: { class: "metered" }` with no price
+  units, the plugin leaves `usd` and `usd_micros` out because effective per-call USD depends on app type and 24-hour UTC
+  deduplication (see `fixtures/pricing.json`, retrieved `2026-12-27`), and no count is converted to dollars. The
   skills state only evidenced costs or disclose the unknown price and bound.
-- **Its own actions, over X's own tools.** Seven preview-then-commit pairs write through the vendor's own tools, so the
-  session's rules still apply to each inner call. Previews are unbilled and work on stock OpenCode; commits work
-  through the contract's permission ask and plugin-local journal. When a host supplies reviewed pricing, a commit
+- **Its own actions, over X's own tools.** Thirteen preview-then-commit pairs write through the vendor's own tools, so
+  the session's rules still apply to each inner call. Previews are unbilled and work on stock OpenCode; commits work
+  through generated permission rules and the plugin-local journal. When a host supplies reviewed pricing, a commit
   revalidates the plan's finite USD bound and price provenance against the current ceiling at preflight and dispatch; on
   stock OpenCode the plan's unknown-price cost is accepted and measured usage is checked against the planned unit
   limit when the provider reports it, and a commit without reported usage still succeeds. Contradictory or over-bound
@@ -150,7 +153,7 @@ Stock OpenCode, an X developer app with an OAuth 2.0 client id, and the callback
 
 ```sh
 # Name the app's client id in the plugin's options first; installation has the JSON block.
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.10
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.11
 opencode mcp auth x
 opencode
 ```
@@ -199,7 +202,7 @@ A release is a tag, not an npm package. The Release workflow runs on a `v*` tag,
 and bare-filename `SHA256SUMS`. A second job downloads the published files and runs `sha256sum -c SHA256SUMS` over them.
 The owner pushes the tag; an agent never does.
 
-Install `github:we-the-rebel-alliance/x-plugin#v0.0.10`. [Release](docs/development/release.md) has the steps.
+Install `github:we-the-rebel-alliance/x-plugin#v0.0.11`. [Release](docs/development/release.md) has the steps.
 
 ## Licence
 
@@ -233,6 +236,18 @@ MIT. See [LICENSE](LICENSE).
 | `commit_chat_archive` | write | none | `archive_chat_conversation` |
 | `plan_article_draft` | read | optional | none |
 | `commit_article_draft` | write | none | `article_create_draft` |
+| `trends_list` | read | optional | `get_trends_by_woeid` |
+| `lists_list` | read | optional | `get_users_me`, `get_users_owned_lists` |
+| `plan_post_reply` | read | optional | none |
+| `commit_post_reply` | send | none | `create_posts` |
+| `plan_post_quote` | read | optional | none |
+| `commit_post_quote` | send | none | `create_posts` |
+| `plan_post_edit` | read | optional | none |
+| `commit_post_edit` | send | none | `create_posts` |
+| `plan_chat_unread` | read | optional | none |
+| `commit_chat_unread` | write | none | `mark_chat_conversation_unread` |
+| `plan_chat_unarchive` | read | optional | none |
+| `commit_chat_unarchive` | write | none | `unarchive_chat_conversation` |
 | `mcp:get_broadcast` | read | optional | `get_broadcast` |
 | `mcp:get_broadcast_chat` | read | optional | `get_broadcast_chat` |
 | `mcp:get_chat_conversation` | read | optional | `get_chat_conversation` |
@@ -343,6 +358,8 @@ MIT. See [LICENSE](LICENSE).
 | `x.bookmarks` | events | `bookmark` | `events_list` | social | true | `get_users_me`, `get_users_bookmarks` | metered |
 | `x.timeline` | events | `message` | `events_list` | social | true | `get_users_me`, `get_users_timeline` | metered |
 | `x.dms` | snapshot | `inbox` | `dms_inbox` | chat | true | `get_chat_conversations` | metered |
+| `x.trends` | snapshot | `list` | `trends_list` | social | false | `get_trends_by_woeid` | metered |
+| `x.lists` | snapshot | `list` | `lists_list` | social | true | `get_users_me`, `get_users_owned_lists` | metered |
 
 ### Actions
 
@@ -356,6 +373,11 @@ MIT. See [LICENSE](LICENSE).
 | `x.chat-read` | spend | `plan_chat_read` | `commit_chat_read` |
 | `x.chat-archive` | spend | `plan_chat_archive` | `commit_chat_archive` |
 | `x.article-draft` | spend | `plan_article_draft` | `commit_article_draft` |
+| `x.post-reply` | notify, spend, irreversible | `plan_post_reply` | `commit_post_reply` |
+| `x.post-quote` | notify, spend, irreversible | `plan_post_quote` | `commit_post_quote` |
+| `x.post-edit` | notify, spend, irreversible | `plan_post_edit` | `commit_post_edit` |
+| `x.chat-unread` | spend | `plan_chat_unread` | `commit_chat_unread` |
+| `x.chat-unarchive` | spend | `plan_chat_unarchive` | `commit_chat_unarchive` |
 
 ### Bus events
 
