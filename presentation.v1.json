@@ -25,7 +25,7 @@
   ],
   "connection": {
     "accountLabel": "X account",
-    "instructions": "Check which X account you are connecting. Review the access requested before sign-in; after connection, check the access X actually granted. Reading X mentions, bookmarks, messages, and your home timeline costs roughly $8-$12 per month for a typical account (charged by X per returned post, person, and message), and each post is fetched once and shared by consumers. Every X call is metered and the host asks before each metered call.",
+    "instructions": "Check which X account you are connecting. Review the access requested before sign-in; after connection, check the access X actually granted. Reading X mentions, bookmarks, direct messages, trends, lists, and your home timeline costs roughly $8-$12 per month for a typical account (charged by X per returned post, person, and message), and each post is fetched once and shared by consumers. Every X call is metered; access rules and user OpenCode rules decide prompts.",
     "setup": {
       "kind": "provider_registration",
       "audience": "admin"

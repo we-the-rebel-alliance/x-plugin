@@ -1,6 +1,11 @@
 # Changelog
 
-# Changelog
+## [0.0.12] - 2026-12-30
+
+- **Documentation:** aligns `README.md` to the canonical ten-section order, placing `Capabilities` and `Errors` directly after `Documentation`, updates the install pin to `v0.0.12`, and completes the skills for all six sources and thirteen actions with the `v0.8.3` allow-by-default permission wording.
+- **Permissions:** removes stale copy claiming metered reads prompt under `access: "all"` from handler descriptions, the presentation sidecar and comments, matching plugin-contract `v0.8.3` allow-by-default permissions, and removes stale beta host wording from the README and docs.
+- **CI:** pins `reusable-plugin-ci.yml` to commit `b05dc2ef3d171ecce412b4bae157f82f879744ac`, keeping `reusable-plugin-release.yml` pinned at commit `676c58ee37ae4d3661ffca68150f37bfe84adabc`.
+- **Release:** bumps `package.json` and `package-lock.json` to `0.0.12`, refreshes the generated docs, conformance fixture and committed `dist/`.
 
 ## [0.0.11] - 2026-12-30
 

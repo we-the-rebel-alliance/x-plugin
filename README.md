@@ -95,8 +95,8 @@ stricter classes for the guard.
 - **Not for:** a general-purpose X client, a credential store, X's own tools or their billing, or the plugin standard
   itself. `plugin-contract` holds the standard and its registration; X's hosted MCP server at
   `https://api.x.com/mcp` owns the 101 tools, and OpenCode holds each alias's OAuth token.
-- **Publishes:** `v0.0.11`, a release for OpenCode 2.6.7, with contract capabilities wire version 2. The release
-  names `we-the-rebel-alliance-x-plugin-0.0.11.tgz`, `conformance.json` as the `plugin-kit` conformance report for
+- **Publishes:** `v0.0.12`, a release for OpenCode 2.6.7, with contract capabilities wire version 2. The release
+  names `we-the-rebel-alliance-x-plugin-0.0.12.tgz`, `conformance.json` as the `plugin-kit` conformance report for
   plugin-contract `v0.8.3`, and `SHA256SUMS` with the SHA-256 digest of each.
 - **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.8.3`, pinned by tag in `package.json` and bundled
   into `dist/index.js`; OpenCode's plugin API from the host; and X's hosted MCP server at `https://api.x.com/mcp`,
@@ -143,7 +143,7 @@ Show only the scopes the current connection requests, then the scopes the provid
   limit when the provider reports it, and a commit without reported usage still succeeds. Contradictory or over-bound
   usage stays uncertain, keeps its reservation and never retries automatically. The manifest declares each action's combined effects, explicit `reversible: false` with no unproven
   inverse claim, and titles every nested form field. A commit nudges `rpc.x.changed` for each source it changed.
-- **A beta host target.** OpenCode is the host; the manifest records the beta target release and keeps `tested` empty
+- **Host target.** OpenCode is the host; the manifest records the supported target release and keeps `tested` empty
   until a real binary passes. An untested release still starts and reports its untested status.
 
 ## 30-second start
@@ -153,7 +153,7 @@ Stock OpenCode, an X developer app with an OAuth 2.0 client id, and the callback
 
 ```sh
 # Name the app's client id in the plugin's options first; installation has the JSON block.
-opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.11
+opencode plugin add github:we-the-rebel-alliance/x-plugin#v0.0.12
 opencode mcp auth x
 opencode
 ```
@@ -175,38 +175,6 @@ The site is at **https://we-the-rebel-alliance.github.io/x-plugin/**.
 | Development | [Architecture](docs/development/architecture.md), [Testing](docs/development/testing.md), [CI](docs/development/ci.md), [Release](docs/development/release.md) |
 
 The two skills are [x](skills/x/SKILL.md) and [x-write](skills/x-write/SKILL.md).
-
-## Development
-
-Node 24 and Python 3 for the docs site.
-
-```sh
-npm ci --ignore-scripts
-npm run check
-npm run check:brand
-
-python3 -m venv .cache/docs-venv
-.cache/docs-venv/bin/pip install -r docs/requirements.txt
-.cache/docs-venv/bin/mkdocs build --strict
-```
-
-`npm run check` lints, typechecks, runs the brand guard, bundles `dist/index.js`, runs the unit,
-conformance-recording, host and pack tests, then runs `npx plugin-kit check` and `npx plugin-kit docs --check`. CI
-rebuilds `dist/` and fails when the committed bundle is stale. [CONTRIBUTING.md](CONTRIBUTING.md) has the layout and
-the pull request rules, and [AGENTS.md](AGENTS.md) is the working guide.
-
-## Release
-
-A release is a tag, not an npm package. The Release workflow runs on a `v*` tag, checks that the tag names
-`package.json`'s version, runs the gate, then publishes a GitHub Release with the packed tarball, the conformance report
-and bare-filename `SHA256SUMS`. A second job downloads the published files and runs `sha256sum -c SHA256SUMS` over them.
-The owner pushes the tag; an agent never does.
-
-Install `github:we-the-rebel-alliance/x-plugin#v0.0.11`. [Release](docs/development/release.md) has the steps.
-
-## Licence
-
-MIT. See [LICENSE](LICENSE).
 
 ## Capabilities
 
@@ -412,3 +380,35 @@ MIT. See [LICENSE](LICENSE).
 | `OPTIONS_INVALID` | the plugin's options do not match their schema |
 | `UNAVAILABLE` | the provider could not be reached |
 <!-- /generated:errors -->
+
+## Development
+
+Node 24 and Python 3 for the docs site.
+
+```sh
+npm ci --ignore-scripts
+npm run check
+npm run check:brand
+
+python3 -m venv .cache/docs-venv
+.cache/docs-venv/bin/pip install -r docs/requirements.txt
+.cache/docs-venv/bin/mkdocs build --strict
+```
+
+`npm run check` lints, typechecks, runs the brand guard, bundles `dist/index.js`, runs the unit,
+conformance-recording, host and pack tests, then runs `npx plugin-kit check` and `npx plugin-kit docs --check`. CI
+rebuilds `dist/` and fails when the committed bundle is stale. [CONTRIBUTING.md](CONTRIBUTING.md) has the layout and
+the pull request rules, and [AGENTS.md](AGENTS.md) is the working guide.
+
+## Release
+
+A release is a tag, not an npm package. The Release workflow runs on a `v*` tag, checks that the tag names
+`package.json`'s version, runs the gate, then publishes a GitHub Release with the packed tarball, the conformance report
+and bare-filename `SHA256SUMS`. A second job downloads the published files and runs `sha256sum -c SHA256SUMS` over them.
+The owner pushes the tag; an agent never does.
+
+Install `github:we-the-rebel-alliance/x-plugin#v0.0.12`. [Release](docs/development/release.md) has the steps.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

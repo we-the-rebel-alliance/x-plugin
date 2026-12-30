@@ -44,7 +44,7 @@ const INPUT: JsonSchema = {
 
 const DESCRIPTION =
   "List this X account's chat conversations as an inbox snapshot: each conversation's id, last change and unread " +
-  "state, newest first. One metered conversations read asks even under all, reports cost.units measured counts with " +
+  "state, newest first. One metered conversations read follows the generated access rules, reports cost.units measured counts with " +
   "no invented price, and reads no message text."
 
 /** The snapshot takes only its fixed source. It has no cursor, window, scope or page parameter. */

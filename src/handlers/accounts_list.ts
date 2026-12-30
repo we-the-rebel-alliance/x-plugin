@@ -50,7 +50,7 @@ interface AccountsListDeps {
 export function accountsListHandler(deps: AccountsListDeps) {
   return {
     description:
-      "List every signed-in X account alias with its user id, handle, name and active state. It makes one metered user read per connected alias, the host asks before this call even under all, and cost.units reports those user units.",
+      "List every signed-in X account alias with its user id, handle, name and active state. It makes one metered user read per connected alias, and cost.units reports those user units.",
     input: EMPTY,
     output: ACCOUNTS_SCHEMA,
     async run(_input: Readonly<Record<string, unknown>>, call: Pick<MethodCall, "account" | "door" | "sessionID" | "signal">) {

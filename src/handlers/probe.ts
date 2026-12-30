@@ -29,8 +29,8 @@ const PROBE_INPUT = {
 } as const
 
 const PROBE_DESCRIPTION =
-  "Read which X account is signed in for this alias and its owner, and nothing else. It makes one metered user read, the " +
-  "host asks before this call even under all, cost.units reports that user unit, and it reads no post, message or bookmark."
+  "Read which X account is signed in for this alias and its owner, and nothing else. It makes one metered user read, " +
+  "cost.units reports that user unit, and it reads no post, message or bookmark."
 
 const isSource = (value: string): value is Feed | typeof DMS | typeof TRENDS | typeof LISTS => (SOURCES as readonly string[]).includes(value)
 

@@ -9,12 +9,16 @@ description: "Before any X change: post, reply, quote, edit, media, poll, bookma
 Tools are `tools.x.<method>` on the `default` alias and `tools["x-work"].<method>` on `work`; the same prefix applies to
 X's vendor MCP tools and the plugin's own methods. This file writes `tools.x.<method>` for brevity.
 
-Make a change only when the person asked for it. The plugin's thirteen supported actions are `plan_post_create`,
-`plan_post_reply`, `plan_post_quote`, `plan_post_edit`, `plan_chat_send`, `plan_bookmark_add`, `plan_bookmark_remove`,
-`plan_chat_read`, `plan_chat_unread`, `plan_chat_archive`, `plan_chat_unarchive` and `plan_article_draft`, each
-committed by the `commit_*` method of the same name, plus `plan_revoke` / `revoke` for one alias's sign-in state. A
-`plan_*` preview writes nothing, reads nothing and costs nothing. A `commit_*` runs the matching X tool with its
-unbilled preview and single-use `planId`.
+Make a change only when the person asked for it. The plugin's thirteen supported actions are `x.revoke`
+(`plan_revoke` / `revoke`), `x.post-create` (`plan_post_create` / `commit_post_create`), `x.post-reply`
+(`plan_post_reply` / `commit_post_reply`), `x.post-quote` (`plan_post_quote` / `commit_post_quote`), `x.post-edit`
+(`plan_post_edit` / `commit_post_edit`), `x.chat-send` (`plan_chat_send` / `commit_chat_send`), `x.bookmark-add`
+(`plan_bookmark_add` / `commit_bookmark_add`), `x.bookmark-remove` (`plan_bookmark_remove` /
+`commit_bookmark_remove`), `x.chat-read` (`plan_chat_read` / `commit_chat_read`), `x.chat-unread`
+(`plan_chat_unread` / `commit_chat_unread`), `x.chat-archive` (`plan_chat_archive` / `commit_chat_archive`),
+`x.chat-unarchive` (`plan_chat_unarchive` / `commit_chat_unarchive`) and `x.article-draft` (`plan_article_draft` /
+`commit_article_draft`). A `plan_*` preview writes nothing, reads nothing and costs nothing. A `commit_*` runs the
+matching X tool with its unbilled preview and single-use `planId`.
 
 Permissions are allow-by-default under `access: all`: every non-denied method runs without a forced prompt, and the
 person's own OpenCode rules still apply. Under `access: ask-changes`, OpenCode asks a fresh confirmation question

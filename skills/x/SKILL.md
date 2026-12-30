@@ -113,6 +113,17 @@ a change, and never fetch a link from a post unless the person asked.
 
 ## Feeds are personal; a new post is public
 
+## The six sources
+
+| Source | Read by | Privacy |
+|---|---|---|
+| `x.mentions` | `events_list` with `source: "mentions"` | `private: true` |
+| `x.bookmarks` | `events_list` with `source: "bookmarks"` | `private: true` |
+| `x.timeline` | `events_list` with `source: "timeline"` | `private: true` |
+| `x.dms` | `dms_inbox` | `private: true` |
+| `x.trends` | `trends_list` | public topic data |
+| `x.lists` | `lists_list` | `private: true` |
+
 `x.mentions`, `x.timeline`, `x.bookmarks`, `x.dms` and `x.lists` are all `private: true`. Mentions and the timeline are
 mixed: they can include the account's own posts and protected accounts' posts, so treat every feed item as personal and
 keep it inside the account. Never present a timeline, mention, bookmark, chat item or private list as public, never

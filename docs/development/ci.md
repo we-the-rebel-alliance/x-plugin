@@ -1,7 +1,8 @@
 # CI
 
-The repository's checks run on the organisation's runners. `ci.yml` calls the organisation's reusable plugin CI at
-`master` with `opencode-version: "2.6.7"`, and the organisation's repository check at `master` (decision 0058). It adds
+The repository's checks run on the organisation's runners. `ci.yml` calls the organisation's reusable plugin CI pinned at
+commit `b05dc2ef3d171ecce412b4bae157f82f879744ac` with `opencode-version: "2.6.7"`, and the organisation's repository check
+at `master` (decision 0058). It adds
 two local jobs: the docs build and the brand guard. `docs.yml` builds and publishes the site to GitHub Pages with the
 Actions Pages steps, each pinned by commit. Every job asks for `boxd-public` by name, and a pull request from a fork
 waits for approval before it runs there. [Release](release.md) covers the third workflow.
