@@ -78,6 +78,29 @@ CI runs that suite through the reusable plugin check in `.github/workflows/ci.ym
 `plugin-kit docs --check`) and installs the pushed commit in OpenCode 2.6.7 (`plugin / install`). The release workflow's
 `verify` job downloads a release's files and runs `sha256sum -c SHA256SUMS` on them.
 
+The host test loads the checkout's committed `dist/index.js` by default, so CI needs no release download or network.
+To run the same host checks against the extracted v0.0.11 release archive entry, verify the exact published digests
+first and then point `X_RELEASE_ENTRY` at the extracted bundle:
+
+```sh
+dir=/tmp/x-plugin-v0.0.11-release
+rm -rf "$dir"
+mkdir -p "$dir"
+gh release download v0.0.11 --repo we-the-rebel-alliance/x-plugin --pattern we-the-rebel-alliance-x-plugin-0.0.11.tgz --pattern conformance.json --pattern SHA256SUMS --dir "$dir"
+printf '%s  %s\n%s  %s\n%s  %s\n' \
+  7018a84425d39f6d60bc80e729bba0a80fe9501c27a612fa74c86e6df5446398 conformance.json \
+  47a6a6eb30ca3dcb553997b913fb7bced21bd4dfd239210ee790126d56518ac8 SHA256SUMS \
+  ef945f0d4d3177d612759d1557839296700cc6ba4c2cd1bceb37a849b685ceac we-the-rebel-alliance-x-plugin-0.0.11.tgz | (cd "$dir" && sha256sum -c -)
+(cd "$dir" && sha256sum -c SHA256SUMS)
+test "$(tar -tzf "$dir/we-the-rebel-alliance-x-plugin-0.0.11.tgz" | wc -l)" -eq 11
+tar -xzf "$dir/we-the-rebel-alliance-x-plugin-0.0.11.tgz" -C "$dir"
+ln -s "$PWD/node_modules" "$dir/package/node_modules"
+X_RELEASE_ENTRY="$dir/package/dist/index.js" npx vitest run test/host/release-paths.test.ts
+```
+
+The archive's 11 entries are the published files; the exact archive digest, the `SHA256SUMS` digest and the
+`conformance.json` digest pin the download before the extracted entry runs.
+
 Limits of this fixture: the stand-in applies the documented answer shapes and refusal rules but is not X, so it cannot
 prove live server idempotency, OAuth, rate limits, effective pricing or network faults. A restart reopens the durable
 journal and constructs fresh plugin and host instances in one test process; it is not an operating-system process crash

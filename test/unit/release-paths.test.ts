@@ -12,17 +12,31 @@ import { createRegisterFixture } from "../support/register-host.js"
 
 const ARTICLE = { blocks: [{ key: "block_one", text: "Why evals matter.", type: "unstyled" }], entities: [] }
 const CONVERSATION = "g1w2x3y4z5"
+const DIRECT_CONVERSATION = "1001-1002"
+const ARCHIVED_CONVERSATION = "garchived123"
 const MESSAGE = "message_once_1"
 const SINCE = "2026-11-01T00:00:00.000Z"
+
+interface ExpectedEffect {
+  readonly operation: string
+  readonly target: string
+  readonly reference?: string
+}
 
 interface ActionCase {
   readonly action: string
   readonly preview: string
   readonly commit: string
   readonly input: Readonly<Record<string, unknown>>
-  readonly operation: string
-  readonly target: (output: Readonly<Record<string, unknown>>) => string
-  readonly reference?: string
+  readonly effect: ExpectedEffect
+  readonly outputTarget: string
+  readonly outputReference?: string
+  readonly transition?: {
+    readonly conversationId: string
+    readonly field: "unread" | "archived"
+    readonly before: boolean
+    readonly after: boolean
+  }
 }
 
 const ACTIONS: readonly ActionCase[] = [
@@ -31,100 +45,104 @@ const ACTIONS: readonly ActionCase[] = [
     preview: "plan_post_create",
     commit: "commit_post_create",
     input: { text: "Post only once." },
-    operation: "create_posts",
-    target: (output) => output["id"] as string,
+    effect: { operation: "create_posts", target: "9901" },
+    outputTarget: "id",
   },
   {
     action: "x.post-reply",
     preview: "plan_post_reply",
     commit: "commit_post_reply",
     input: { text: "Reply only once.", reply_to: "9101" },
-    operation: "create_posts",
-    target: (output) => output["id"] as string,
-    reference: "9101",
+    effect: { operation: "create_posts", target: "9901", reference: "9101" },
+    outputTarget: "id",
+    outputReference: "reply_to",
   },
   {
     action: "x.post-quote",
     preview: "plan_post_quote",
     commit: "commit_post_quote",
     input: { text: "Quote only once.", quote: "9101" },
-    operation: "create_posts",
-    target: (output) => output["id"] as string,
-    reference: "9101",
+    effect: { operation: "create_posts", target: "9901", reference: "9101" },
+    outputTarget: "id",
+    outputReference: "quote",
   },
   {
     action: "x.post-edit",
     preview: "plan_post_edit",
     commit: "commit_post_edit",
     input: { text: "Edit only once.", edit_previous_post_id: "9101" },
-    operation: "create_posts",
-    target: (output) => output["id"] as string,
-    reference: "9101",
+    effect: { operation: "create_posts", target: "9901", reference: "9101" },
+    outputTarget: "id",
+    outputReference: "edit_previous_post_id",
   },
   {
     action: "x.chat-send",
     preview: "plan_chat_send",
     commit: "commit_chat_send",
     input: { conversation_id: CONVERSATION, message_id: MESSAGE, text: "Send only once." },
-    operation: "send_chat_message",
-    target: (output) => output["conversation_id"] as string,
-    reference: MESSAGE,
+    effect: { operation: "send_chat_message", target: CONVERSATION, reference: MESSAGE },
+    outputTarget: "conversation_id",
+    outputReference: "message_id",
   },
   {
     action: "x.bookmark-add",
     preview: "plan_bookmark_add",
     commit: "commit_bookmark_add",
     input: { post_id: "9201" },
-    operation: "create_users_bookmark",
-    target: (output) => output["post_id"] as string,
+    effect: { operation: "create_users_bookmark", target: "9201" },
+    outputTarget: "post_id",
   },
   {
     action: "x.bookmark-remove",
     preview: "plan_bookmark_remove",
     commit: "commit_bookmark_remove",
     input: { post_id: "9101" },
-    operation: "delete_users_bookmark",
-    target: (output) => output["post_id"] as string,
+    effect: { operation: "delete_users_bookmark", target: "9101" },
+    outputTarget: "post_id",
   },
   {
     action: "x.chat-read",
     preview: "plan_chat_read",
     commit: "commit_chat_read",
     input: { conversation_id: CONVERSATION },
-    operation: "mark_chat_conversation_read",
-    target: (output) => output["conversation_id"] as string,
+    effect: { operation: "mark_chat_conversation_read", target: CONVERSATION },
+    outputTarget: "conversation_id",
+    transition: { conversationId: CONVERSATION, field: "unread", before: true, after: false },
   },
   {
     action: "x.chat-archive",
     preview: "plan_chat_archive",
     commit: "commit_chat_archive",
     input: { conversation_id: CONVERSATION },
-    operation: "archive_chat_conversation",
-    target: (output) => output["conversation_id"] as string,
+    effect: { operation: "archive_chat_conversation", target: CONVERSATION },
+    outputTarget: "conversation_id",
+    transition: { conversationId: CONVERSATION, field: "archived", before: false, after: true },
   },
   {
     action: "x.chat-unread",
     preview: "plan_chat_unread",
     commit: "commit_chat_unread",
-    input: { conversation_id: CONVERSATION },
-    operation: "mark_chat_conversation_unread",
-    target: (output) => output["conversation_id"] as string,
+    input: { conversation_id: DIRECT_CONVERSATION },
+    effect: { operation: "mark_chat_conversation_unread", target: DIRECT_CONVERSATION },
+    outputTarget: "conversation_id",
+    transition: { conversationId: DIRECT_CONVERSATION, field: "unread", before: false, after: true },
   },
   {
     action: "x.chat-unarchive",
     preview: "plan_chat_unarchive",
     commit: "commit_chat_unarchive",
-    input: { conversation_id: CONVERSATION },
-    operation: "unarchive_chat_conversation",
-    target: (output) => output["conversation_id"] as string,
+    input: { conversation_id: ARCHIVED_CONVERSATION },
+    effect: { operation: "unarchive_chat_conversation", target: ARCHIVED_CONVERSATION },
+    outputTarget: "conversation_id",
+    transition: { conversationId: ARCHIVED_CONVERSATION, field: "archived", before: true, after: false },
   },
   {
     action: "x.article-draft",
     preview: "plan_article_draft",
     commit: "commit_article_draft",
     input: { title: "Why evals matter", content_state: ARTICLE },
-    operation: "article_create_draft",
-    target: (output) => output["id"] as string,
+    effect: { operation: "article_create_draft", target: "article_9601" },
+    outputTarget: "id",
   },
 ]
 
@@ -152,14 +170,38 @@ function withSyntheticUsage(fixture: Fixture): void {
   }
 }
 
-const expectedEffect = (item: ActionCase, output: Readonly<Record<string, unknown>>) => ({
-  account: "work",
-  operation: item.operation,
-  target: item.target(output),
-  ...(item.reference === undefined ? {} : { reference: item.reference }),
+const expectedEffect = (item: ActionCase, account = "work") => ({
+  account,
+  operation: item.effect.operation,
+  target: item.effect.target,
+  ...(item.effect.reference === undefined ? {} : { reference: item.effect.reference }),
 })
 
+const OWNER_READ_OPERATIONS = new Set(["create_users_bookmark", "delete_users_bookmark"])
+const expectedBills = (item: ActionCase, account = "work") => [
+  ...(OWNER_READ_OPERATIONS.has(item.effect.operation) ? [{ account, tool: "get_users_me", units: [{ per: "user", count: 1 }] }] : []),
+  { account, tool: item.effect.operation, units: USAGE_BY_TOOL[item.effect.operation]! },
+]
+
 const snapshot = (fixture: Fixture) => JSON.stringify({ work: fixture.fake.state("work"), personal: fixture.fake.state("personal") })
+
+const expectTransition = (fixture: Fixture, item: ActionCase, stage: "before" | "after") => {
+  if (item.transition === undefined) return
+  const held = fixture.fake.state("work").conversations.find((conversation) => conversation.id === item.transition!.conversationId)
+  expect(held, `${item.action} ${stage} conversation`).toBeDefined()
+  expect(held?.[item.transition.field], `${item.action} ${stage} ${item.transition.field}`).toBe(
+    stage === "before" ? item.transition.before : item.transition.after,
+  )
+}
+
+const expectOutput = (item: ActionCase, output: Readonly<Record<string, unknown>>, account = "work") => {
+  const effect = expectedEffect(item, account)
+  expect(output["account"]).toBe(account)
+  expect(output[item.outputTarget], `${item.action} output target`).toBe(effect.target)
+  if (item.outputReference !== undefined) {
+    expect(output[item.outputReference], `${item.action} output reference`).toBe(effect.reference)
+  }
+}
 
 async function previewPlan(fixture: Fixture, item: ActionCase, account = "work"): Promise<string> {
   const preview = await fixture.runAction(item.action, "preview", { input: item.input, account })
@@ -224,17 +266,16 @@ describe("account pinning for previews and commits", () => {
       try {
         const workBefore = JSON.stringify(fixture.fake.state("work"))
         const input = item.action === "x.chat-send" ? { ...item.input, conversation_id: "g9a8b7c6d5" } : item.input
-        const personal = { ...item, input }
+        const personal: ActionCase = item.action === "x.chat-send" ? { ...item, input, effect: { ...item.effect, target: "g9a8b7c6d5" } } : { ...item, input }
         const planId = await previewPlan(fixture, personal, "personal")
         const committed = await commitPlan(fixture, personal, planId, "personal")
         expect(committed.ok, `${item.action} personal commit: ${committed.ok ? "" : `${committed.code}: ${committed.message}`}`).toBe(true)
         if (!committed.ok) continue
         const output = (committed.value as { readonly output: Record<string, unknown> }).output
-        expect(output["account"]).toBe("personal")
-        const effects = fixture.fake.effects()
-        expect(effects).toHaveLength(1)
-        expect(effects[0]).toMatchObject({ account: "personal", operation: item.operation })
+        expectOutput(personal, output, "personal")
+        expect(fixture.fake.effects()).toEqual([expectedEffect(personal, "personal")])
         expect(fixture.fake.effects("work")).toEqual([])
+        expect(fixture.fake.billed()).toEqual(expectedBills(personal, "personal"))
         expect(fixture.fake.billed("work")).toEqual([])
         expect(JSON.stringify(fixture.fake.state("work"))).toBe(workBefore)
       } finally {
@@ -253,6 +294,7 @@ describe("once-only writes across restarts", () => {
     let second: Fixture | undefined
     try {
       const initial = snapshot(first)
+      expectTransition(first, item, "before")
       const planId = await previewPlan(first, item)
       expect(first.fake.calls, `${item.action} preview calls`).toEqual([])
       expect(first.fake.effects(), `${item.action} preview effects`).toEqual([])
@@ -263,9 +305,11 @@ describe("once-only writes across restarts", () => {
       expect(committed.ok, `${item.action} commit: ${committed.ok ? "" : `${committed.code}: ${committed.message}`}`).toBe(true)
       if (!committed.ok) return
       const output = (committed.value as { readonly output: Record<string, unknown> }).output
-      expect(output["account"]).toBe("work")
-      expect(first.fake.effects("work")).toEqual([expectedEffect(item, output)])
+      expectOutput(item, output)
+      expect(first.fake.effects("work")).toEqual([expectedEffect(item)])
       expect(first.fake.effects("personal")).toEqual([])
+      expect(first.fake.billed()).toEqual(expectedBills(item, "work"))
+      expectTransition(first, item, "after")
 
       const callsAfterFirst = first.fake.calls.length
       const effectsAfterFirst = first.fake.effects()
@@ -300,6 +344,7 @@ describe("once-only writes across restarts", () => {
     withSyntheticUsage(first)
     let second: Fixture | undefined
     try {
+      expectTransition(first, item, "before")
       const planId = await previewPlan(first, item)
       first.fake.loseNextWriteResponse()
       const lost = await commitPlan(first, item, planId)
@@ -309,11 +354,11 @@ describe("once-only writes across restarts", () => {
         expect(lost.message).toContain("outcome could not be confirmed")
       }
       const effectsAfterLoss = first.fake.effects()
-      expect(effectsAfterLoss).toHaveLength(1)
-      expect(effectsAfterLoss[0]?.account).toBe("work")
-      expect(effectsAfterLoss[0]?.operation).toBe(item.operation)
+      expect(effectsAfterLoss).toEqual([expectedEffect(item)])
       expect(first.fake.effects("personal")).toEqual([])
-      expect(first.fake.calls.filter((entry) => entry.account === "work" && entry.tool === item.operation)).toHaveLength(1)
+      expect(first.fake.billed()).toEqual(expectedBills(item, "work"))
+      expectTransition(first, item, "after")
+      expect(first.fake.calls.filter((entry) => entry.account === "work" && entry.tool === item.effect.operation)).toHaveLength(1)
       expect(first.emitted).toEqual([])
 
       const callsAfterLoss = first.fake.calls.length

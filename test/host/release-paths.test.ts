@@ -6,7 +6,7 @@
 // response stays used, and a mentions cursor resumes without cross-account carry-over. No request leaves the machine.
 import { afterAll, describe, expect, test } from "vitest"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import type { Plugin } from "@opencode/plugin"
 import { OpenCode } from "@opencode/sdk"
@@ -126,7 +126,10 @@ const tools = ["get_users_me", "get_users_mentions", "create_posts", "send_chat_
 ])
 
 async function startHost() {
-  const loaded = (await import(pathToFileURL(join(root, "dist", "index.js")).href)) as { default: Plugin.Plugin }
+  // CI loads the checkout's committed bundle by default; X_RELEASE_ENTRY lets a verified extracted release bundle run
+  // the same host checks, as documented in docs/development/testing.md.
+  const entry = resolve(process.env["X_RELEASE_ENTRY"] ?? join(root, "dist", "index.js"))
+  const loaded = (await import(pathToFileURL(entry).href)) as { default: Plugin.Plugin }
   const definition = loaded.default
   const wrapper: Plugin.Plugin = {
     id: definition.id,

@@ -104,10 +104,15 @@ interface FakeState {
 }
 
 const author = (id: string, username: string) => ({ id, username })
-const fakeConversation = (id: string, updated: string, unread?: boolean, extra: { readonly groupName?: string; readonly participants?: readonly string[] } = {}): FakeConversation => ({
+const fakeConversation = (
+  id: string,
+  updated: string,
+  unread?: boolean,
+  extra: { readonly groupName?: string; readonly participants?: readonly string[]; readonly archived?: boolean } = {},
+): FakeConversation => ({
   id,
   updated,
-  archived: false,
+  archived: extra.archived ?? false,
   ...(unread === undefined ? {} : { unread }),
   ...(extra.groupName === undefined ? {} : { groupName: extra.groupName }),
   ...(extra.participants === undefined ? {} : { participants: extra.participants }),
@@ -155,6 +160,8 @@ function seedAccounts(): Record<string, Account> {
         fakeConversation("g1w2x3y4z5", "2026-11-20T09:30:00.000Z", true, { groupName: "Runbook review", participants: ["1001", "2002"] }),
         // A 1:1 chat's canonical id, and no group name: the read names it from its participants.
         fakeConversation("1001-1002", "2026-11-19T16:05:00.000Z", false, { participants: ["1001", "1002"] }),
+        // An archived chat starts outside the inbox, so unarchive changes it back into the inbox.
+        fakeConversation("garchived123", "2026-11-18T12:00:00.000Z", false, { participants: ["1001"], archived: true }),
       ],
       [
         { id: "900001", name: "Release tracking", description: "Posts about the release train." },
@@ -424,36 +431,48 @@ function writeResult(accounts: Record<string, Account>, account: string, tool: s
     case "mark_chat_conversation_read": {
       const conversationId = input["id"]
       if (typeof conversationId !== "string" || !CONVERSATION_ID.test(conversationId)) throw new Error("the fake X refuses a malformed conversation id")
-      const conversation = held.conversations.find((entry) => entry.id === conversationId)
-      if (conversation === undefined) held.conversations.push(fakeConversation(conversationId, "2026-11-25T12:00:00.000Z", false))
-      else conversation.unread = false
+      let conversation = held.conversations.find((entry) => entry.id === conversationId)
+      if (conversation === undefined) {
+        conversation = fakeConversation(conversationId, "2026-11-25T12:00:00.000Z", true)
+        held.conversations.push(conversation)
+      }
+      conversation.unread = false
       const units = [{ per: "conversation", count: 1 }]
       return { result: answerOf(conversationId), bill: { account, tool, units }, effect: { account, operation: tool, target: conversationId } }
     }
     case "archive_chat_conversation": {
       const conversationId = input["id"]
       if (typeof conversationId !== "string" || !CONVERSATION_ID.test(conversationId)) throw new Error("the fake X refuses a malformed conversation id")
-      const conversation = held.conversations.find((entry) => entry.id === conversationId)
-      if (conversation === undefined) held.conversations.push({ ...fakeConversation(conversationId, "2026-11-25T12:00:00.000Z", false), archived: true })
-      else conversation.archived = true
+      let conversation = held.conversations.find((entry) => entry.id === conversationId)
+      if (conversation === undefined) {
+        conversation = fakeConversation(conversationId, "2026-11-25T12:00:00.000Z", false, { archived: false })
+        held.conversations.push(conversation)
+      }
+      conversation.archived = true
       const units = [{ per: "conversation", count: 1 }]
       return { result: answerOf(conversationId), bill: { account, tool, units }, effect: { account, operation: tool, target: conversationId } }
     }
     case "mark_chat_conversation_unread": {
       const conversationId = input["id"]
       if (typeof conversationId !== "string" || !CONVERSATION_ID.test(conversationId)) throw new Error("the fake X refuses a malformed conversation id")
-      const conversation = held.conversations.find((entry) => entry.id === conversationId)
-      if (conversation === undefined) held.conversations.push(fakeConversation(conversationId, "2026-11-25T12:00:00.000Z", true))
-      else conversation.unread = true
+      let conversation = held.conversations.find((entry) => entry.id === conversationId)
+      if (conversation === undefined) {
+        conversation = fakeConversation(conversationId, "2026-11-25T12:00:00.000Z", false)
+        held.conversations.push(conversation)
+      }
+      conversation.unread = true
       const units = [{ per: "conversation", count: 1 }]
       return { result: answerOf(conversationId), bill: { account, tool, units }, effect: { account, operation: tool, target: conversationId } }
     }
     case "unarchive_chat_conversation": {
       const conversationId = input["id"]
       if (typeof conversationId !== "string" || !CONVERSATION_ID.test(conversationId)) throw new Error("the fake X refuses a malformed conversation id")
-      const conversation = held.conversations.find((entry) => entry.id === conversationId)
-      if (conversation === undefined) held.conversations.push({ ...fakeConversation(conversationId, "2026-11-25T12:00:00.000Z", false), archived: false })
-      else conversation.archived = false
+      let conversation = held.conversations.find((entry) => entry.id === conversationId)
+      if (conversation === undefined) {
+        conversation = fakeConversation(conversationId, "2026-11-25T12:00:00.000Z", false, { archived: true })
+        held.conversations.push(conversation)
+      }
+      conversation.archived = false
       const units = [{ per: "conversation", count: 1 }]
       return { result: answerOf(conversationId), bill: { account, tool, units }, effect: { account, operation: tool, target: conversationId } }
     }
