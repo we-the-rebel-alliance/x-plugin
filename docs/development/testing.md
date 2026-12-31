@@ -59,13 +59,14 @@ against the actual plugin and deterministic stand-ins in `test/support/fake-x.ts
 | `events_list` mentions, bookmarks and timeline cursors | `test/unit/release-paths.test.ts` has one case per feed across an overlapping response, a journal reopen and a cross-account refusal; `test/unit/feed.test.ts` covers the walk and page shapes; `test/host/release-paths.test.ts` resumes a mentions cursor after a host restart |
 | Account selection for a post, reply and direct message | `test/unit/release-paths.test.ts` pins the similar handles AnaWork and AnaPersonal, checks that previews make no provider call or charge, and checks that a declined or cross-account commit makes none |
 
-The stand-in counters are independent of the handler answers. A preview makes zero provider calls, zero effects and zero
-simulated charges. A successful post, chat or Article commit makes one write call, one effect and one bill; a bookmark
-commit also makes its identity read and user bill. A replay after restart makes zero new calls, effects or bills and
-returns the first answer with the same destination ids. A dropped response leaves one accepted effect and one bill, and
-the repeated plan makes zero new calls and reports the uncertain outcome without resubmitting. The host test asserts the
-same zero-diff counters on the bundled plugin. Request and response bodies are not written to any report; counters name
-only the account, tool and effect target or reference.
+The unit stand-in counters are independent of the handler answers. The unit cases assert exact simulated charges: a
+preview makes zero provider calls, zero effects and zero bills; a successful post, chat or Article commit makes one
+write call, one effect and one bill, and a bookmark commit also makes its identity read and user bill. A replay after a
+unit restart makes zero new calls, effects or bills and returns the first answer with the same destination ids. A
+dropped response leaves one accepted effect and one bill, and the repeated unit plan makes zero new calls and reports
+the uncertain outcome without resubmitting. The host test measures provider calls and accepted effects, not simulated
+bills, and asserts zero new calls and zero new effects on replay after restart. Request and response bodies are not
+written to any report; counters name only the account, tool and effect target or reference.
 
 The same checks run through `npm test` and `npm run check`; the focused invocation is:
 
@@ -83,19 +84,26 @@ To run the same host checks against the extracted v0.0.11 release archive entry,
 first and then point `X_RELEASE_ENTRY` at the extracted bundle:
 
 ```sh
+sh -eu <<'SH'
+repo=$PWD
 dir=/tmp/x-plugin-v0.0.11-release
 rm -rf "$dir"
 mkdir -p "$dir"
 gh release download v0.0.11 --repo we-the-rebel-alliance/x-plugin --pattern we-the-rebel-alliance-x-plugin-0.0.11.tgz --pattern conformance.json --pattern SHA256SUMS --dir "$dir"
-printf '%s  %s\n%s  %s\n%s  %s\n' \
-  7018a84425d39f6d60bc80e729bba0a80fe9501c27a612fa74c86e6df5446398 conformance.json \
-  47a6a6eb30ca3dcb553997b913fb7bced21bd4dfd239210ee790126d56518ac8 SHA256SUMS \
-  ef945f0d4d3177d612759d1557839296700cc6ba4c2cd1bceb37a849b685ceac we-the-rebel-alliance-x-plugin-0.0.11.tgz | (cd "$dir" && sha256sum -c -)
-(cd "$dir" && sha256sum -c SHA256SUMS)
+(
+  cd "$dir"
+  printf '%s  %s\n%s  %s\n%s  %s\n' \
+    7018a84425d39f6d60bc80e729bba0a80fe9501c27a612fa74c86e6df5446398 conformance.json \
+    47a6a6eb30ca3dcb553997b913fb7bced21bd4dfd239210ee790126d56518ac8 SHA256SUMS \
+    ef945f0d4d3177d612759d1557839296700cc6ba4c2cd1bceb37a849b685ceac we-the-rebel-alliance-x-plugin-0.0.11.tgz | sha256sum -c -
+  sha256sum -c SHA256SUMS
+)
 test "$(tar -tzf "$dir/we-the-rebel-alliance-x-plugin-0.0.11.tgz" | wc -l)" -eq 11
 tar -xzf "$dir/we-the-rebel-alliance-x-plugin-0.0.11.tgz" -C "$dir"
-ln -s "$PWD/node_modules" "$dir/package/node_modules"
+ln -s "$repo/node_modules" "$dir/package/node_modules"
+cd "$repo"
 X_RELEASE_ENTRY="$dir/package/dist/index.js" npx vitest run test/host/release-paths.test.ts
+SH
 ```
 
 The archive's 11 entries are the published files; the exact archive digest, the `SHA256SUMS` digest and the
