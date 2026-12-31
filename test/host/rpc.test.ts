@@ -152,7 +152,7 @@ describe("the metered routes over RPC on stock 2.6.7", () => {
       permissions: [{ action: "*", resource: "*", effect: "allow" }],
     })
     try {
-      await host.sessions.prompt({ sessionID: fencedMentions.id, text: "activate the conformance plugin", delivery: "queue" }).catch(() => undefined)
+      await host.sessions.prompt({ sessionID: fencedMentions.id, text: "activate the conformance plugin", delivery: "queue", resume: false })
       let active = false
       for (let attempt = 0; attempt < 100 && !active; attempt++) {
         const listed = await host.plugin.list({ location: { directory: work } }).catch(() => ({ data: [] as { id?: string }[] }))

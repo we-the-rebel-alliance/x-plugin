@@ -52,7 +52,7 @@ describe("the shipped skills in the real host", () => {
     })
     const session = await host.sessions.create({ location: { directory: work }, agent: "build", permissions: [] })
     try {
-      await host.sessions.prompt({ sessionID: session.id, text: "activate the conformance plugin", delivery: "queue" }).catch(() => undefined)
+      await host.sessions.prompt({ sessionID: session.id, text: "activate the conformance plugin", delivery: "queue", resume: false })
       let skills: { readonly id: string; readonly name?: string; readonly path?: string; readonly content?: string; readonly description?: string }[] = []
       for (let attempt = 0; attempt < 100; attempt++) {
         const listed = await host.skill.list({ location: { directory: work } }).catch(() => ({ data: [] as { id: string; name?: string; path?: string; content?: string; description?: string }[] }))
