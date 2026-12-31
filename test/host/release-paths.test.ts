@@ -189,7 +189,7 @@ async function startHost() {
     agent: "build",
     permissions: [{ action: "*", resource: "*", effect: "allow" }],
   })
-  await host.sessions.prompt({ sessionID: session.id, text: "activate the conformance plugin", delivery: "queue" }).catch(() => undefined)
+  await host.sessions.prompt({ sessionID: session.id, text: "activate the conformance plugin", delivery: "queue", resume: false })
   let active = false
   for (let attempt = 0; attempt < 100 && !active; attempt += 1) {
     const listed = await host.plugin.list({ location: { directory: work } }).catch(() => ({ data: [] as { id?: string }[] }))
