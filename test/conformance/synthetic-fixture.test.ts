@@ -7,7 +7,11 @@
  * payload changes and read-effect controls fail before dispatch or against the independent expected transition.
  * Pinned v0.8.3's generic worker is not invoked here.
  */
-import { isTrustedSyntheticFixture, syntheticProviderFixture, type SyntheticEffectInput, type SyntheticExpectedEffect, type SyntheticMcpCall, type SyntheticProviderContext } from "@we-the-rebel-alliance/plugin-contract/conformance"
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
+import { isTrustedSyntheticFixture, syntheticProviderFixture, type SyntheticEffectInput, type SyntheticExpectedEffect, type SyntheticMcpCall, type SyntheticProviderContext, type SyntheticProviderFixture, type SyntheticProviderFixtureSpec } from "@we-the-rebel-alliance/plugin-contract/conformance"
 import { describe, expect, test } from "vitest"
 import { manifest } from "../../src/manifest.js"
 import { classifyMcpCall } from "../../src/mcp-classify.js"
@@ -600,12 +604,16 @@ describe("the programmatic X synthetic provider fixture", () => {
     expect(isTrustedSyntheticFixture(createFixture(syntheticProviderFixture))).toBe(true)
     let capturedSpec: Record<string, unknown> | undefined
     let factoryCalls = 0
-    const custom = createFixture((spec) => {
+    let factoryArity = -1
+    const custom = createFixture((...args: [SyntheticProviderFixtureSpec]) => {
       factoryCalls += 1
+      factoryArity = args.length
+      const spec = args[0]
       capturedSpec = spec as unknown as Record<string, unknown>
       return syntheticProviderFixture(spec)
     })
     expect(factoryCalls).toBe(1)
+    expect(factoryArity).toBe(1)
     expect(custom).not.toBe(xSyntheticFixture)
     expect(isTrustedSyntheticFixture(custom)).toBe(true)
     expect(custom.plugin).toBe(X_PLUGIN_NAME)
@@ -621,37 +629,27 @@ describe("the programmatic X synthetic provider fixture", () => {
     expect(capturedSpec!["state"]).toEqual(preFactory.state)
     expect(capturedSpec!["inputs"]).toEqual(preFactory.inputs)
     expect(capturedSpec!["expectedEffects"]).toEqual(preFactory.expectedEffects)
+    expect(Object.isFrozen(capturedSpec)).toBe(true)
+    expect(Object.isFrozen(capturedSpec!["state"])).toBe(true)
+    const capturedState = capturedSpec!["state"] as { readonly accounts: Readonly<Record<string, unknown>> }
+    expect(Object.isFrozen(capturedState.accounts)).toBe(true)
+    expect(Object.isFrozen(capturedState.accounts["work"])).toBe(true)
     const specMcp = capturedSpec!["mcp"] as {
       readonly tools: readonly { readonly name: string }[]
       readonly call: (call: SyntheticMcpCall, context: SyntheticProviderContext) => Promise<unknown>
     }
+    expect(Object.isFrozen(specMcp.tools)).toBe(true)
     expect(specMcp.tools).toHaveLength(101)
     expect(typeof specMcp.call).toBe("function")
-    const callbackState = createXFixtureState() as unknown as Record<string, unknown>
-    const callbackEffects: SyntheticEffectInput[] = []
-    const callbackAnswer = await specMcp.call(
-      { server: "x-work", account: "work", tool: "users_id_block", arguments: { user_id: "2003" } },
-      {
-        state: callbackState,
-        account: "work",
-        credentials: { work: "synthetic-x-work", personal: "synthetic-x-personal" },
-        recordEffect(effect) {
-          callbackEffects.push(effect)
-        },
-      },
-    )
-    expect(callbackAnswer).toEqual(expectedXAnswer("users_id_block", { user_id: "2003" }))
-    expect(callbackEffects).toEqual([{ operation: "x.users_id_block", account: "work", target: "2003", detail: { tool: "users_id_block" } }])
-    expect(atPath(callbackState, ["accounts", "work", "blockedUsers"]).value).toEqual(["2002", "2003"])
-    expect(atPath(callbackState, ["accounts", "personal", "blockedUsers"]).value).toEqual(["2002"])
+    expect(specMcp.call).toBe(callXMcp)
     const specAsk = capturedSpec!["answerAsk"] as (ask: { action: string; resources: readonly string[]; probe: "refusal" | "normal" }) => string
-    expect(typeof specAsk).toBe("function")
+    expect(specAsk).toBe(xAnswerAsk)
     expect(specAsk({ action: "x.commit_post_create", resources: ["*"], probe: "refusal" })).toBe("deny")
     expect(specAsk({ action: "x.commit_post_create", resources: ["*"], probe: "normal" })).toBe("approve")
 
-    expect(() => createFixture(() => ({ kind: "synthetic-provider-fixture" }) as never)).toThrow(/trusted synthetic provider fixture/i)
+    expect(() => createFixture(() => ({ kind: "synthetic-provider-fixture" }) as never)).toThrow(/not frozen/i)
     expect(() => createFixture(() => syntheticProviderFixture({ plugin: "other", accounts: [], state: {}, inputs: {}, expectedEffects: {} }))).toThrow(
-      /returned a fixture for other/i,
+      /plugin.*immutable pre-factory reference/i,
     )
     expect(() =>
       createFixture((spec) =>
@@ -660,7 +658,119 @@ describe("the programmatic X synthetic provider fixture", () => {
           state: { accounts: {} },
         }),
       ),
-    ).toThrow(/differs from the supplied spec/i)
+    ).toThrow(/state.*immutable pre-factory reference/i)
+    expect(() =>
+      createFixture((spec) =>
+        syntheticProviderFixture({
+          ...spec,
+          uncertain: { method: "unexpected_method" },
+        }),
+      ),
+    ).toThrow(/uncertain/i)
+    const frozenCopy = (base: SyntheticProviderFixture, extra: Readonly<Record<string, unknown>> = {}): SyntheticProviderFixture =>
+      deepFreeze({ ...base, ...extra }) as unknown as SyntheticProviderFixture
+    expect(() => createFixture((spec) => frozenCopy(syntheticProviderFixture(spec), { kind: "replacement" }))).toThrow(/unexpected fixture kind/i)
+    expect(() => createFixture((spec) => frozenCopy(syntheticProviderFixture(spec), { extra: null }))).toThrow(/unexpected public field/i)
+    expect(() =>
+      createFixture((spec) => {
+        const copy = { ...syntheticProviderFixture(spec) }
+        Object.defineProperty(copy, "uncertain", { value: Object.freeze({ method: "extra" }), enumerable: false })
+        return Object.freeze(copy)
+      }),
+    ).toThrow(/not an enumerable frozen data property/i)
+    expect(() =>
+      createFixture((spec) => {
+        const copy = { ...syntheticProviderFixture(spec) }
+        Object.defineProperty(copy, Symbol("extra"), { value: true, enumerable: true })
+        return Object.freeze(copy)
+      }),
+    ).toThrow(/symbol key/i)
+    expect(() => createFixture((spec) => frozenCopy(syntheticProviderFixture(spec), { accounts: null }))).toThrow(/accounts.*immutable pre-factory reference/i)
+    expect(() =>
+      createFixture((spec) =>
+        frozenCopy(syntheticProviderFixture(spec), {
+          accounts: deepFreeze([
+            ...(syntheticProviderFixture(spec).accounts as readonly unknown[]),
+            { alias: "other", credential: "synthetic-x-other", profile: {} },
+          ]),
+        }),
+      ),
+    ).toThrow(/accounts.*immutable pre-factory reference/i)
+    expect(() =>
+      createFixture((spec) => {
+        const fixture = syntheticProviderFixture(spec)
+        const copy = { ...fixture }
+        Object.defineProperty(copy, "accounts", {
+          get: () => fixture.accounts,
+          enumerable: true,
+        })
+        return Object.freeze(copy)
+      }),
+    ).toThrow(/accounts is not an enumerable frozen data property/i)
+    expect(() =>
+      createFixture((spec) => {
+        const fixture = syntheticProviderFixture(spec)
+        const copy = { ...fixture }
+        Object.defineProperty(copy, "state", {
+          get: () => fixture.state,
+          enumerable: true,
+        })
+        return Object.freeze(copy)
+      }),
+    ).toThrow(/state is not an enumerable frozen data property/i)
+    expect(() =>
+      createFixture(
+        (spec) =>
+          Object.freeze({
+            ...syntheticProviderFixture(spec),
+            state: Object.freeze(structuredClone(syntheticProviderFixture(spec).state)),
+          }) as unknown as SyntheticProviderFixture,
+      ),
+    ).toThrow(/state.*not frozen/i)
+    expect(() =>
+      createFixture(
+        (spec) =>
+          Object.freeze({
+            ...syntheticProviderFixture(spec),
+            accounts: Object.freeze(syntheticProviderFixture(spec).accounts.map((account) => ({ ...account }))),
+          }) as unknown as SyntheticProviderFixture,
+      ),
+    ).toThrow(/accounts\[\d+\].*not frozen/i)
+    expect(() =>
+      createFixture((spec) => {
+        const fixture = syntheticProviderFixture(spec)
+        const state = { ...(fixture.state as Readonly<Record<string, unknown>>) }
+        Object.defineProperty(state, "hidden", { value: true, enumerable: false })
+        Object.freeze(state)
+        const copy = { ...fixture, state }
+        return deepFreeze(copy)
+      }),
+    ).toThrow(/state\.hidden is not an enumerable frozen data property/i)
+    expect(() =>
+      createFixture((spec) =>
+        frozenCopy(syntheticProviderFixture(spec), {
+          inputs: { ...(syntheticProviderFixture(spec).inputs as Readonly<Record<string, unknown>>), extra: undefined },
+        }),
+      ),
+    ).toThrow(/inputs.*immutable pre-factory reference/i)
+    expect(() => createFixture((spec) => frozenCopy(syntheticProviderFixture(spec), { options: { maxCalls: 3 } }))).toThrow(/options/i)
+    expect(() => createFixture((spec) => frozenCopy(syntheticProviderFixture(spec), { mcpStatus: { "x-work": { status: "connected" } } }))).toThrow(/mcpStatus/i)
+    const defaultControls = createFixture((spec) => frozenCopy(syntheticProviderFixture(spec), { options: {}, mcpStatus: {} }))
+    const defaultControlsFields = defaultControls as unknown as Record<string, unknown>
+    expect(defaultControlsFields["options"]).toEqual({})
+    expect(defaultControlsFields["mcpStatus"]).toEqual({})
+    const controlledWithDefaults = createFixture(
+      (spec) => frozenCopy(syntheticProviderFixture(spec), { options: { maxCalls: 2 }, mcpStatus: { "x-work": { status: "needs_auth", error: "Synthetic sign-in required." } } }),
+      {
+        options: { maxCalls: 2 },
+        mcpStatus: { "x-work": { status: "needs_auth", error: "Synthetic sign-in required." } },
+      },
+    )
+    const controlledWithDefaultsFields = controlledWithDefaults as unknown as Record<string, unknown>
+    expect(controlledWithDefaultsFields["options"]).toEqual({ maxCalls: 2 })
+    expect(controlledWithDefaultsFields["mcpStatus"]).toEqual({
+      "x-work": { status: "needs_auth", error: "Synthetic sign-in required." },
+    })
 
     let controlledSpec: Record<string, unknown> | undefined
     const controlled = createFixture(
@@ -680,5 +790,291 @@ describe("the programmatic X synthetic provider fixture", () => {
     expect(() => createFixture({ options: { nested: { accounts: {} } } })).toThrow(/reserved/i)
     expect(() => createFixture({ mcpStatus: { "x-work": { status: "failed" } as never } })).toThrow(/error is required/i)
     expect(() => createFixture({ mcpStatus: { "x-work": { status: "connected", error: "No." } as never } })).toThrow(/only status/i)
+
+    interface ForeignContract {
+      readonly isTrustedSyntheticFixture: (value: unknown) => boolean
+      readonly syntheticProviderFixture: (spec: SyntheticProviderFixtureSpec) => SyntheticProviderFixture
+    }
+    interface ObservedFixture {
+      readonly serialized: {
+        readonly plugin: string
+        readonly accounts: unknown
+        readonly state: unknown
+        readonly inputs: unknown
+        readonly expectedEffects: unknown
+        readonly uncertain?: unknown
+        readonly mcpTools: readonly { readonly name: string; readonly mutating?: boolean; readonly arguments?: Readonly<Record<string, unknown>> }[]
+        readonly hasFetch: boolean
+        readonly hasAnswerAsk: boolean
+        readonly hasMcp: boolean
+        readonly hasMcpCall: boolean
+      }
+      readonly adapters: {
+        readonly fetch?: ((request: unknown, context: SyntheticProviderContext) => unknown) | undefined
+        readonly answerAsk?: ((ask: { readonly action: string; readonly resources: readonly string[]; readonly probe: string }) => string) | undefined
+        readonly mcpCall?: ((call: SyntheticMcpCall, context: SyntheticProviderContext) => Promise<unknown>) | undefined
+      }
+    }
+    interface ProbeCallbacks {
+      readonly serializeSyntheticFixture: (fixture: unknown) => ObservedFixture
+    }
+    const graphRoot = mkdtempSync(join(tmpdir(), "x-factory-graph-"))
+    try {
+      writeFileSync(join(graphRoot, "package.json"), JSON.stringify({ private: true, type: "module" }))
+      symlinkSync(join(fileURLToPath(new URL("../..", import.meta.url)), "node_modules"), join(graphRoot, "node_modules"), "dir")
+      const contractDist = dirname(fileURLToPath(import.meta.resolve("@we-the-rebel-alliance/plugin-contract/conformance")))
+      const cleanDir = join(graphRoot, "clean")
+      const probeDir = join(graphRoot, "probe")
+      cpSync(contractDist, cleanDir, { recursive: true })
+      cpSync(contractDist, probeDir, { recursive: true })
+      const chunksDirectory = join(probeDir, "chunks")
+      const chunkName = readdirSync(chunksDirectory).find((name) =>
+        readFileSync(join(chunksDirectory, name), "utf8").includes("function serializeSyntheticFixture("),
+      )
+      if (chunkName === undefined) throw new Error("the copied contract has no synthetic fixture chunk")
+      const chunkPath = join(chunksDirectory, chunkName)
+      writeFileSync(chunkPath, `${readFileSync(chunkPath, "utf8")}\nexport { syntheticFixtureSpec, serializeSyntheticFixture };\n`)
+      const clean = (await import(pathToFileURL(join(cleanDir, "conformance.js")).href)) as ForeignContract
+      const probe = (await import(pathToFileURL(join(probeDir, "conformance.js")).href)) as ForeignContract
+      const probeCallbacks = (await import(pathToFileURL(chunkPath).href)) as ProbeCallbacks
+      expect(clean.syntheticProviderFixture).not.toBe(syntheticProviderFixture)
+      expect(probe.syntheticProviderFixture).not.toBe(syntheticProviderFixture)
+      const cleanFixture = createFixture(clean.syntheticProviderFixture)
+      expect(clean.isTrustedSyntheticFixture(cleanFixture)).toBe(true)
+      expect(isTrustedSyntheticFixture(cleanFixture)).toBe(false)
+      expect(cleanFixture.plugin).toBe(X_PLUGIN_NAME)
+      expect(cleanFixture.accounts).toEqual(preFactory.accounts)
+      expect(cleanFixture.state).toEqual(preFactory.state)
+      expect(cleanFixture.inputs).toEqual(preFactory.inputs)
+      expect(cleanFixture.expectedEffects).toEqual(preFactory.expectedEffects)
+
+      let probeSpec: SyntheticProviderFixtureSpec | undefined
+      const probeFixture = createFixture((spec) => {
+        probeSpec = spec
+        return probe.syntheticProviderFixture(spec)
+      })
+      expect(probe.isTrustedSyntheticFixture(probeFixture)).toBe(true)
+      expect(isTrustedSyntheticFixture(probeFixture)).toBe(false)
+      expect(probeSpec).toBeDefined()
+      expect(Object.isFrozen(probeSpec)).toBe(true)
+      expect(probeSpec!.answerAsk).toBe(xAnswerAsk)
+      expect(probeSpec!.mcp?.call).toBe(callXMcp)
+      expect(probeSpec!.mcp?.tools).toEqual(X_MCP_TOOLS)
+      const observed = probeCallbacks.serializeSyntheticFixture(probeFixture)
+      const { mcpTools, hasFetch, hasAnswerAsk, hasMcp, hasMcpCall, ...serializedFields } = observed.serialized
+      expect(serializedFields).toEqual({
+        plugin: X_PLUGIN_NAME,
+        accounts: preFactory.accounts,
+        state: preFactory.state,
+        inputs: preFactory.inputs,
+        expectedEffects: preFactory.expectedEffects,
+      })
+      expect(hasFetch).toBe(false)
+      expect(hasAnswerAsk).toBe(true)
+      expect(hasMcp).toBe(true)
+      expect(hasMcpCall).toBe(true)
+      expect(mcpTools).toEqual(X_MCP_TOOLS)
+      expect(observed.adapters.fetch).toBeUndefined()
+      expect(observed.adapters.answerAsk).toBe(xAnswerAsk)
+      expect(observed.adapters.mcpCall).toBe(callXMcp)
+
+      const callbackState = createXFixtureState() as unknown as Record<string, unknown>
+      const callbackEffects: SyntheticEffectInput[] = []
+      const callbackContext: SyntheticProviderContext = {
+        state: callbackState,
+        account: "work",
+        credentials: { work: "synthetic-x-work", personal: "synthetic-x-personal" },
+        recordEffect(effect) {
+          callbackEffects.push(effect)
+        },
+      }
+      await expect(
+        observed.adapters.mcpCall!(
+          { server: "x-work", account: "work", tool: "users_id_block", arguments: { user_id: "2003" } },
+          callbackContext,
+        ),
+      ).resolves.toEqual(expectedXAnswer("users_id_block", { user_id: "2003" }))
+      expect(callbackEffects).toEqual([{ operation: "x.users_id_block", account: "work", target: "2003", detail: { tool: "users_id_block" } }])
+      expect(atPath(callbackState, ["accounts", "work", "blockedUsers"]).value).toEqual(["2002", "2003"])
+      expect(atPath(callbackState, ["accounts", "personal", "blockedUsers"]).value).toEqual(["2002"])
+      expect(await observed.adapters.answerAsk!({ action: "x.commit_post_create", resources: ["work:*"], probe: "refusal" })).toBe("deny")
+      expect(await observed.adapters.answerAsk!({ action: "x.commit_post_create", resources: ["work:*"], probe: "normal" })).toBe("approve")
+
+      const expectSpecIntact = (spec: SyntheticProviderFixtureSpec | undefined): void => {
+        expect(spec).toBeDefined()
+        expect(Object.isFrozen(spec)).toBe(true)
+        expect(Object.keys(spec!).sort()).toEqual(["accounts", "answerAsk", "expectedEffects", "inputs", "mcp", "plugin", "state"])
+        expect(spec!.plugin).toBe(X_PLUGIN_NAME)
+        expect(spec!.accounts).toEqual(preFactory.accounts)
+        expect(spec!.state).toEqual(preFactory.state)
+        expect(spec!.inputs).toEqual(preFactory.inputs)
+        expect(spec!.expectedEffects).toEqual(preFactory.expectedEffects)
+        expect(spec!.answerAsk).toBe(xAnswerAsk)
+        expect(spec!.mcp?.call).toBe(callXMcp)
+        expect(spec!.mcp?.tools).toEqual(X_MCP_TOOLS)
+        expect(Object.hasOwn(spec!, "fetch")).toBe(false)
+      }
+      expectSpecIntact(probeSpec)
+
+      const combinedProblems = (fixture: SyntheticProviderFixture): string[] => {
+        const problems: string[] = []
+        if (
+          !probe.isTrustedSyntheticFixture(fixture) ||
+          isTrustedSyntheticFixture(fixture) ||
+          clean.isTrustedSyntheticFixture(fixture)
+        ) {
+          return ["trust"]
+        }
+        const result = probeCallbacks.serializeSyntheticFixture(fixture)
+        const { mcpTools: tools, hasFetch: fetchFlag, hasAnswerAsk: askFlag, hasMcp: mcpFlag, hasMcpCall: callFlag, ...fields } = result.serialized
+        if (!sameJson(fields, {
+          plugin: X_PLUGIN_NAME,
+          accounts: preFactory.accounts,
+          state: preFactory.state,
+          inputs: preFactory.inputs,
+          expectedEffects: preFactory.expectedEffects,
+        })) problems.push("public fields")
+        if (!sameJson(tools, X_MCP_TOOLS)) problems.push("mcp tools")
+        if (fetchFlag !== false || result.adapters.fetch !== undefined) problems.push("fetch")
+        if (!askFlag || result.adapters.answerAsk !== xAnswerAsk) problems.push("answerAsk")
+        if (!mcpFlag || !callFlag || result.adapters.mcpCall !== callXMcp) problems.push("mcp callback")
+        return problems
+      }
+      expect(combinedProblems(probeFixture)).toEqual([])
+      expect(combinedProblems(cleanFixture)).toEqual(["trust"])
+
+      const createObserved = (factory: (spec: SyntheticProviderFixtureSpec) => SyntheticProviderFixture) => {
+        let captured: SyntheticProviderFixtureSpec | undefined
+        const fixture = createFixture((spec) => {
+          captured = spec
+          return factory(spec)
+        })
+        expectSpecIntact(captured)
+        return { fixture, spec: captured! }
+      }
+      const expectRefusedKeepingSpec = (
+        factory: (spec: SyntheticProviderFixtureSpec) => SyntheticProviderFixture,
+        pattern: RegExp,
+      ): void => {
+        let captured: SyntheticProviderFixtureSpec | undefined
+        expect(() =>
+          createFixture((spec) => {
+            captured = spec
+            return factory(spec)
+          }),
+        ).toThrow(pattern)
+        expectSpecIntact(captured)
+      }
+
+      const hiddenControls = [
+        {
+          name: "missing mcp",
+          expected: ["mcp callback", "mcp tools"],
+          make: (spec: SyntheticProviderFixtureSpec) => probe.syntheticProviderFixture({ ...spec, mcp: undefined }),
+        },
+        {
+          name: "substituted mcp call",
+          expected: ["mcp callback"],
+          absent: "mcp tools",
+          make: (spec: SyntheticProviderFixtureSpec) =>
+            probe.syntheticProviderFixture({ ...spec, mcp: { tools: spec.mcp?.tools ?? [], call: () => null } }),
+        },
+        {
+          name: "substituted mcp tools",
+          expected: ["mcp tools"],
+          absent: "mcp callback",
+          make: (spec: SyntheticProviderFixtureSpec) =>
+            probe.syntheticProviderFixture({ ...spec, mcp: { tools: [], call: spec.mcp?.call } }),
+        },
+        {
+          name: "unconditional approval",
+          expected: ["answerAsk"],
+          make: (spec: SyntheticProviderFixtureSpec) => probe.syntheticProviderFixture({ ...spec, answerAsk: () => "approve" }),
+        },
+        {
+          name: "missing approval",
+          expected: ["answerAsk"],
+          make: (spec: SyntheticProviderFixtureSpec) => probe.syntheticProviderFixture({ ...spec, answerAsk: undefined }),
+        },
+        {
+          name: "hidden fetch",
+          expected: ["fetch"],
+          make: (spec: SyntheticProviderFixtureSpec) =>
+            probe.syntheticProviderFixture({ ...spec, fetch: () => ({ status: 200, body: {} }) }),
+        },
+      ] as const
+      for (const control of hiddenControls) {
+        const observed = createObserved(control.make)
+        const problems = combinedProblems(observed.fixture)
+        expect(problems, control.name).toContain(control.expected[0])
+        for (const expected of control.expected.slice(1)) expect(problems, control.name).toContain(expected)
+        if ("absent" in control) expect(problems, control.name).not.toContain(control.absent)
+        expectSpecIntact(observed.spec)
+      }
+
+      const unconditionalApproval = createObserved((spec) => probe.syntheticProviderFixture({ ...spec, answerAsk: () => "approve" }))
+      expect(combinedProblems(unconditionalApproval.fixture)).toEqual(["answerAsk"])
+      expect(
+        await probeCallbacks.serializeSyntheticFixture(unconditionalApproval.fixture).adapters.answerAsk!({
+          action: "x.commit_post_create",
+          resources: ["work:*"],
+          probe: "refusal",
+        }),
+      ).toBe("approve")
+      expect(
+        await probeCallbacks.serializeSyntheticFixture(probeFixture).adapters.answerAsk!({
+          action: "x.commit_post_create",
+          resources: ["work:*"],
+          probe: "refusal",
+        }),
+      ).toBe("deny")
+
+      const distinctSubstitution = createObserved((spec) =>
+        probe.syntheticProviderFixture({ ...spec, answerAsk: () => "approve" }),
+      )
+      expect(combinedProblems(distinctSubstitution.fixture)).toEqual(["answerAsk"])
+      expect(distinctSubstitution.spec.answerAsk).toBe(xAnswerAsk)
+      expect(distinctSubstitution.spec.mcp?.call).toBe(callXMcp)
+      expect(distinctSubstitution.spec.mcp?.tools).toEqual(X_MCP_TOOLS)
+      expectSpecIntact(distinctSubstitution.spec)
+      expect(combinedProblems(probeFixture)).toEqual([])
+      expectSpecIntact(probeSpec)
+
+      expectRefusedKeepingSpec(
+        (spec) => frozenCopy(probe.syntheticProviderFixture(spec), { uncertain: { method: "unexpected_method" } }),
+        /uncertain/i,
+      )
+      expectRefusedKeepingSpec((spec) => {
+        const fixture = probe.syntheticProviderFixture(spec)
+        const copy = { ...fixture }
+        Object.defineProperty(copy, "uncertain", { value: Object.freeze({ method: "unexpected_method" }), enumerable: false })
+        return Object.freeze(copy)
+      }, /not an enumerable frozen data property/i)
+      expectRefusedKeepingSpec(
+        (spec) => frozenCopy(probe.syntheticProviderFixture(spec), { uncertain: undefined }),
+        /unexpected public field/i,
+      )
+      expectRefusedKeepingSpec(
+        (spec) =>
+          frozenCopy(probe.syntheticProviderFixture(spec), {
+            accounts: deepFreeze([
+              ...(spec.accounts as readonly unknown[]),
+              { alias: "other", credential: "synthetic-x-other", profile: {} },
+            ]),
+          }),
+        /accounts.*immutable pre-factory reference/i,
+      )
+      expectRefusedKeepingSpec(
+        (spec) =>
+          frozenCopy(probe.syntheticProviderFixture(spec), {
+            state: deepFreeze({ ...(spec.state as Readonly<Record<string, unknown>>), accounts: {} }),
+          }),
+        /state.*immutable pre-factory reference/i,
+      )
+      expectSpecIntact(probeSpec)
+      expect(combinedProblems(probeFixture)).toEqual([])
+    } finally {
+      rmSync(graphRoot, { recursive: true, force: true })
+    }
   })
 })

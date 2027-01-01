@@ -90,9 +90,17 @@ afterAll(() => {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 type SdkHost = Awaited<ReturnType<typeof OpenCode.create>>
+interface HostFailure {
+  readonly tag?: string | undefined
+  readonly type?: string | undefined
+  readonly message: string
+  readonly data?: unknown
+  readonly error?: unknown
+  readonly metadata?: unknown
+}
 type RpcResult =
   | { readonly ok: true; readonly value: unknown }
-  | { readonly ok: false; readonly code: string; readonly message: string }
+  | { readonly ok: false; readonly failure: HostFailure }
 
 interface SyntheticConnection {
   readonly integrationID: string
@@ -228,18 +236,17 @@ function answerPermissions(
   }
 }
 
-function parseFailure(error: unknown): { readonly code: string; readonly message: string } {
-  const held = error as { readonly message?: unknown; readonly data?: unknown; readonly code?: unknown }
-  const data = typeof held?.data === "object" && held.data !== null ? (held.data as Record<string, unknown>) : {}
-  const parts = [held?.message, data["message"], data["next"], String(error)].filter((part): part is string => typeof part === "string")
-  const message = parts.join(" ")
-  const explicit =
-    typeof data["code"] === "string" ? data["code"] : typeof held?.code === "string" ? held.code : undefined
-  const code =
-    explicit ??
-    (/(?:^|\s)([A-Z][A-Z0-9_]+):/.exec(message)?.[1] ??
-      (/permission denied|declined|rejected/i.test(message) ? "PERMISSION_DENIED" : "UNAVAILABLE"))
-  return { code, message }
+function hostFailure(error: unknown): HostFailure {
+  const held = typeof error === "object" && error !== null ? (error as Record<string, unknown>) : {}
+  const message = typeof held["message"] === "string" ? held["message"] : String(error)
+  return {
+    ...(typeof held["_tag"] === "string" ? { tag: held["_tag"] } : {}),
+    ...(typeof held["type"] === "string" ? { type: held["type"] } : {}),
+    message,
+    ...(Object.hasOwn(held, "data") ? { data: held["data"] } : {}),
+    ...(Object.hasOwn(held, "error") ? { error: held["error"] } : {}),
+    ...(Object.hasOwn(held, "metadata") ? { metadata: held["metadata"] } : {}),
+  }
 }
 
 async function startFixtureHost(config: HostOptions): Promise<HostHandle> {
@@ -485,13 +492,15 @@ async function startFixtureHost(config: HostOptions): Promise<HostHandle> {
         const value = typeof answer === "object" && answer !== null && "output" in answer ? (answer as { readonly output: unknown }).output : answer
         return { ok: true, value }
       } catch (error) {
-        return { ok: false, ...parseFailure(error) }
+        return { ok: false, failure: hostFailure(error) }
       }
     }
     const invokeRaw = async (alias: "work" | "personal", toolName: string, args: unknown, sessionID: string): Promise<RpcResult> => {
       const id = toolAction(accountName(X_PLUGIN_NAME, alias), toolName)
       const entry = rawTools.get(id)
-      if (entry === undefined) return { ok: false, code: "UNAVAILABLE", message: `no registered raw tool ${id}` }
+      if (entry === undefined) {
+        return { ok: false, failure: { tag: "HostFixture", type: "missing_raw_tool", message: `no registered raw tool ${id}` } }
+      }
       rawCallSequence += 1
       try {
         const result = await entry.execute(args, {
@@ -507,7 +516,7 @@ async function startFixtureHost(config: HostOptions): Promise<HostHandle> {
           typeof result === "object" && result !== null && "output" in result ? (result as { readonly output: unknown }).output : result
         return { ok: true, value }
       } catch (error) {
-        return { ok: false, ...parseFailure(error) }
+        return { ok: false, failure: hostFailure(error) }
       }
     }
     return {
@@ -837,6 +846,144 @@ function asksOf(answerer: PermissionAnswerer, expectedAction: string, expectedRe
   return ask
 }
 
+const pageToken = (value: string): Record<string, unknown> => ({ ["pagination_token"]: value })
+
+const DECLINED_NEXT =
+  "The person declined this change, or cannot be asked in this run. Do not ask again, do not try another tool for the same change, and do not look for another way. Tell the person it was not done."
+const RECONCILIATION_NEXT =
+  "Do not retry automatically. Reconcile the outcome from the provider, then use an authorised status lookup before deciding."
+
+function declinedFailure(action: string): HostFailure {
+  return {
+    tag: "RpcError",
+    type: "failed",
+    message: `PERMISSION_DENIED: ${action} was refused: No reason was given. Next step: ${DECLINED_NEXT}`,
+    data: { code: "PERMISSION_DENIED", next: DECLINED_NEXT },
+  }
+}
+
+function cursorFailure(what: string): HostFailure {
+  const next = "Call events_list without a cursor, with since, to start again."
+  return {
+    tag: "RpcError",
+    type: "failed",
+    message: `CURSOR_INVALID: ${what}. Next step: ${next}`,
+    data: { code: "CURSOR_INVALID", next },
+  }
+}
+
+function cursorCostFailure(what: string): HostFailure {
+  const next = "Do not retry this call automatically. Call events_list without a cursor, with since, to start again."
+  return {
+    tag: "RpcError",
+    type: "failed",
+    message: `CURSOR_INVALID: before this refusal X reported 1 user; X's USD price for these units is unknown; ${what}. Next step: ${next}`,
+    data: { code: "CURSOR_INVALID", next },
+  }
+}
+
+function uncertainPlanFailure(planId: string): HostFailure {
+  return {
+    tag: "RpcError",
+    type: "failed",
+    message: `PLAN_USED: the plan '${planId}' has an uncertain outcome; do not retry or replace it automatically. Next step: ${RECONCILIATION_NEXT}`,
+    data: { code: "PLAN_USED", next: RECONCILIATION_NEXT },
+  }
+}
+
+const EXPECTED_OWNER = { id: "x:@anawork", label: "Ana Work (@anawork)" }
+
+const EXPECTED_EVENT_9001 = {
+  source: "mentions",
+  account: "work",
+  external_id: "9001",
+  kind: "message",
+  occurred_at: "2026-11-18T10:15:00.000Z",
+  thread: "x-conversation:7001",
+  actors: [{ role: "from", id: "x:@kaim", name: "Kai M" }],
+  title: "The queue migration is on for Thursday. The runbook is in the shared space.",
+  text: "The queue migration is on for Thursday. The runbook is in the shared space.",
+  url: "https://x.com/i/status/9001",
+  labels: ["mention"],
+  ids: { post_id: "9001", author_id: "2002", conversation_id: "7001" },
+  hash: "sha256:f45ae6e02a47ccc8afbeba9948d1c5c871e02133bbcca993a6e81a434d182803",
+}
+const EXPECTED_EVENT_9002 = {
+  source: "mentions",
+  account: "work",
+  external_id: "9002",
+  kind: "message",
+  occurred_at: "2026-11-18T10:31:00.000Z",
+  thread: "x-conversation:7001",
+  actors: [{ role: "from", id: "x:@rowanv", name: "Rowan V" }],
+  title: "Rehearsal passed. I will watch the lag after the switch.",
+  text: "Rehearsal passed. I will watch the lag after the switch.",
+  url: "https://x.com/i/status/9002",
+  labels: ["mention"],
+  ids: { post_id: "9002", author_id: "2003", conversation_id: "7001" },
+  hash: "sha256:2ac5683a71e20310d2adeb53fee7a3110bfd36798e70dc168443eacba1e434f5",
+}
+const EXPECTED_EVENT_BOOKMARK_9101 = {
+  source: "bookmarks",
+  account: "work",
+  external_id: "bookmark:9101",
+  kind: "bookmark",
+  occurred_at: "2026-11-19T08:40:00.000Z",
+  thread: "x-conversation:7101",
+  actors: [{ role: "from", id: "x:@kaim", name: "Kai M" }],
+  title: "A bookmarked note on billing units.",
+  text: "A bookmarked note on billing units.",
+  url: "https://x.com/i/status/9101",
+  labels: ["bookmark"],
+  ids: { post_id: "9101", author_id: "2002", conversation_id: "7101" },
+  hash: "sha256:19395ec43da8b09d1a005457851e17376bb64b9993cd512153bd8cb31ee6566f",
+}
+const EXPECTED_EVENT_BOOKMARK_9102 = {
+  source: "bookmarks",
+  account: "work",
+  external_id: "bookmark:9102",
+  kind: "bookmark",
+  occurred_at: "2026-11-19T08:55:00.000Z",
+  thread: "x-conversation:7102",
+  actors: [{ role: "from", id: "x:@rowanv", name: "Rowan V" }],
+  title: "A second bookmarked note on metering.",
+  text: "A second bookmarked note on metering.",
+  url: "https://x.com/i/status/9102",
+  labels: ["bookmark"],
+  ids: { post_id: "9102", author_id: "2003", conversation_id: "7102" },
+  hash: "sha256:d3e6260265317e2a606edfc648ff8a84f1d6042d5489c9558bdccec71080e647",
+}
+const EXPECTED_EVENT_9201 = {
+  source: "timeline",
+  account: "work",
+  external_id: "9201",
+  kind: "message",
+  occurred_at: "2099-01-01T09:05:00.000Z",
+  thread: "x-conversation:7201",
+  actors: [{ role: "from", id: "x:@kaim", name: "Kai M" }],
+  title: "A timeline post about a release.",
+  text: "A timeline post about a release.",
+  url: "https://x.com/i/status/9201",
+  labels: ["timeline"],
+  ids: { post_id: "9201", author_id: "2002", conversation_id: "7201" },
+  hash: "sha256:f7366e9f46f2a793a3c42afdc4ac7c0fff6ccf7ccfa6c86b1982586a28d7ea75",
+}
+const EXPECTED_EVENT_9202 = {
+  source: "timeline",
+  account: "work",
+  external_id: "9202",
+  kind: "message",
+  occurred_at: "2099-01-01T09:20:00.000Z",
+  thread: "x-conversation:7202",
+  actors: [{ role: "from", id: "x:@rowanv", name: "Rowan V" }],
+  title: "A second timeline post, with a link.",
+  text: "A second timeline post, with a link.",
+  url: "https://x.com/i/status/9202",
+  labels: ["timeline"],
+  ids: { post_id: "9202", author_id: "2003", conversation_id: "7202" },
+  hash: "sha256:394b956ec6970a3887b9aa1816d3954ba797598ac53082eb152b1ee8d4361e8f",
+}
+
 function expectedRawEffect(tool: string, target: string, account: "work" | "personal" = "work"): {
   readonly operation: string
   readonly account: string
@@ -868,13 +1015,13 @@ describe("the packed X synthetic fixture host proof", () => {
         const input = structuredClone(xSyntheticFixture.inputs[action.preview]!)
         const invalid = await host.rpc(action.preview, { account: "work", ...input, __undeclared_argument: "sentinel" }, allow)
         expect(invalid.ok, `${action.id} undeclared preview argument`).toBe(false)
-        if (!invalid.ok) expect(invalid.message, action.id).toMatch(/INPUT_INVALID|breaks its schema|declared argument|unexpected|unrecognized|invalid/i)
+        if (!invalid.ok) expect(invalid.failure, action.id).toEqual({ tag: "RpcError", type: "rpc.invalid_input", message: "input: Unrecognized key: \"__undeclared_argument\"" })
         expect(provider.attempts, `${action.id} invalid preview attempts`).toEqual([])
         expect(provider.effects, `${action.id} invalid preview effects`).toEqual([])
         expect(provider.state, `${action.id} invalid preview state`).toEqual(initial)
 
         const preview = await host.rpc(action.preview, { account: "work", ...input }, allow)
-        expect(preview.ok, `${action.id} preview: ${preview.ok ? "" : preview.message}`).toBe(true)
+        expect(preview.ok, `${action.id} preview: ${preview.ok ? "" : preview.failure.message}`).toBe(true)
         if (!preview.ok) continue
         expect(provider.attempts, `${action.id} preview attempts`).toEqual([])
         expect(provider.effects, `${action.id} preview effects`).toEqual([])
@@ -902,7 +1049,7 @@ describe("the packed X synthetic fixture host proof", () => {
         }
         asksOf(commitAnswerer, commitAction, expectedActionResources(action.commit))
         expect(commitAnswerer.replies()).toEqual([{ requestID: commitAnswerer.asks()[0]!.id, decision: "once" }])
-        expect(commit.ok, `${action.id} commit: ${commit.ok ? "" : commit.message}`).toBe(true)
+        expect(commit.ok, `${action.id} commit: ${commit.ok ? "" : commit.failure.message}`).toBe(true)
         if (!commit.ok) continue
         const tool = actionTool[action.id]!
         const expectedEffect = X_EXPECTED_EFFECTS[action.commit]!
@@ -997,7 +1144,7 @@ describe("the packed X synthetic fixture host proof", () => {
       const invalid = await host.rpc("plan_revoke", { account: "work", ...input, __undeclared_argument: "sentinel" }, allow)
       expect(invalid.ok).toBe(false)
       const preview = await host.rpc("plan_revoke", { account: "work", ...input }, allow)
-      expect(preview.ok, preview.ok ? "" : preview.message).toBe(true)
+      expect(preview.ok, preview.ok ? "" : preview.failure.message).toBe(true)
       if (!preview.ok) return
       const previewRecord = preview.value as { readonly planId?: unknown } & Record<string, unknown>
       const { planId: minted, ...previewAnswer } = previewRecord
@@ -1027,7 +1174,7 @@ describe("the packed X synthetic fixture host proof", () => {
       }
       asksOf(refuser, "x.revoke", ["work:*"])
       expect(refused.ok).toBe(false)
-      if (!refused.ok) expect(refused.code).toBe("PERMISSION_DENIED")
+      if (!refused.ok) expect(refused.failure).toEqual(declinedFailure("x.revoke"))
       expect(provider.attempts).toEqual(attemptsBefore)
       expect(provider.effects).toEqual(effectsBefore)
       expect(provider.state).toEqual(stateBefore)
@@ -1049,7 +1196,7 @@ describe("the packed X synthetic fixture host proof", () => {
         await approver.stop()
       }
       asksOf(approver, "x.revoke", ["work:*"])
-      expect(commit.ok, commit.ok ? "" : commit.message).toBe(true)
+      expect(commit.ok, commit.ok ? "" : commit.failure.message).toBe(true)
       if (!commit.ok) return
       commitValue = commit.value
       expect(commitValue).toEqual({ output: { account: "work", revoked: true }, trust: "untrusted" })
@@ -1074,7 +1221,7 @@ describe("the packed X synthetic fixture host proof", () => {
       }
       asksOf(replayRefuser, "x.revoke", ["work:*"])
       expect(refusedReplay.ok).toBe(false)
-      if (!refusedReplay.ok) expect(refusedReplay.code).toBe("PERMISSION_DENIED")
+      if (!refusedReplay.ok) expect(refusedReplay.failure).toEqual(declinedFailure("x.revoke"))
       expect(provider.attempts).toEqual(attemptsBefore)
       expect(provider.effects).toEqual(effectsBefore)
       expect(provider.state).toEqual(stateBefore)
@@ -1088,7 +1235,7 @@ describe("the packed X synthetic fixture host proof", () => {
         await replayApprover.stop()
       }
       asksOf(replayApprover, "x.revoke", ["work:*"])
-      expect(replay.ok, replay.ok ? "" : replay.message).toBe(true)
+      expect(replay.ok, replay.ok ? "" : replay.failure.message).toBe(true)
       if (replay.ok) expect(replay.value).toEqual(commitValue)
       expect(provider.attempts).toEqual(attemptsBefore)
       expect(provider.effects).toEqual(effectsBefore)
@@ -1172,7 +1319,7 @@ describe("the packed X synthetic fixture host proof", () => {
         await answerer.stop()
       }
       asksOf(answerer, "x.revoke", ["work:*"])
-      expect(replay.ok, replay.ok ? "" : replay.message).toBe(true)
+      expect(replay.ok, replay.ok ? "" : replay.failure.message).toBe(true)
       if (replay.ok) expect(replay.value).toEqual(commitValue)
       expect(provider.attempts).toEqual(attemptsBeforeReplay)
       expect(provider.effects).toEqual(effectsBeforeReplay)
@@ -1194,7 +1341,7 @@ describe("the packed X synthetic fixture host proof", () => {
       const allow = await host.session(OPEN)
       const input = structuredClone(xSyntheticFixture.inputs["plan_bookmark_add"]!)
       const preview = await host.rpc("plan_bookmark_add", { account: "work", ...input }, allow)
-      expect(preview.ok, preview.ok ? "" : preview.message).toBe(true)
+      expect(preview.ok, preview.ok ? "" : preview.failure.message).toBe(true)
       if (!preview.ok) return
       const planId = (preview.value as { readonly planId?: unknown }).planId
       expect(typeof planId).toBe("string")
@@ -1218,7 +1365,7 @@ describe("the packed X synthetic fixture host proof", () => {
       }
       asksOf(rejecter, "x.commit_bookmark_add", expectedActionResources("commit_bookmark_add"))
       expect(declined.ok).toBe(false)
-      if (!declined.ok) expect(declined.code).toBe("PERMISSION_DENIED")
+      if (!declined.ok) expect(declined.failure).toEqual(declinedFailure("x.commit_bookmark_add"))
       expect(provider.attempts, "declined commit reached the provider").toEqual([])
       expect(provider.effects, "declined commit recorded an effect").toEqual([])
       expect(provider.state, "declined commit changed state").toEqual(initial)
@@ -1237,7 +1384,7 @@ describe("the packed X synthetic fixture host proof", () => {
         await approver.stop()
       }
       asksOf(approver, "x.commit_bookmark_add", expectedActionResources("commit_bookmark_add"))
-      expect(approved.ok, approved.ok ? "" : approved.message).toBe(true)
+      expect(approved.ok, approved.ok ? "" : approved.failure.message).toBe(true)
       if (!approved.ok) return
       expect(provider.attempts).toEqual(expectedAttempts("x.bookmark-add", input))
       expect(provider.effects).toEqual([
@@ -1271,7 +1418,7 @@ describe("the packed X synthetic fixture host proof", () => {
       }
       asksOf(rejectReplay, "x.commit_bookmark_add", expectedActionResources("commit_bookmark_add"))
       expect(refusedReplay.ok).toBe(false)
-      if (!refusedReplay.ok) expect(refusedReplay.code).toBe("PERMISSION_DENIED")
+      if (!refusedReplay.ok) expect(refusedReplay.failure).toEqual(declinedFailure("x.commit_bookmark_add"))
       expect(provider.attempts).toEqual(attemptsAfter)
       expect(provider.effects).toEqual(effectsAfter)
       expect(provider.state).toEqual(stateAfter)
@@ -1290,7 +1437,7 @@ describe("the packed X synthetic fixture host proof", () => {
         await allowReplay.stop()
       }
       asksOf(allowReplay, "x.commit_bookmark_add", expectedActionResources("commit_bookmark_add"))
-      expect(allowedReplay.ok, allowedReplay.ok ? "" : allowedReplay.message).toBe(true)
+      expect(allowedReplay.ok, allowedReplay.ok ? "" : allowedReplay.failure.message).toBe(true)
       if (allowedReplay.ok) expect(allowedReplay.value).toEqual(approved.value)
       expect(provider.attempts).toEqual(attemptsAfter)
       expect(provider.effects).toEqual(effectsAfter)
@@ -1333,7 +1480,7 @@ describe("the packed X synthetic fixture host proof", () => {
         }
         asksOf(refuserBefore, action)
         expect(refusedBefore.ok, `${spec.name} refused before write`).toBe(false)
-        if (!refusedBefore.ok) expect(refusedBefore.code).toBe("PERMISSION_DENIED")
+        if (!refusedBefore.ok) expect(refusedBefore.failure).toEqual({ tag: "Permission.DeclinedError", message: "" })
         expect(provider.attempts).toEqual([])
         expect(provider.effects).toEqual([])
         expect(provider.state).toEqual(initial)
@@ -1353,7 +1500,7 @@ describe("the packed X synthetic fixture host proof", () => {
         }
         asksOf(approver, action)
         expect(approver.replies()).toEqual([{ requestID: approver.asks()[0]!.id, decision: "once" }])
-        expect(approved.ok, `${spec.name} approved: ${approved.ok ? "" : approved.message}`).toBe(true)
+        expect(approved.ok, `${spec.name} approved: ${approved.ok ? "" : approved.failure.message}`).toBe(true)
         if (!approved.ok) continue
         expect(approved.value).toEqual(expectedXAnswer(spec.name, args))
         const expectedAttemptsTrace: readonly XFixtureAttempt[] = [
@@ -1389,7 +1536,7 @@ describe("the packed X synthetic fixture host proof", () => {
         }
         asksOf(refuserAfter, action)
         expect(refusedAfter.ok, `${spec.name} refused after write`).toBe(false)
-        if (!refusedAfter.ok) expect(refusedAfter.code).toBe("PERMISSION_DENIED")
+        if (!refusedAfter.ok) expect(refusedAfter.failure).toEqual({ tag: "Permission.DeclinedError", message: "" })
         expect(provider.attempts, `${spec.name} trace after refused replay`).toEqual(expectedAttemptsTrace)
         expect(provider.effects, `${spec.name} effects after refused replay`).toEqual([
           { tool: spec.name, account: "work", arguments: args, effect: expectedEffect },
@@ -1417,7 +1564,7 @@ describe("the packed X synthetic fixture host proof", () => {
         await approver.stop()
       }
       asksOf(approver, personalAction)
-      expect(approved.ok, approved.ok ? "" : approved.message).toBe(true)
+      expect(approved.ok, approved.ok ? "" : approved.failure.message).toBe(true)
       if (approved.ok) expect(approved.value).toEqual(expectedXAnswer("users_id_block", personalArgs))
       expect(provider.attempts).toEqual([
         { server: "x-personal", account: "personal", tool: "users_id_block", arguments: personalArgs, ok: true },
@@ -1454,7 +1601,7 @@ describe("the packed X synthetic fixture host proof", () => {
     try {
       const allow = await host.session(OPEN)
       const preview = await host.rpc("plan_post_create", { account: "work", ...input }, allow)
-      expect(preview.ok, preview.ok ? "" : preview.message).toBe(true)
+      expect(preview.ok, preview.ok ? "" : preview.failure.message).toBe(true)
       if (!preview.ok) return
       planId = String((preview.value as { readonly planId?: unknown }).planId)
       const initial = structuredClone(provider.state) as unknown as XFixtureState
@@ -1476,8 +1623,13 @@ describe("the packed X synthetic fixture host proof", () => {
       asksOf(answerer, "x.commit_post_create", expectedActionResources("commit_post_create"))
       expect(lost.ok).toBe(false)
       if (!lost.ok) {
-        expect(lost.code).toBe("UNAVAILABLE")
-        expect(lost.message).toMatch(/outcome could not be confirmed|UNAVAILABLE/i)
+        expect(lost.failure).toEqual({
+          tag: "RpcError",
+          type: "failed",
+          message:
+            "UNAVAILABLE: commit_post_create was dispatched, but its outcome could not be confirmed: X's create_posts failed: the synthetic X connection closed after the write was applie. Next step: Do not retry automatically. Reconcile the outcome from the provider, then use an authorised status lookup before deciding.",
+          data: { code: "UNAVAILABLE", next: RECONCILIATION_NEXT },
+        })
       }
       expect(provider.attempts).toEqual([
         {
@@ -1523,7 +1675,7 @@ describe("the packed X synthetic fixture host proof", () => {
       expect(replayAnswerer.errors()).toEqual([])
       expect(replay.ok).toBe(false)
       if (!replay.ok) {
-        expect(`${replay.code} ${replay.message}`).toMatch(/PLAN_USED|uncertain outcome|do not retry/i)
+        expect(replay.failure).toEqual(uncertainPlanFailure(planId))
       }
       expect(provider.attempts).toEqual(attemptsAfter)
       expect(provider.effects).toEqual(effectsAfter)
@@ -1556,7 +1708,7 @@ describe("the packed X synthetic fixture host proof", () => {
       expect(answerer.errors()).toEqual([])
       expect(allow).toBeTruthy()
       expect(replay.ok).toBe(false)
-      if (!replay.ok) expect(`${replay.code} ${replay.message}`).toMatch(/PLAN_USED|uncertain outcome|do not retry/i)
+      if (!replay.ok) expect(replay.failure).toEqual(uncertainPlanFailure(planId))
       expect(provider.attempts).toEqual(attemptsBefore)
       expect(provider.effects).toEqual(effectsBefore)
       expect(provider.state).toEqual(appliedState)
@@ -1568,10 +1720,10 @@ describe("the packed X synthetic fixture host proof", () => {
   test("restarts the host for exact events, terminal cursors, time filters, ordered calls and all wrong-owner controls", { timeout: 300_000 }, async () => {
     const feeds = ["mentions", "bookmarks", "timeline"] as const
     type Feed = (typeof feeds)[number]
-    const expectedExternalIds: Readonly<Record<Feed, readonly string[]>> = {
-      mentions: ["9001", "9002"],
-      bookmarks: ["bookmark:9102", "bookmark:9101"],
-      timeline: ["9201", "9202"],
+    const expectedEvents: Readonly<Record<Feed, readonly unknown[]>> = {
+      mentions: [EXPECTED_EVENT_9001, EXPECTED_EVENT_9002],
+      bookmarks: [EXPECTED_EVENT_BOOKMARK_9102, EXPECTED_EVENT_BOOKMARK_9101],
+      timeline: [EXPECTED_EVENT_9201, EXPECTED_EVENT_9202],
     }
     const feedTool: Readonly<Record<Feed, string>> = {
       mentions: "get_users_mentions",
@@ -1591,22 +1743,21 @@ describe("the packed X synthetic fixture host proof", () => {
       const initialState = createXFixtureState() as unknown as Record<string, unknown>
       let firstCursor = ""
       let terminalCursor = ""
-      let firstDays: string[] = []
-      let secondDays: string[] = []
 
       const first = await startFixtureHost({ provider, directory: location })
       try {
         const allow = await first.session(OPEN)
         const page = await first.rpc("events_list", { account: "work", source: feed, since, limit: 1 }, allow)
-        expect(page.ok, `${feed} first page: ${page.ok ? "" : page.message}`).toBe(true)
+        expect(page.ok, `${feed} first page: ${page.ok ? "" : page.failure.message}`).toBe(true)
         if (!page.ok) continue
         const value = page.value as {
-          readonly events: readonly { readonly external_id: string }[]
+          readonly events: readonly unknown[]
+          readonly owner: unknown
           readonly cursor: string
           readonly more: boolean
         }
-        firstDays = value.events.map((event) => event.external_id)
-        expect(firstDays, `${feed} first exact events`).toEqual([expectedExternalIds[feed][0]])
+        expect(value.events, `${feed} first exact events`).toEqual([expectedEvents[feed][0]])
+        expect(value.owner, `${feed} first owner metadata`).toEqual(EXPECTED_OWNER)
         expect(typeof value.cursor).toBe("string")
         expect(value.cursor.length).toBeGreaterThan(0)
         expect(value.more, feed).toBe(true)
@@ -1622,7 +1773,7 @@ describe("the packed X synthetic fixture host proof", () => {
                   server: "x-work",
                   account: "work",
                   tool: feedTool[feed],
-                  arguments: { id: "1001", max_results: 1, ...feedFields, start_time: since, pagination_token: "offset:1" },
+                  arguments: { id: "1001", max_results: 1, ...feedFields, start_time: since, ...pageToken("fixture-page-1") },
                   ok: true,
                 },
               ]
@@ -1634,7 +1785,7 @@ describe("the packed X synthetic fixture host proof", () => {
                     server: "x-work",
                     account: "work",
                     tool: feedTool[feed],
-                    arguments: { id: "1001", max_results: 1, ...feedFields, start_time: since, pagination_token: "offset:1" },
+                    arguments: { id: "1001", max_results: 1, ...feedFields, start_time: since, ...pageToken("fixture-page-1") },
                     ok: true,
                   },
                 ]
@@ -1652,15 +1803,16 @@ describe("the packed X synthetic fixture host proof", () => {
       try {
         const allow = await second.session(OPEN)
         const resumed = await second.rpc("events_list", { account: "work", source: feed, cursor: firstCursor, limit: 1 }, allow)
-        expect(resumed.ok, `${feed} resumed: ${resumed.ok ? "" : resumed.message}`).toBe(true)
+        expect(resumed.ok, `${feed} resumed: ${resumed.ok ? "" : resumed.failure.message}`).toBe(true)
         if (!resumed.ok) continue
         const value = resumed.value as {
-          readonly events: readonly { readonly external_id: string }[]
+          readonly events: readonly unknown[]
+          readonly owner: unknown
           readonly cursor: string
           readonly more: boolean
         }
-        secondDays = value.events.map((event) => event.external_id)
-        expect(secondDays, `${feed} second exact events`).toEqual([expectedExternalIds[feed][1]])
+        expect(value.events, `${feed} second exact events`).toEqual([expectedEvents[feed][1]])
+        expect(value.owner, `${feed} second owner metadata`).toEqual(EXPECTED_OWNER)
         expect(value.cursor.length, feed).toBeGreaterThan(0)
         expect(value.more, feed).toBe(false)
         terminalCursor = value.cursor
@@ -1695,7 +1847,7 @@ describe("the packed X synthetic fixture host proof", () => {
                     server: "x-work",
                     account: "work",
                     tool: feedTool[feed],
-                    arguments: { id: "1001", max_results: 1, ...feedFields, pagination_token: "offset:1" },
+                    arguments: { id: "1001", max_results: 1, ...feedFields, ...pageToken("fixture-page-1") },
                     ok: true,
                   },
                 ]
@@ -1704,8 +1856,18 @@ describe("the packed X synthetic fixture host proof", () => {
         provider.clearLog()
         const wrongAlias = await second.rpc("events_list", { account: "personal", source: feed, cursor: firstCursor, limit: 1 }, allow)
         expect(wrongAlias.ok, `${feed} wrong alias cursor`).toBe(false)
-        if (!wrongAlias.ok) expect(wrongAlias.code).toBe("CURSOR_INVALID")
+        if (!wrongAlias.ok) expect(wrongAlias.failure).toEqual(cursorFailure(`the cursor was not issued by events_list for X's ${feed} and this account`))
         expect(provider.attempts, `${feed} wrong alias calls`).toEqual([])
+        expect(provider.effects).toEqual([])
+        expect(provider.state).toEqual(initialState)
+
+        provider.clearLog()
+        const wrongAliasTerminal = await second.rpc("events_list", { account: "personal", source: feed, cursor: terminalCursor, limit: 1 }, allow)
+        expect(wrongAliasTerminal.ok, `${feed} wrong alias terminal cursor`).toBe(false)
+        if (!wrongAliasTerminal.ok) {
+          expect(wrongAliasTerminal.failure).toEqual(cursorFailure(`the cursor was not issued by events_list for X's ${feed} and this account`))
+        }
+        expect(provider.attempts, `${feed} wrong alias terminal calls`).toEqual([])
         expect(provider.effects).toEqual([])
         expect(provider.state).toEqual(initialState)
       } finally {
@@ -1717,10 +1879,11 @@ describe("the packed X synthetic fixture host proof", () => {
       try {
         const allow = await third.session(OPEN)
         const terminal = await third.rpc("events_list", { account: "work", source: feed, cursor: terminalCursor, limit: 1 }, allow)
-        expect(terminal.ok, `${feed} terminal resume: ${terminal.ok ? "" : terminal.message}`).toBe(true)
+        expect(terminal.ok, `${feed} terminal resume: ${terminal.ok ? "" : terminal.failure.message}`).toBe(true)
         if (!terminal.ok) continue
-        const value = terminal.value as { readonly events: readonly unknown[]; readonly more: boolean; readonly cursor: string }
+        const value = terminal.value as { readonly events: readonly unknown[]; readonly owner: unknown; readonly more: boolean; readonly cursor: string }
         expect(value.events, `${feed} terminal events`).toEqual([])
+        expect(value.owner, `${feed} terminal owner metadata`).toEqual(EXPECTED_OWNER)
         expect(value.more, feed).toBe(false)
         expect(typeof value.cursor).toBe("string")
         expect(provider.effects).toEqual([])
@@ -1760,7 +1923,7 @@ describe("the packed X synthetic fixture host proof", () => {
         const beforeOwner = structuredClone(ownerProvider.state)
         const wrongOwner = await ownerHost.rpc("events_list", { account: "work", source: feed, cursor: firstCursor, limit: 1 }, allow)
         expect(wrongOwner.ok, `${feed} wrong owner cursor`).toBe(false)
-        if (!wrongOwner.ok) expect(wrongOwner.code).toBe("CURSOR_INVALID")
+        if (!wrongOwner.ok) expect(wrongOwner.failure).toEqual(cursorCostFailure(`the cursor belongs to a different X account owner for alias "work"`))
         expect(ownerProvider.attempts, `${feed} wrong owner calls`).toEqual([
           { server: "x-work", account: "work", tool: "get_users_me", arguments: userFields, ok: true },
         ])
@@ -1770,7 +1933,7 @@ describe("the packed X synthetic fixture host proof", () => {
         ownerProvider.clearLog()
         const wrongOwnerTerminal = await ownerHost.rpc("events_list", { account: "work", source: feed, cursor: terminalCursor, limit: 1 }, allow)
         expect(wrongOwnerTerminal.ok, `${feed} wrong owner terminal cursor`).toBe(false)
-        if (!wrongOwnerTerminal.ok) expect(wrongOwnerTerminal.code).toBe("CURSOR_INVALID")
+        if (!wrongOwnerTerminal.ok) expect(wrongOwnerTerminal.failure).toEqual(cursorFailure(`the cursor belongs to a different X account owner for alias "work"`))
         expect(ownerProvider.attempts, `${feed} wrong owner terminal calls`).toEqual([])
         expect(ownerProvider.effects).toEqual([])
         expect(ownerProvider.state).toEqual(beforeOwner)
@@ -1780,9 +1943,9 @@ describe("the packed X synthetic fixture host proof", () => {
     }
 
     const filteredCases = [
-      { feed: "mentions" as const, since: "2026-11-18T10:20:00.000Z", expectedIds: ["9002"], expectedFeedCallArgs: { id: "1001", max_results: 60, ...feedFields, start_time: "2026-11-18T10:20:00.000Z" } },
-      { feed: "bookmarks" as const, since: "2026-11-19T08:50:00.000Z", expectedIds: ["bookmark:9102"], expectedFeedCallArgs: { id: "1001", max_results: 30, ...feedFields } },
-      { feed: "timeline" as const, since: timelineSince, expectedIds: ["9201", "9202"], expectedFeedCallArgs: { id: "1001", max_results: 100, ...feedFields, start_time: timelineSince } },
+      { feed: "mentions" as const, since: "2026-11-18T10:20:00.000Z", expectedEvents: [EXPECTED_EVENT_9002], expectedFeedCallArgs: { id: "1001", max_results: 60, ...feedFields, start_time: "2026-11-18T10:20:00.000Z" } },
+      { feed: "bookmarks" as const, since: "2026-11-19T08:50:00.000Z", expectedEvents: [EXPECTED_EVENT_BOOKMARK_9102], expectedFeedCallArgs: { id: "1001", max_results: 30, ...feedFields } },
+      { feed: "timeline" as const, since: timelineSince, expectedEvents: [EXPECTED_EVENT_9201, EXPECTED_EVENT_9202], expectedFeedCallArgs: { id: "1001", max_results: 100, ...feedFields, start_time: timelineSince } },
     ]
     for (const entry of filteredCases) {
       const provider = createXFixtureProvider()
@@ -1790,10 +1953,11 @@ describe("the packed X synthetic fixture host proof", () => {
       try {
         const allow = await host.session(OPEN)
         const page = await host.rpc("events_list", { account: "work", source: entry.feed, since: entry.since }, allow)
-        expect(page.ok, `${entry.feed} filtered page: ${page.ok ? "" : page.message}`).toBe(true)
+        expect(page.ok, `${entry.feed} filtered page: ${page.ok ? "" : page.failure.message}`).toBe(true)
         if (!page.ok) continue
-        const value = page.value as { readonly events: readonly { readonly external_id: string }[] }
-        expect(value.events.map((event) => event.external_id), `${entry.feed} time filter events`).toEqual(entry.expectedIds)
+        const value = page.value as { readonly events: readonly unknown[]; readonly owner: unknown }
+        expect(value.events, `${entry.feed} time filter exact events`).toEqual(entry.expectedEvents)
+        expect(value.owner, `${entry.feed} time filter owner metadata`).toEqual(EXPECTED_OWNER)
         expect(provider.effects).toEqual([])
         expect(provider.state).toEqual(createXFixtureState() as unknown as Record<string, unknown>)
         expect(provider.attempts, `${entry.feed} time filter ordered calls`).toEqual([

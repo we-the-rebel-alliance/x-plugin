@@ -32,7 +32,6 @@ import {
   type SyntheticProviderFixture,
   type SyntheticProviderFixtureSpec,
   type SyntheticStateTransition,
-  isTrustedSyntheticFixture,
   syntheticProviderFixture,
 } from "@we-the-rebel-alliance/plugin-contract/conformance"
 
@@ -1626,7 +1625,7 @@ function readFeed(
   let offset = 0
   const token = optionalString(tool, args, "pagination_token")
   if (token !== undefined) {
-    const match = /^offset:(\d+)$/.exec(token)
+    const match = /^fixture-page-(\d+)$/.exec(token)
     if (match === null) throw new Error(`UNAVAILABLE: invalid ${tool} fixture call: pagination_token is malformed`)
     offset = Number(match[1])
   }
@@ -1637,7 +1636,7 @@ function readFeed(
     .filter((post) => startTime === undefined || Date.parse(post.created) >= Date.parse(startTime))
     .filter((post) => endTime === undefined || Date.parse(post.created) < Date.parse(endTime))
   const page = posts.slice(offset, offset + maxResults)
-  const next = offset + page.length < posts.length ? `offset:${offset + page.length}` : undefined
+  const next = offset + page.length < posts.length ? `fixture-page-${offset + page.length}` : undefined
   const expand = args["expansions"] === "author_id"
   const authorIds = expand ? [...new Set(page.map((post) => post.author.id))] : []
   const users = authorIds.flatMap((userId) => {
@@ -1850,6 +1849,8 @@ function checkControls(controls: XFixtureControls): XFixtureControls {
 }
 
 function stableJson(value: unknown): string {
+  if (value === undefined) return "undefined"
+  if (value === null) return "null"
   if (Array.isArray(value)) return `[${value.map((item) => stableJson(item)).join(",")}]`
   if (plain(value)) {
     return `{${Object.keys(value)
@@ -1857,7 +1858,149 @@ function stableJson(value: unknown): string {
       .map((key) => `${JSON.stringify(key)}:${stableJson(value[key])}`)
       .join(",")}}`
   }
-  return JSON.stringify(value) ?? "null"
+  if (typeof value === "number") return Number.isFinite(value) ? JSON.stringify(value) : `number:${String(value)}`
+  if (typeof value === "string" || typeof value === "boolean") return JSON.stringify(value)
+  return `${typeof value}:${String(value)}`
+}
+
+function deepFreezeValue<T>(value: T): T {
+  if (Array.isArray(value)) {
+    for (const item of value) deepFreezeValue(item)
+    return Object.freeze(value) as T
+  }
+  if (plain(value)) {
+    for (const item of Object.values(value)) deepFreezeValue(item)
+    return Object.freeze(value) as T
+  }
+  return value
+}
+
+function frozenDataProblem(value: unknown, where: string, active = new Set<object>()): string | undefined {
+  if (typeof value !== "object" || value === null) return undefined
+  if (active.has(value)) return `${where} contains a cycle`
+  if (!Object.isFrozen(value)) return `${where} is not frozen`
+  if (Array.isArray(value)) {
+    if (Object.getPrototypeOf(value) !== Array.prototype) return `${where} is not an Array instance`
+    const keys = Reflect.ownKeys(value)
+    if (keys.length !== value.length + 1) return `${where} has unexpected own properties`
+    active.add(value)
+    for (let index = 0; index < value.length; index += 1) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(index))
+      if (descriptor === undefined) return `${where}[${index}] is a sparse hole`
+      if (!descriptor.enumerable || !("value" in descriptor) || descriptor.writable !== false || descriptor.configurable !== false) {
+        return `${where}[${index}] is not an enumerable frozen data property`
+      }
+      const nested = frozenDataProblem(descriptor.value, `${where}[${index}]`, active)
+      if (nested !== undefined) return nested
+    }
+    const length = Object.getOwnPropertyDescriptor(value, "length")
+    if (length === undefined || length.enumerable !== false || length.writable !== false || length.configurable !== false) {
+      return `${where}.length is not frozen`
+    }
+    active.delete(value)
+    return undefined
+  }
+  const prototype = Object.getPrototypeOf(value)
+  if (prototype !== Object.prototype && prototype !== null) return `${where} is not a plain object`
+  active.add(value)
+  for (const key of Reflect.ownKeys(value)) {
+    if (typeof key !== "string") return `${where} carries a symbol key`
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    if (descriptor === undefined || !descriptor.enumerable || !("value" in descriptor) || descriptor.writable !== false || descriptor.configurable !== false) {
+      return `${where}.${key} is not an enumerable frozen data property`
+    }
+    const nested = frozenDataProblem(descriptor.value, `${where}.${key}`, active)
+    if (nested !== undefined) return nested
+  }
+  active.delete(value)
+  return undefined
+}
+
+interface ExpectedFixtureCallbacks {
+  readonly answerAsk: SyntheticProviderFixtureSpec["answerAsk"]
+  readonly mcpCall: NonNullable<NonNullable<SyntheticProviderFixtureSpec["mcp"]>["call"]>
+  readonly mcpTools: readonly SyntheticMcpTool[]
+}
+
+interface ExpectedFixtureReference {
+  readonly plugin: SyntheticProviderFixtureSpec["plugin"]
+  readonly accounts: SyntheticProviderFixtureSpec["accounts"]
+  readonly state: SyntheticProviderFixtureSpec["state"]
+  readonly inputs: SyntheticProviderFixtureSpec["inputs"]
+  readonly expectedEffects: SyntheticProviderFixtureSpec["expectedEffects"]
+  readonly uncertain: SyntheticProviderFixtureSpec["uncertain"]
+}
+
+function fixtureReturnProblem(
+  returned: unknown,
+  reference: ExpectedFixtureReference,
+  spec: ExtendedXFixtureSpec,
+  callbacks: ExpectedFixtureCallbacks,
+  controls: XFixtureControls,
+): string | undefined {
+  if (!plain(returned)) return "the factory returned a non-object fixture"
+  const frozen = frozenDataProblem(returned, "returned fixture")
+  if (frozen !== undefined) return frozen
+  if (returned["kind"] !== "synthetic-provider-fixture") return "the factory returned an unexpected fixture kind"
+  const baseKeys = [
+    "kind",
+    "plugin",
+    "accounts",
+    "state",
+    "inputs",
+    "expectedEffects",
+    ...(reference.uncertain === undefined ? [] : ["uncertain"]),
+  ]
+  const allowed = new Set([...baseKeys, "options", "mcpStatus"])
+  for (const key of Object.keys(returned)) {
+    if (!allowed.has(key)) return `the factory returned an unexpected public field ${JSON.stringify(key)}`
+  }
+  for (const key of baseKeys) {
+    if (!Object.hasOwn(returned, key)) return `the factory returned no public field ${JSON.stringify(key)}`
+  }
+  const fields: readonly (readonly [string, unknown])[] = [
+    ["plugin", reference.plugin],
+    ["accounts", reference.accounts],
+    ["state", reference.state],
+    ["inputs", reference.inputs],
+    ["expectedEffects", reference.expectedEffects],
+  ]
+  for (const [field, expected] of fields) {
+    if (stableJson(returned[field]) !== stableJson(expected)) {
+      return `the factory returned ${field} that does not match the immutable pre-factory reference`
+    }
+  }
+  if (reference.uncertain === undefined) {
+    if (Object.hasOwn(returned, "uncertain")) return "the factory returned an uncertain declaration that the fixture did not declare"
+  } else if (stableJson(returned["uncertain"]) !== stableJson(reference.uncertain)) {
+    return "the factory returned uncertain that does not match the immutable pre-factory reference"
+  }
+  const expectedOptions = controls.options ?? {}
+  if (Object.hasOwn(returned, "options") && stableJson(returned["options"]) !== stableJson(expectedOptions)) {
+    return "the factory returned options that do not match the fixture controls"
+  }
+  const expectedMcpStatus = controls.mcpStatus ?? {}
+  if (Object.hasOwn(returned, "mcpStatus") && stableJson(returned["mcpStatus"]) !== stableJson(expectedMcpStatus)) {
+    return "the factory returned mcpStatus that does not match the fixture controls"
+  }
+  if (
+    !Object.isFrozen(spec) ||
+    spec.plugin !== reference.plugin ||
+    stableJson(spec.accounts) !== stableJson(reference.accounts) ||
+    stableJson(spec.state) !== stableJson(reference.state) ||
+    stableJson(spec.inputs) !== stableJson(reference.inputs) ||
+    stableJson(spec.expectedEffects) !== stableJson(reference.expectedEffects) ||
+    (spec.uncertain === undefined ? reference.uncertain !== undefined : stableJson(spec.uncertain) !== stableJson(reference.uncertain)) ||
+    spec.fetch !== undefined ||
+    spec.answerAsk !== callbacks.answerAsk ||
+    spec.mcp?.call !== callbacks.mcpCall ||
+    stableJson(spec.mcp?.tools) !== stableJson(callbacks.mcpTools) ||
+    (controls.options === undefined ? spec.options !== undefined : stableJson(spec.options) !== stableJson(controls.options)) ||
+    (controls.mcpStatus === undefined ? spec.mcpStatus !== undefined : stableJson(spec.mcpStatus) !== stableJson(controls.mcpStatus))
+  ) {
+    return "the pre-factory spec changed before the factory returned"
+  }
+  return undefined
 }
 
 interface ExtendedXFixtureSpec extends SyntheticProviderFixtureSpec {
@@ -1868,53 +2011,51 @@ interface ExtendedXFixtureSpec extends SyntheticProviderFixtureSpec {
 /**
  * Build the trusted fixture with any matching public `syntheticProviderFixture` factory. Passing a newer contract's
  * factory keeps the fixture identity that its `runConformance` consumes, while the pinned v0.8.3 factory ignores the
- * opt-in newer-kit controls. No authority options are added by default.
+ * opt-in newer-kit controls. The reference public data and the spec handed to the factory are separately cloned and
+ * deeply frozen before the factory runs. The caller's injected factory owns trust; this module does not mark a plain
+ * object trusted, copy a trust marker or claim inaccessible adapters were validated.
  */
 export function createFixture(factory?: XFixtureFactory, controls?: XFixtureControls): SyntheticProviderFixture
 export function createFixture(controls: XFixtureControls): SyntheticProviderFixture
 export function createFixture(factoryOrControls: XFixtureFactory | XFixtureControls = syntheticProviderFixture, maybeControls: XFixtureControls = {}): SyntheticProviderFixture {
   const factory = typeof factoryOrControls === "function" ? factoryOrControls : syntheticProviderFixture
   const controls = checkControls(typeof factoryOrControls === "function" ? maybeControls : factoryOrControls)
-  const spec: ExtendedXFixtureSpec = {
+  const reference: ExpectedFixtureReference = deepFreezeValue<ExpectedFixtureReference>({
     plugin: X_PLUGIN_NAME,
     accounts: [
       { alias: "work", credential: "synthetic-x-work", profile: {} },
       { alias: "personal", credential: "synthetic-x-personal", profile: {} },
     ],
-    state: createXFixtureState() as unknown as Record<string, unknown>,
+    state: createXFixtureState() as unknown as SyntheticProviderFixtureSpec["state"],
     inputs: createXFixtureInputs(),
     expectedEffects: clone(X_EXPECTED_EFFECTS),
+    uncertain: undefined,
+  })
+  const callbacks: ExpectedFixtureCallbacks = deepFreezeValue({
     answerAsk: xAnswerAsk,
+    mcpCall: callXMcp,
+    mcpTools: clone(X_MCP_TOOLS),
+  })
+  const spec: ExtendedXFixtureSpec = deepFreezeValue({
+    plugin: reference.plugin,
+    accounts: clone(reference.accounts),
+    state: clone(reference.state),
+    inputs: clone(reference.inputs),
+    expectedEffects: clone(reference.expectedEffects),
+    answerAsk: callbacks.answerAsk,
     mcp: {
-      tools: clone(X_MCP_TOOLS),
-      call: callXMcp,
+      tools: clone(callbacks.mcpTools),
+      call: callbacks.mcpCall,
     },
     ...(controls.options === undefined ? {} : { options: clone(controls.options) }),
     ...(controls.mcpStatus === undefined ? {} : { mcpStatus: clone(controls.mcpStatus) }),
-  }
-  const expected = clone({
-    plugin: spec.plugin,
-    accounts: spec.accounts ?? [],
-    state: spec.state ?? {},
-    inputs: spec.inputs ?? {},
-    expectedEffects: spec.expectedEffects ?? {},
   })
-  const result = factory(spec)
-  if (!isTrustedSyntheticFixture(result)) {
-    throw new Error("SYNTHETIC_FIXTURE_INVALID: the injected factory did not return a trusted synthetic provider fixture")
+  const returned = factory(spec)
+  const problem = fixtureReturnProblem(returned, reference, spec, callbacks, controls)
+  if (problem !== undefined) {
+    throw new Error(`SYNTHETIC_FIXTURE_INVALID: ${problem}. Next step: return the matching public syntheticProviderFixture value for this frozen spec.`)
   }
-  if (result.plugin !== X_PLUGIN_NAME) {
-    throw new Error(`SYNTHETIC_FIXTURE_INVALID: the injected factory returned a fixture for ${result.plugin}, not ${X_PLUGIN_NAME}`)
-  }
-  if (
-    stableJson(result.accounts) !== stableJson(expected.accounts) ||
-    stableJson(result.state) !== stableJson(expected.state) ||
-    stableJson(result.inputs) !== stableJson(expected.inputs) ||
-    stableJson(result.expectedEffects) !== stableJson(expected.expectedEffects)
-  ) {
-    throw new Error("SYNTHETIC_FIXTURE_INVALID: the injected factory returned a fixture that differs from the supplied spec")
-  }
-  return result
+  return returned as SyntheticProviderFixture
 }
 
 /** The trusted programmatic fixture, consumable by the public conformance surface. */

@@ -131,6 +131,20 @@ action commits and all 44 raw mutations are modelled as actual state transitions
 are served from state, and the remaining pass-through read tools are classified but refuse invocation rather than
 fabricating success.
 
+Factory compatibility checks are split between the two sides. `createFixture` freezes an independent pre-factory public
+reference and a deeply frozen spec, passes the supplied factory as its sole argument once, and validates the returned
+public fixture kind, public fields, own enumerable frozen data descriptors, nested frozen contents, rejection of
+unexpected or uncertain fields, and `options` or `mcpStatus` values when present. It does not call a local trust
+verifier, copy a trust marker or claim that hidden adapters were inspected. The matching public verifier belongs to the
+caller. `test/conformance/synthetic-fixture.test.ts` checks trust with a separately copied clean contract graph and a
+disposable instrumented copy whose temporary test-only export observes that copy's own `serializeSyntheticFixture`. It
+compares returned adapter identity and MCP tool declarations with the original references, exercises the returned MCP
+and ask callbacks, and proves the combined observation fails for missing MCP, a substituted MCP call, substituted
+tools, hidden fetch, unconditional approval or missing approval while the frozen original spec remains intact.
+Refused factories cover wrong plugin, accounts/ownership, state, uncertain, extra fields, hidden descriptors and
+shallowly frozen nested contents. The copied graph is disposable test data; dependencies, production exports and trust
+are unchanged.
+
 The fixture and host suites reconcile the historical `K8.x.fixture` gaps locally:
 
 | Reported path | Local proof |
