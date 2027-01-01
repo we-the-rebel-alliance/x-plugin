@@ -381,6 +381,25 @@ describe("the programmatic X synthetic provider fixture", () => {
       }
     }
 
+    for (const alias of X_FIXTURE_ALIASES) {
+      for (const [label, target, pattern] of [
+        ["foreign edit target", "9101", /owned by another user 2002/i],
+        ["nonexistent edit target", "999999", /has no post 999999 to edit/i],
+      ] as const) {
+        const editState = createXFixtureState()
+        const editSnapshot = structuredClone(editState)
+        const editRefusal = await attemptAdapter(
+          "create_posts",
+          { text: "An edit the fixture must refuse.", edit_options: { previous_post_id: target } },
+          { state: editState, account: alias },
+        )
+        expect(editRefusal.ok, `${alias} ${label}`).toBe(false)
+        expect(editRefusal.error, `${alias} ${label}`).toMatch(pattern)
+        expect(editRefusal.effects, `${alias} ${label}`).toEqual([])
+        expect(editState, `${alias} ${label} changed state`).toEqual(editSnapshot)
+      }
+    }
+
     for (const [label, options] of [
       ["null call account", { callAccount: null, contextAccount: "work", server: "x-work" }],
       ["null active account", { callAccount: "work", contextAccount: null, server: "x-work" }],
@@ -509,6 +528,21 @@ describe("the programmatic X synthetic provider fixture", () => {
       expect(atPath(mentions.result, ["data"]).value as unknown[]).toHaveLength(2)
       expect(mentions.effects).toEqual([])
       expect(mentions.state).toEqual(snapshot)
+      const timeline = await callAdapter(
+        "get_users_timeline",
+        {
+          id: alias === "work" ? "1001" : "1002",
+          max_results: 10,
+          expansions: "author_id",
+          "post.fields": "created_at,author_id,conversation_id,text,note_tweet",
+          "user.fields": "username,name",
+          start_time: "2026-11-01T00:00:00.000Z",
+        },
+        alias,
+      )
+      expect(atPath(timeline.result, ["data"]).value as unknown[]).toHaveLength(2)
+      expect(timeline.effects).toEqual([])
+      expect(timeline.state).toEqual(snapshot)
       const lists = await callAdapter("get_users_owned_lists", { id: alias === "work" ? "1001" : "1002", max_results: 100 }, alias)
       expect(atPath(lists.result, ["data", "0", "id"]).value).toBe("900001")
       expect(lists.effects).toEqual([])
@@ -578,7 +612,7 @@ describe("the programmatic X synthetic provider fixture", () => {
     expect(effectProblems([{ ...effect, account: "personal" }], initial, result.state, expected).join(" ")).toContain("account")
     expect(effectProblems([{ ...effect, target: "wrong-target" }], initial, result.state, expected).join(" ")).toContain("target")
     const wrongState = structuredClone(result.state)
-    ;(wrongState.accounts.work.timeline as { text: string }[])[2]!.text = "Tampered post text."
+    ;(wrongState.accounts.work.timeline as { id: string; text: string }[]).find((post) => post.id === "9901")!.text = "Tampered post text."
     expect(effectProblems(result.effects, initial, wrongState, expected).join(" ")).toContain("does not match expected after")
     const unrelatedState = structuredClone(result.state)
     ;(unrelatedState.accounts.work.lists as { name: string }[])[0]!.name = "Tampered list name."

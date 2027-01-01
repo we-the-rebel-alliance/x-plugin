@@ -125,11 +125,12 @@ report remains unproven because `test/support/fake-x.ts` is a test stand-in rath
 fixture and a separate `runConformance` share the same trusted identity. Newer-kit `options` and `mcpStatus` controls
 are opt-in through `createFixture(controls)` or the second argument; no authority options are added by default. The
 fixture holds two clearly synthetic aliases, `work` and `personal`, with invented posts, conversations, lists, sources,
-scheduled items, media uploads and read cursors. Its independent 101-row table classifies every MCP tool and each
-mutating tool has an explicit expected operation, account, target and before/after state transition. Twelve non-local
-action commits and all 44 raw mutations are modelled as actual state transitions; the six reads the plugin itself calls
-are served from state, and the remaining pass-through read tools are classified but refuse invocation rather than
-fabricating success.
+scheduled items, media uploads, read cursors and a post owned by each active fixture account. Its independent 101-row
+table classifies every MCP tool and each mutating tool has an explicit expected operation, account, target and
+before/after state transition. Twelve non-local action commits and all 44 raw mutations are modelled as actual state
+transitions; the six reads the plugin itself calls are served from state, and the remaining pass-through read tools are
+classified but refuse invocation rather than fabricating success. An edit must target an existing post owned by the
+active account; foreign and nonexistent edit targets are refused without effects or state changes.
 
 Factory compatibility checks are split between the two sides. `createFixture` freezes an independent pre-factory public
 reference and a deeply frozen spec, passes the supplied factory as its sole argument once, and validates the returned
@@ -149,11 +150,11 @@ The fixture and host suites reconcile the historical `K8.x.fixture` gaps locally
 
 | Reported path | Local proof |
 |---|---|
-| `T1.cursor-persistence` for `x.mentions`, `x.bookmarks` and `x.timeline` | `test/host/synthetic-fixture.test.ts` reads exact first and second pages for each of the three feeds across host restarts, resumes the terminal cursor into an empty page after another restart, checks every ordered provider call, applies exact time filters, checks the union of external ids loses none, and refuses both cursors under the other alias and under a changed owner identity for every feed with no provider effect |
-| `T1.synthetic-fixture` | `test/conformance/synthetic-fixture.test.ts` checks trust, the 101-row classification against the manifest, all 56 expected effects against the actual adapter and complete before/after state for both aliases, independent exact answers, rejected null, extra and malformed calls before effects, read-only effects, validated injected factory results and opt-in controls |
+| `T1.cursor-persistence` for `x.mentions`, `x.bookmarks` and `x.timeline` | `test/host/synthetic-fixture.test.ts` reads complete first, resumed and terminal envelopes across host restarts (source, account, owner, exact events, cursor, more, trust, measured cost, gaps, plugin, asOf and exact own keys), applies exact time filters, checks every ordered provider read cumulatively through the final page, refuses both cursors under the other alias and under a changed owner identity with complete failure metadata and no provider effect, and proves targeted early mutations of early page and failure envelopes fail the checks |
+| `T1.synthetic-fixture` | `test/conformance/synthetic-fixture.test.ts` checks trust, the 101-row classification against the manifest, all 56 expected effects against the actual adapter and complete before/after state for both aliases, independent exact answers, rejected null, extra, malformed, foreign-edit and nonexistent-edit calls before effects, read-only effects, validated injected factory results and opt-in controls |
 | `T1.replay-safe` for the 12 non-revoke actions | `test/host/synthetic-fixture.test.ts` previews and commits every non-revoke action from the byte-checked packed entry, asserts full previews, fresh asks, exact provider attempts, exact results and complete state, then replays each planId with zero new attempts, effects or state changes; the applied-write lost response proof checks one applied effect and a later replay after host reopen with no dispatch |
 | `x.revoke` pair | `test/host/synthetic-fixture.test.ts` previews the local revoke, refuses it under a fresh ask with no state change, approves once, replays both refused and approved with no second status call and zero provider attempts or effects, checks the test-controlled simulated host connection memory becomes `needs_auth` for `work` while `personal` stays connected, checks status, complete alias lists and sibling identity, then reopens the host without recreating the revoked connection and replays again without dispatch |
-| Ask refusal, approval and replay | `test/host/synthetic-fixture.test.ts` declines a real permission ask with one prompt and no provider call, approves once with one prompt and exact attempts, and replays both denied and allowed with zero second attempts; every protected action and all 44 raw MCP mutations use fresh asks with exact resources, alias routing, successful replies and zero dispatch before approval |
+| Ask refusal, approval and replay | `test/host/synthetic-fixture.test.ts` declines a real permission ask with one prompt and no provider call, approves once with one prompt and exact attempts, and replays both denied and allowed with zero second attempts; every protected action and all 44 raw MCP mutations use fresh asks with exact resources, alias routing, successful replies and zero dispatch before approval; raw mutation request, answer, attempt, effect and state oracle snapshots are frozen before dispatch |
 
 Limits kept visible:
 

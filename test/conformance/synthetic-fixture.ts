@@ -162,6 +162,13 @@ const POST_9002: XFixturePost = {
   conversation: "7001",
   author: ROWAN,
 }
+const POST_8901: XFixturePost = {
+  id: "8901",
+  text: "A post owned by the active fixture account.",
+  created: "2026-10-01T00:00:00.000Z",
+  conversation: "7010",
+  author: WORK_USER,
+}
 const POST_9101: XFixturePost = {
   id: "9101",
   text: "A bookmarked note on billing units.",
@@ -243,7 +250,7 @@ function createAccount(user: XFixtureUser): XFixtureAccount {
     user: clone(user),
     mentions: [clone(POST_9001), clone(POST_9002)],
     bookmarks: [clone(POST_9101), clone(POST_9102)],
-    timeline: [clone(POST_9201), clone(POST_9202)],
+    timeline: [{ ...clone(POST_8901), author: clone(user) }, clone(POST_9201), clone(POST_9202)],
     conversations: [clone(CONVERSATION_RUNBOOK), clone(CONVERSATION_DIRECT), clone(CONVERSATION_ARCHIVED)],
     messages: { g1w2x3y4z5: [] },
     drafts: [],
@@ -292,7 +299,7 @@ export function createXFixtureInputs(): Record<string, Record<string, unknown>> 
     plan_post_create: { text: "A synthetic fixture post." },
     plan_post_reply: { text: "A synthetic fixture reply.", reply_to: "9101" },
     plan_post_quote: { text: "A synthetic fixture quote.", quote: "9101" },
-    plan_post_edit: { text: "A synthetic fixture edit.", edit_previous_post_id: "9101" },
+    plan_post_edit: { text: "A synthetic fixture edit.", edit_previous_post_id: "8901" },
     plan_chat_send: { conversation_id: "g1w2x3y4z5", message_id: "message_fixture_1", text: "A synthetic fixture chat message." },
     plan_bookmark_add: { post_id: "9201" },
     plan_bookmark_remove: { post_id: "9101" },
@@ -522,7 +529,7 @@ export const X_EXPECTED_EFFECTS: Readonly<Record<string, SyntheticExpectedEffect
     expectedWorkEffect("x.create_posts", "9901", {
       path: ["accounts", "work", "timeline"],
       identity: { id: "9901" },
-      after: postEffect("A synthetic fixture edit.", { edit_previous_post_id: "9101" }),
+      after: postEffect("A synthetic fixture edit.", { edit_previous_post_id: "8901" }),
     }),
   ],
   [
@@ -1280,6 +1287,11 @@ function mutateTool(
         if (!plain(edit)) throw new Error(`UNAVAILABLE: invalid ${tool} fixture call: edit_options must be an object`)
         expectKeys(`${tool}.edit_options`, edit, ["previous_post_id"], ["previous_post_id"])
         editPrevious = requireId(`${tool}.edit_options`, edit, "previous_post_id")
+        const target = findPost(account, editPrevious)
+        if (target === undefined) throw new Error(`UNAVAILABLE: fixture ${tool} has no post ${editPrevious} to edit`)
+        if (target.author.id !== account.user.id) {
+          throw new Error(`UNAVAILABLE: fixture ${tool} refuses to edit post ${editPrevious} owned by another user ${target.author.id}`)
+        }
       }
       const rawPoll = args["poll"]
       let poll: { readonly options: readonly string[]; readonly duration_minutes: number } | undefined
