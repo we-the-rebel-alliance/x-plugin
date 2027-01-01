@@ -34,8 +34,10 @@ synthetic. No test calls a real provider or model.
 | `test/unit/notice.test.ts` | `NOTICE` against the packages the bundle inlines |
 | `test/unit/release.test.ts` | the Release workflow's files and checksums |
 | `test/host/` | the built bundle in the real 2.6.7 host, including a fenced metered read over RPC, allow-by-default actions, the skills, and a restarted host over the same plugin data with post and direct-message replay, a lost response and a mentions cursor |
+| `test/conformance/synthetic-fixture.test.ts` | the programmatic `syntheticProviderFixture` for X, the independent 101-row MCP classification against the manifest and guards, all 56 provider effects (12 non-local action commits and 44 raw MCP mutations) with independent exact answers and complete state on both aliases, explicit null and malformed call refusal, effect-free rejected calls, read controls, validated injected factory results with independently frozen expectations and actual callbacks, and opt-in newer-kit controls |
+| `test/host/synthetic-fixture.test.ts` | the byte-checked packed entry in the real 2.6.7 SDK host with model-free queue activation, full previews, all 13 action pairs including the local revoke with test-controlled simulated host connection memory and complete alias state, exact ordered attempts and complete state, fresh permission asks with resources, aliases, decisions, successful replies and zero dispatch before approval for every protected action and all 44 raw MCP mutations through the registered packed MCP guard, applied-write lost response and replay after reopen, and restarted mention, bookmark and timeline exact events, terminal cursors, time filters, ordered calls and wrong alias and wrong owner refusals |
 | `test/pack/` | the packed tarball, its files and its `./server` entry in the 2.6.7 host |
-| `test/conformance/` | the recorded fixture replays through the handlers |
+| `test/conformance/` | the recorded fixture replays through the handlers, and the programmatic synthetic fixture drives the actual adapter and packed host |
 
 ## Scope of tests
 
@@ -115,6 +117,62 @@ journal and constructs fresh plugin and host instances in one test process; it i
 or a concurrent multi-window run. The provider state and cursor tokens are synthetic, and the plugin-kit CLI trust
 report remains unproven because `test/support/fake-x.ts` is a test stand-in rather than a trusted
 `syntheticProviderFixture`.
+
+## Synthetic provider fixture
+
+`test/conformance/synthetic-fixture.ts` exports `createFixture(factory = syntheticProviderFixture)` and the trusted
+`xSyntheticFixture` built with the pinned v0.8.3 factory. The caller can pass the matching public factory so that the
+fixture and a separate `runConformance` share the same trusted identity. Newer-kit `options` and `mcpStatus` controls
+are opt-in through `createFixture(controls)` or the second argument; no authority options are added by default. The
+fixture holds two clearly synthetic aliases, `work` and `personal`, with invented posts, conversations, lists, sources,
+scheduled items, media uploads, read cursors and a post owned by each active fixture account. Its independent 101-row
+table classifies every MCP tool and each mutating tool has an explicit expected operation, account, target and
+before/after state transition. Twelve non-local action commits and all 44 raw mutations are modelled as actual state
+transitions; the six reads the plugin itself calls are served from state, and the remaining pass-through read tools are
+classified but refuse invocation rather than fabricating success. An edit must target an existing post owned by the
+active account; foreign and nonexistent edit targets are refused without effects or state changes.
+
+Factory compatibility checks are split between the two sides. `createFixture` freezes an independent pre-factory public
+reference and a deeply frozen spec, passes the supplied factory as its sole argument once, and validates the returned
+public fixture kind, public fields, own enumerable frozen data descriptors, nested frozen contents, rejection of
+unexpected or uncertain fields, and `options` or `mcpStatus` values when present. It does not call a local trust
+verifier, copy a trust marker or claim that hidden adapters were inspected. The matching public verifier belongs to the
+caller. `test/conformance/synthetic-fixture.test.ts` checks trust with a separately copied clean contract graph and a
+disposable instrumented copy whose temporary test-only export observes that copy's own `serializeSyntheticFixture`. It
+compares returned adapter identity and MCP tool declarations with the original references, exercises the returned MCP
+and ask callbacks, and proves the combined observation fails for missing MCP, a substituted MCP call, substituted
+tools, hidden fetch, unconditional approval or missing approval while the frozen original spec remains intact.
+Refused factories cover wrong plugin, accounts/ownership, state, uncertain, extra fields, hidden descriptors and
+shallowly frozen nested contents. The copied graph is disposable test data; dependencies, production exports and trust
+are unchanged.
+
+The fixture and host suites reconcile the historical `K8.x.fixture` gaps locally:
+
+| Reported path | Local proof |
+|---|---|
+| `T1.cursor-persistence` for `x.mentions`, `x.bookmarks` and `x.timeline` | `test/host/synthetic-fixture.test.ts` reads complete first, resumed and terminal envelopes across host restarts (source, account, owner, exact events, cursor, more, trust, measured cost, gaps, plugin, asOf and exact own keys), applies exact time filters, checks every ordered provider read cumulatively through the final page, refuses both cursors under the other alias and under a changed owner identity with complete failure metadata and no provider effect, and proves targeted early mutations of early page and failure envelopes fail the checks |
+| `T1.synthetic-fixture` | `test/conformance/synthetic-fixture.test.ts` checks trust, the 101-row classification against the manifest, all 56 expected effects against the actual adapter and complete before/after state for both aliases, independent exact answers, rejected null, extra, malformed, foreign-edit and nonexistent-edit calls before effects, read-only effects, validated injected factory results and opt-in controls |
+| `T1.replay-safe` for the 12 non-revoke actions | `test/host/synthetic-fixture.test.ts` previews and commits every non-revoke action from the byte-checked packed entry, asserts full previews, fresh asks, exact provider attempts, exact results and complete state, then replays each planId with zero new attempts, effects or state changes; the applied-write lost response proof checks one applied effect and a later replay after host reopen with no dispatch |
+| `x.revoke` pair | `test/host/synthetic-fixture.test.ts` previews the local revoke, refuses it under a fresh ask with no state change, approves once, replays both refused and approved with no second status call and zero provider attempts or effects, checks the test-controlled simulated host connection memory becomes `needs_auth` for `work` while `personal` stays connected, checks status, complete alias lists and sibling identity, then reopens the host without recreating the revoked connection and replays again without dispatch |
+| Ask refusal, approval and replay | `test/host/synthetic-fixture.test.ts` declines a real permission ask with one prompt and no provider call, approves once with one prompt and exact attempts, and replays both denied and allowed with zero second attempts; every protected action and all 44 raw MCP mutations use fresh asks with exact resources, alias routing, successful replies and zero dispatch before approval; raw mutation request, answer, attempt, effect and state oracle snapshots are frozen before dispatch |
+
+Limits kept visible:
+
+- Pinned contract v0.8.3 lacks the synthetic MCP tool bridge into `ctx.tool.list()` that makes a vendor-tool provider
+  reachable inside the generic T1 worker. The local host proof uses the fixture provider's own tool list and controlled
+  MCP status; the generic `runConformance` and v0.8.3 worker are not invoked here.
+- Pinned v0.8.3 also lacks newer-kit fixture options, controlled MCP server status and model-free activation. The
+  fixture accepts those controls opt-in for a newer kit, and the host proof uses queue activation with `resume: false`
+  and propagates prompt errors.
+- `revoke` is a local host action with no provider effect. The pinned and current generic synthetic effect loop expects
+  an expected operation and state transition for every commit method; exempting local actions needs shared host or kit
+  support, so the revoke proof stays direct and host-state based here.
+- The fixture models the X reads the plugin calls and actual state transitions for every mutation tool; the other
+  read-only pass-through tools are classified and listed without manufactured success. The packed host proof runs the
+  embedded OpenCode 2.6.7 SDK, not a stock binary, real X service or release archive. Its revoke proof uses a
+  test-controlled simulated host integration connection store, distinct from any real OpenCode credential connection,
+  and it persists that memory across reopen to prove the revoked alias is not recreated. No test claims generic
+  conformance qualification or a release.
 
 ## The gate
 
