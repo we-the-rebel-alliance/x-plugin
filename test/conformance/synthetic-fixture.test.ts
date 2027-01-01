@@ -7,12 +7,13 @@
  * payload changes and read-effect controls fail before dispatch or against the independent expected transition.
  * Pinned v0.8.3's generic worker is not invoked here.
  */
-import { isTrustedSyntheticFixture, syntheticProviderFixture, type SyntheticEffectInput, type SyntheticExpectedEffect, type SyntheticProviderContext } from "@we-the-rebel-alliance/plugin-contract/conformance"
+import { isTrustedSyntheticFixture, syntheticProviderFixture, type SyntheticEffectInput, type SyntheticExpectedEffect, type SyntheticMcpCall, type SyntheticProviderContext } from "@we-the-rebel-alliance/plugin-contract/conformance"
 import { describe, expect, test } from "vitest"
 import { manifest } from "../../src/manifest.js"
 import { classifyMcpCall } from "../../src/mcp-classify.js"
 import { MCP_ROUTES } from "../../src/mcp-routes.js"
 import { applyExpectedTransition, atPath, effectProblems, sameJson } from "../support/synthetic-effects.js"
+import { expectedXAnswer } from "../support/synthetic-answers.js"
 import {
   X_ACTION_BACKED_TOOLS,
   X_EXPECTED_EFFECTS,
@@ -21,9 +22,10 @@ import {
   X_MCP_TOOL_SPECS,
   X_MCP_TOOLS,
   X_PLUGIN_NAME,
-  X_RAW_MUTATION_RESULTS,
   callXMcp,
   createFixture,
+  createXFixtureInputs,
+  createXFixtureProvider,
   createXFixtureState,
   xAnswerAsk,
   xSyntheticFixture,
@@ -166,8 +168,8 @@ async function attemptAdapter(
     readonly state?: XFixtureState
     readonly account?: "work" | "personal"
     readonly server?: string
-    readonly callAccount?: string | undefined
-    readonly contextAccount?: "work" | "personal" | undefined
+    readonly callAccount?: unknown
+    readonly contextAccount?: unknown
   } = {},
 ): Promise<AttemptResult> {
   const state = options.state ?? createXFixtureState()
@@ -176,23 +178,23 @@ async function attemptAdapter(
   const callAccount = Object.hasOwn(options, "callAccount") ? options.callAccount : account
   const contextAccount = Object.hasOwn(options, "contextAccount") ? options.contextAccount : account
   const effects: SyntheticEffectInput[] = []
-  const context: SyntheticProviderContext = {
+  const context = {
     state: state as unknown as Record<string, unknown>,
     ...(contextAccount === undefined ? {} : { account: contextAccount }),
     credentials: { work: "synthetic-x-work", personal: "synthetic-x-personal" },
-    recordEffect(input) {
+    recordEffect(input: SyntheticEffectInput) {
       effects.push(input)
     },
-  }
+  } as unknown as SyntheticProviderContext
   try {
     const attempts = 1
     const result = await callXMcp(
       {
         server,
-        ...(callAccount === undefined ? {} : { account: callAccount }),
+        ...(callAccount === undefined ? {} : { account: callAccount as string }),
         tool,
         arguments: structuredClone(args),
-      },
+      } as never,
       context,
     )
     return { ok: true, state, effects, attempts, result }
@@ -286,8 +288,10 @@ describe("the programmatic X synthetic provider fixture", () => {
     expect(X_EXPECTED_EFFECT_KEYS).toHaveLength(56)
     expect(sorted(X_EXPECTED_EFFECT_KEYS)).toEqual(sorted([...commitMethods, ...rawMutations]))
     expect(X_EXPECTED_EFFECTS["revoke"]).toBeUndefined()
-    expect(sorted(Object.keys(X_RAW_MUTATION_RESULTS))).toEqual(sorted(nonRead))
-    expect(X_RAW_MUTATION_RESULTS["create_posts"]).toEqual({ data: { id: "9901" } })
+    expect(expectedXAnswer("create_posts", { text: "A raw fixture post." })).toEqual({ data: { id: "9901" } })
+    for (const tool of X_MCP_TOOLS.filter((entry) => entry.mutating === true)) {
+      expect(() => expectedXAnswer(tool.name, (tool.arguments ?? {}) as Record<string, unknown>), tool.name).not.toThrow()
+    }
 
     const initial = createXFixtureState() as unknown as Record<string, unknown>
     for (const [key, expected] of Object.entries(X_EXPECTED_EFFECTS)) {
@@ -373,6 +377,48 @@ describe("the programmatic X synthetic provider fixture", () => {
       }
     }
 
+    for (const [label, options] of [
+      ["null call account", { callAccount: null, contextAccount: "work", server: "x-work" }],
+      ["null active account", { callAccount: "work", contextAccount: null, server: "x-work" }],
+      ["numeric call account", { callAccount: 7, contextAccount: "work", server: "x-work" }],
+    ] as const) {
+      const nullState = createXFixtureState()
+      const nullSnapshot = structuredClone(nullState)
+      const rejected = await attemptAdapter("users_id_block", { user_id: "2003" }, { state: nullState, account: "work", ...options })
+      expect(rejected.ok, label).toBe(false)
+      expect(rejected.error, label).toMatch(/account must be a string alias/i)
+      expect(rejected.attempts, label).toBe(1)
+      expect(rejected.effects, label).toEqual([])
+      expect(nullState, label).toEqual(nullSnapshot)
+    }
+    const nullArgumentsState = createXFixtureState()
+    const nullArgumentsSnapshot = structuredClone(nullArgumentsState)
+    const nullArgumentsEffects: SyntheticEffectInput[] = []
+    const nullArgumentsContext = {
+      state: nullArgumentsState as unknown as Record<string, unknown>,
+      account: "work",
+      credentials: { work: "synthetic-x-work", personal: "synthetic-x-personal" },
+      recordEffect(input: SyntheticEffectInput) {
+        nullArgumentsEffects.push(input)
+      },
+    } as SyntheticProviderContext
+    await expect(
+      callXMcp({ server: "x-work", account: "work", tool: "users_id_block", arguments: null } as never, nullArgumentsContext),
+    ).rejects.toThrow(/arguments must be an object/i)
+    expect(nullArgumentsEffects).toEqual([])
+    expect(nullArgumentsState).toEqual(nullArgumentsSnapshot)
+
+    const harness = createXFixtureProvider()
+    const harnessTools = await harness.ctx.tool.list()
+    const blockTool = harnessTools.find((entry) => entry.id === "x-work_users_id_block")
+    expect(blockTool).toBeDefined()
+    await expect(blockTool!.execute(null, {})).rejects.toThrow(/input must be an object/i)
+    expect(harness.attempts).toEqual([
+      { server: "x-work", account: "work", tool: "users_id_block", arguments: null, ok: false, error: "UNAVAILABLE: the synthetic X fixture tool input must be an object" },
+    ])
+    expect(harness.effects).toEqual([])
+    expect(harness.state).toEqual(createXFixtureState() as unknown as Record<string, unknown>)
+
     const unknown = await attemptAdapter("create_everything", { text: "No." })
     expect(unknown.ok).toBe(false)
     expect(unknown.error).toMatch(/has no tool create_everything/i)
@@ -423,11 +469,7 @@ describe("the programmatic X synthetic provider fixture", () => {
             detail: { tool: entry.tool },
           },
         ])
-        const expectedResult =
-          entry.tool === "send_chat_message"
-            ? { data: { id: args["id"], message_id: args["message_id"] } }
-            : X_RAW_MUTATION_RESULTS[entry.tool]
-        expect(result.result, `${alias} ${entry.label} result`).toEqual(expectedResult)
+        expect(result.result, `${alias} ${entry.label} result`).toEqual(expectedXAnswer(entry.tool, args))
         expect(effectProblems(result.effects, snapshot, result.state, expected), `${alias} ${entry.label} effects`).toEqual([])
         const expectedState = applyExpectedTransition(snapshot, expected.state)
         expect(result.state, `${alias} ${entry.label} complete state`).toEqual(expectedState)
@@ -491,6 +533,23 @@ describe("the programmatic X synthetic provider fixture", () => {
     expect(wrongFeed.ok).toBe(false)
     expect(wrongFeed.error).toMatch(/another user 1002/i)
     expect(wrongFeed.effects).toEqual([])
+    const archiveInitial = createXFixtureState()
+    const archiveSnapshot = structuredClone(archiveInitial)
+    const archive = await callAdapter("archive_chat_conversation", { id: "1001-1002" }, "work")
+    expect(archive.result).toEqual({ data: { id: "1001-1002", archived: true } })
+    expect(archive.effects).toEqual([
+      { operation: "x.archive_chat_conversation", account: "work", target: "1001-1002", detail: { tool: "archive_chat_conversation" } },
+    ])
+    expect(archive.state).toEqual(
+      applyExpectedTransition(archiveSnapshot, {
+        path: ["accounts", "work", "conversations"],
+        identity: { id: "1001-1002" },
+        before: archiveSnapshot.accounts.work.conversations.find((entry) => entry.id === "1001-1002"),
+        after: { ...archiveSnapshot.accounts.work.conversations.find((entry) => entry.id === "1001-1002")!, archived: true },
+      }),
+    )
+    expect(atPath(archive.state, ["accounts", "work", "conversations", "0", "archived"]).value).toBe(false)
+    expect(atPath(archive.state, ["accounts", "work", "conversations", "2", "archived"]).value).toBe(true)
     const unmodelledRead = await attemptAdapter("get_posts_by_id", { id: "9201" }, { account: "work" })
     expect(unmodelledRead.ok).toBe(false)
     expect(unmodelledRead.error).toMatch(/does not simulate its data/i)
@@ -522,19 +581,86 @@ describe("the programmatic X synthetic provider fixture", () => {
     expect(effectProblems(result.effects, initial, unrelatedState, expected).join(" ")).toContain("outside the declared target path")
     expect(effectProblems(result.effects, initial, result.state, undefined).join(" ")).toContain("no expected effect")
 
+    const deepFreeze = <T>(value: T): T => {
+      if (typeof value === "object" && value !== null) {
+        Object.freeze(value)
+        for (const item of Object.values(value as Record<string, unknown>)) deepFreeze(item)
+      }
+      return value
+    }
+    const preFactory = deepFreeze({
+      accounts: [
+        { alias: "work", credential: "synthetic-x-work", profile: {} },
+        { alias: "personal", credential: "synthetic-x-personal", profile: {} },
+      ],
+      state: createXFixtureState() as unknown as Record<string, unknown>,
+      inputs: createXFixtureInputs(),
+      expectedEffects: structuredClone(X_EXPECTED_EFFECTS),
+    })
     expect(isTrustedSyntheticFixture(createFixture(syntheticProviderFixture))).toBe(true)
     let capturedSpec: Record<string, unknown> | undefined
+    let factoryCalls = 0
     const custom = createFixture((spec) => {
+      factoryCalls += 1
       capturedSpec = spec as unknown as Record<string, unknown>
       return syntheticProviderFixture(spec)
     })
+    expect(factoryCalls).toBe(1)
+    expect(custom).not.toBe(xSyntheticFixture)
     expect(isTrustedSyntheticFixture(custom)).toBe(true)
+    expect(custom.plugin).toBe(X_PLUGIN_NAME)
+    expect(custom.accounts).toEqual(preFactory.accounts)
+    expect(custom.state).toEqual(preFactory.state)
+    expect(custom.inputs).toEqual(preFactory.inputs)
+    expect(custom.expectedEffects).toEqual(preFactory.expectedEffects)
     expect(capturedSpec).toBeDefined()
     expect(Object.hasOwn(capturedSpec!, "options")).toBe(false)
     expect(Object.hasOwn(capturedSpec!, "mcpStatus")).toBe(false)
-    expect(custom.expectedEffects).toEqual(xSyntheticFixture.expectedEffects)
-    expect(custom.inputs).toEqual(xSyntheticFixture.inputs)
-    expect(custom.state).toEqual(xSyntheticFixture.state)
+    expect(capturedSpec!["plugin"]).toBe(X_PLUGIN_NAME)
+    expect(capturedSpec!["accounts"]).toEqual(preFactory.accounts)
+    expect(capturedSpec!["state"]).toEqual(preFactory.state)
+    expect(capturedSpec!["inputs"]).toEqual(preFactory.inputs)
+    expect(capturedSpec!["expectedEffects"]).toEqual(preFactory.expectedEffects)
+    const specMcp = capturedSpec!["mcp"] as {
+      readonly tools: readonly { readonly name: string }[]
+      readonly call: (call: SyntheticMcpCall, context: SyntheticProviderContext) => Promise<unknown>
+    }
+    expect(specMcp.tools).toHaveLength(101)
+    expect(typeof specMcp.call).toBe("function")
+    const callbackState = createXFixtureState() as unknown as Record<string, unknown>
+    const callbackEffects: SyntheticEffectInput[] = []
+    const callbackAnswer = await specMcp.call(
+      { server: "x-work", account: "work", tool: "users_id_block", arguments: { user_id: "2003" } },
+      {
+        state: callbackState,
+        account: "work",
+        credentials: { work: "synthetic-x-work", personal: "synthetic-x-personal" },
+        recordEffect(effect) {
+          callbackEffects.push(effect)
+        },
+      },
+    )
+    expect(callbackAnswer).toEqual(expectedXAnswer("users_id_block", { user_id: "2003" }))
+    expect(callbackEffects).toEqual([{ operation: "x.users_id_block", account: "work", target: "2003", detail: { tool: "users_id_block" } }])
+    expect(atPath(callbackState, ["accounts", "work", "blockedUsers"]).value).toEqual(["2002", "2003"])
+    expect(atPath(callbackState, ["accounts", "personal", "blockedUsers"]).value).toEqual(["2002"])
+    const specAsk = capturedSpec!["answerAsk"] as (ask: { action: string; resources: readonly string[]; probe: "refusal" | "normal" }) => string
+    expect(typeof specAsk).toBe("function")
+    expect(specAsk({ action: "x.commit_post_create", resources: ["*"], probe: "refusal" })).toBe("deny")
+    expect(specAsk({ action: "x.commit_post_create", resources: ["*"], probe: "normal" })).toBe("approve")
+
+    expect(() => createFixture(() => ({ kind: "synthetic-provider-fixture" }) as never)).toThrow(/trusted synthetic provider fixture/i)
+    expect(() => createFixture(() => syntheticProviderFixture({ plugin: "other", accounts: [], state: {}, inputs: {}, expectedEffects: {} }))).toThrow(
+      /returned a fixture for other/i,
+    )
+    expect(() =>
+      createFixture((spec) =>
+        syntheticProviderFixture({
+          ...spec,
+          state: { accounts: {} },
+        }),
+      ),
+    ).toThrow(/differs from the supplied spec/i)
 
     let controlledSpec: Record<string, unknown> | undefined
     const controlled = createFixture(

@@ -34,8 +34,8 @@ synthetic. No test calls a real provider or model.
 | `test/unit/notice.test.ts` | `NOTICE` against the packages the bundle inlines |
 | `test/unit/release.test.ts` | the Release workflow's files and checksums |
 | `test/host/` | the built bundle in the real 2.6.7 host, including a fenced metered read over RPC, allow-by-default actions, the skills, and a restarted host over the same plugin data with post and direct-message replay, a lost response and a mentions cursor |
-| `test/conformance/synthetic-fixture.test.ts` | the programmatic `syntheticProviderFixture` for X, the independent 101-row MCP classification against the manifest and guards, all 56 provider effects (12 non-local action commits and 44 raw MCP mutations) with exact results and complete state on both aliases, extra and malformed call refusal, effect-free rejected calls, read controls, injected factory trust and opt-in newer-kit controls |
-| `test/host/synthetic-fixture.test.ts` | the byte-checked packed entry in the real 2.6.7 SDK host with model-free queue activation, all 13 action pairs including the local revoke with real host alias and connection state, exact attempts and complete state, explicit ask refusal, once approval and replay with zero second attempts, and restarted mention, bookmark and timeline cursor continuation with wrong alias and wrong owner refusals |
+| `test/conformance/synthetic-fixture.test.ts` | the programmatic `syntheticProviderFixture` for X, the independent 101-row MCP classification against the manifest and guards, all 56 provider effects (12 non-local action commits and 44 raw MCP mutations) with independent exact answers and complete state on both aliases, explicit null and malformed call refusal, effect-free rejected calls, read controls, validated injected factory results with independently frozen expectations and actual callbacks, and opt-in newer-kit controls |
+| `test/host/synthetic-fixture.test.ts` | the byte-checked packed entry in the real 2.6.7 SDK host with model-free queue activation, full previews, all 13 action pairs including the local revoke with test-controlled simulated host connection memory and complete alias state, exact ordered attempts and complete state, fresh permission asks with resources, aliases, decisions, successful replies and zero dispatch before approval for every protected action and all 44 raw MCP mutations through the registered packed MCP guard, applied-write lost response and replay after reopen, and restarted mention, bookmark and timeline exact events, terminal cursors, time filters, ordered calls and wrong alias and wrong owner refusals |
 | `test/pack/` | the packed tarball, its files and its `./server` entry in the 2.6.7 host |
 | `test/conformance/` | the recorded fixture replays through the handlers, and the programmatic synthetic fixture drives the actual adapter and packed host |
 
@@ -135,11 +135,11 @@ The fixture and host suites reconcile the historical `K8.x.fixture` gaps locally
 
 | Reported path | Local proof |
 |---|---|
-| `T1.cursor-persistence` for `x.mentions`, `x.bookmarks` and `x.timeline` | `test/host/synthetic-fixture.test.ts` reads a non-empty first page for each of the three feeds, closes the host, starts a fresh host over the same data directory and provider state, resumes each cursor into a non-empty distinct page, checks the union of external ids loses none, then refuses the cursor under the other alias and under a changed owner identity with no provider effect |
-| `T1.synthetic-fixture` | `test/conformance/synthetic-fixture.test.ts` checks trust, the 101-row classification against the manifest, all 56 expected effects against the actual adapter and complete before/after state for both aliases, exact results, rejected extras and malformed calls, read-only effects and opt-in controls |
-| `T1.replay-safe` for the 12 non-revoke actions | `test/host/synthetic-fixture.test.ts` previews and commits every non-revoke action from the byte-checked packed entry, asserts exact provider attempts, exact results and complete state, then replays each planId with zero new attempts, effects or state changes |
-| `x.revoke` pair | `test/host/synthetic-fixture.test.ts` previews and commits the local revoke for `work`, asserts zero provider attempts and effects, checks the host integration connection becomes `needs_auth` while `personal` stays connected, and checks status, complete alias lists and sibling identity before and after |
-| Ask refusal, approval and replay | `test/host/synthetic-fixture.test.ts` declines a real permission ask with one prompt and no provider call, approves once with one prompt and exact attempts, and replays both denied and allowed with zero second attempts |
+| `T1.cursor-persistence` for `x.mentions`, `x.bookmarks` and `x.timeline` | `test/host/synthetic-fixture.test.ts` reads exact first and second pages for each of the three feeds across host restarts, resumes the terminal cursor into an empty page after another restart, checks every ordered provider call, applies exact time filters, checks the union of external ids loses none, and refuses both cursors under the other alias and under a changed owner identity for every feed with no provider effect |
+| `T1.synthetic-fixture` | `test/conformance/synthetic-fixture.test.ts` checks trust, the 101-row classification against the manifest, all 56 expected effects against the actual adapter and complete before/after state for both aliases, independent exact answers, rejected null, extra and malformed calls before effects, read-only effects, validated injected factory results and opt-in controls |
+| `T1.replay-safe` for the 12 non-revoke actions | `test/host/synthetic-fixture.test.ts` previews and commits every non-revoke action from the byte-checked packed entry, asserts full previews, fresh asks, exact provider attempts, exact results and complete state, then replays each planId with zero new attempts, effects or state changes; the applied-write lost response proof checks one applied effect and a later replay after host reopen with no dispatch |
+| `x.revoke` pair | `test/host/synthetic-fixture.test.ts` previews the local revoke, refuses it under a fresh ask with no state change, approves once, replays both refused and approved with no second status call and zero provider attempts or effects, checks the test-controlled simulated host connection memory becomes `needs_auth` for `work` while `personal` stays connected, checks status, complete alias lists and sibling identity, then reopens the host without recreating the revoked connection and replays again without dispatch |
+| Ask refusal, approval and replay | `test/host/synthetic-fixture.test.ts` declines a real permission ask with one prompt and no provider call, approves once with one prompt and exact attempts, and replays both denied and allowed with zero second attempts; every protected action and all 44 raw MCP mutations use fresh asks with exact resources, alias routing, successful replies and zero dispatch before approval |
 
 Limits kept visible:
 
@@ -154,8 +154,10 @@ Limits kept visible:
   support, so the revoke proof stays direct and host-state based here.
 - The fixture models the X reads the plugin calls and actual state transitions for every mutation tool; the other
   read-only pass-through tools are classified and listed without manufactured success. The packed host proof runs the
-  embedded OpenCode 2.6.7 SDK, not a stock binary, real X service or release archive. No test claims generic conformance
-  qualification or a release.
+  embedded OpenCode 2.6.7 SDK, not a stock binary, real X service or release archive. Its revoke proof uses a
+  test-controlled simulated host integration connection store, distinct from any real OpenCode credential connection,
+  and it persists that memory across reopen to prove the revoked alias is not recreated. No test claims generic
+  conformance qualification or a release.
 
 ## The gate
 

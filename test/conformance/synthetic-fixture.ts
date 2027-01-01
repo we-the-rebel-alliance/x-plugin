@@ -32,6 +32,7 @@ import {
   type SyntheticProviderFixture,
   type SyntheticProviderFixtureSpec,
   type SyntheticStateTransition,
+  isTrustedSyntheticFixture,
   syntheticProviderFixture,
 } from "@we-the-rebel-alliance/plugin-contract/conformance"
 
@@ -471,57 +472,6 @@ export const X_MCP_TOOLS: readonly SyntheticMcpTool[] = X_MCP_TOOL_SPECS.map((sp
   mutating: spec.class !== "read",
   arguments: clone(spec.arguments),
 }))
-
-/** Exact vendor responses the fixture adapter returns for each raw mutation. */
-const MUTATION_RESULTS: Readonly<Record<string, unknown>> = {
-  accept_chat_message_request: { data: { id: "970001", status: "accepted" } },
-  archive_chat_conversation: { data: { id: "g1w2x3y4z5", archived: true } },
-  article_create_draft: { data: { id: "article_9501" } },
-  chat_media_upload_append: { data: { id: "981001", chunks: 1 } },
-  chat_media_upload_finalize: { data: { id: "981002", status: "finalized" } },
-  chat_media_upload_initialize: { data: { id: "981101", status: "initialized" } },
-  create_lists: { data: { id: "920001" } },
-  create_source: { data: { id: "930101" } },
-  create_users_bookmark: { data: { bookmarked: true } },
-  create_users_bookmark_folder: { data: { id: "940101" } },
-  follow_list: { data: { following: true } },
-  get_chat_message_request: { data: { id: "970002", status: "pending", seen: true } },
-  mark_chat_conversation_unread: { data: { id: "1001-1002", unread: true } },
-  media_upload: { data: { id: "983001", status: "uploaded" } },
-  pin_list: { data: { pinned: true } },
-  unarchive_chat_conversation: { data: { id: "garchived123", archived: false } },
-  unfollow_list: { data: { following: false } },
-  unpin_list: { data: { pinned: false } },
-  update_lists: { data: { id: "900001" } },
-  update_source: { data: { id: "930001" } },
-  cancel_scheduled_call: { data: { id: "960001", cancelled: true } },
-  create_posts: { data: { id: "9901" } },
-  create_scheduled_broadcast: { data: { id: "950101" } },
-  go_live_scheduled_broadcast: { data: { id: "950001", live: true } },
-  mark_chat_conversation_read: { data: { id: "g1w2x3y4z5", unread: false } },
-  respond_to_scheduled_call: { data: { id: "960002", response: "accept" } },
-  schedule_call: { data: { id: "960101" } },
-  send_chat_message: { data: { id: "g1w2x3y4z5", message_id: "message_raw_1" } },
-  send_chat_typing_indicator: { data: { typing: true } },
-  update_scheduled_broadcast: { data: { id: "950001" } },
-  update_scheduled_call: { data: { id: "960002" } },
-  delete_scheduled_broadcast: { data: { id: "950001", deleted: true } },
-  delete_source: { data: { id: "930002", deleted: true } },
-  delete_users_bookmark: { data: { bookmarked: false } },
-  remove_chat_moderator: { data: { removed: true } },
-  remove_lists_member_by_user_id: { data: { removed: true } },
-  chat_media_download: { data: { id: "982001", downloaded: true } },
-  add_chat_moderator: { data: { added: true } },
-  add_conversation_keys: { data: { conversation_id: "g1w2x3y4z5", keys: 2 } },
-  add_lists_member: { data: { added: true } },
-  mute_broadcast_chat_user: { data: { muted: true } },
-  unmute_broadcast_chat_user: { data: { muted: false } },
-  users_id_block: { data: { blocked: true } },
-  users_id_unblock: { data: { blocked: false } },
-}
-
-/** The fixture's expected responses, exported for exact result assertions. */
-export const X_RAW_MUTATION_RESULTS: Readonly<Record<string, unknown>> = MUTATION_RESULTS
 
 function expectedWorkEffect(operation: string, target: string, state: SyntheticStateTransition): SyntheticExpectedEffect {
   return { operation, account: "work", target, state }
@@ -1059,9 +1009,7 @@ function mutateTool(
   args: Readonly<Record<string, unknown>>,
   account: XFixtureAccount,
 ): { readonly target: string; readonly result: unknown } {
-  const result = MUTATION_RESULTS[tool]
-  if (result === undefined) throw new Error(`UNAVAILABLE: the synthetic X fixture does not simulate mutation ${tool}`)
-  const done = (target: string, response: unknown = result) => ({ target, result: clone(response) })
+  const done = (target: string, response: unknown) => ({ target, result: clone(response) })
   switch (tool) {
     case "accept_chat_message_request": {
       expectKeys(tool, args, ["id"], ["id"])
@@ -1071,7 +1019,7 @@ function mutateTool(
       ;(account.chatMessageRequests as { readonly id: string; readonly conversation_id: string; readonly status: string; readonly seen?: boolean }[])[
         account.chatMessageRequests.indexOf(request)
       ] = { ...request, status: "accepted" }
-      return done(id)
+      return done(id, { data: { id, status: "accepted" } })
     }
     case "archive_chat_conversation": {
       expectKeys(tool, args, ["id"], ["id"])
@@ -1079,7 +1027,7 @@ function mutateTool(
       const conversation = findConversation(account, id)
       if (conversation === undefined) throw new Error(`UNAVAILABLE: fixture ${tool} has no conversation ${id}`)
       replaceConversation(account, { ...conversation, archived: true })
-      return done(id)
+      return done(id, { data: { id, archived: true } })
     }
     case "article_create_draft": {
       expectKeys(tool, args, ["title", "content_state"], ["title", "content_state"])
@@ -1210,7 +1158,7 @@ function mutateTool(
       const conversation = findConversation(account, id)
       if (conversation === undefined) throw new Error(`UNAVAILABLE: fixture ${tool} has no conversation ${id}`)
       replaceConversation(account, { ...conversation, unread: true })
-      return done(id)
+      return done(id, { data: { id, unread: true } })
     }
     case "media_upload": {
       expectKeys(tool, args, ["media_category", "media_type"], ["media_category"])
@@ -1240,7 +1188,7 @@ function mutateTool(
       if (conversation === undefined) throw new Error(`UNAVAILABLE: fixture ${tool} has no conversation ${id}`)
       if (!conversation.archived) throw new Error(`UNAVAILABLE: fixture ${tool} conversation ${id} is not archived`)
       replaceConversation(account, { ...conversation, archived: false })
-      return done(id)
+      return done(id, { data: { id, archived: false } })
     }
     case "unfollow_list": {
       expectKeys(tool, args, ["list_id"], ["list_id"])
@@ -1396,7 +1344,7 @@ function mutateTool(
       const conversation = findConversation(account, id)
       if (conversation === undefined) throw new Error(`UNAVAILABLE: fixture ${tool} has no conversation ${id}`)
       replaceConversation(account, { ...conversation, unread: false })
-      return done(id)
+      return done(id, { data: { id, unread: false } })
     }
     case "respond_to_scheduled_call": {
       expectKeys(tool, args, ["id", "response"], ["id", "response"])
@@ -1467,7 +1415,7 @@ function mutateTool(
         conversation_id: conversationId,
         until: TYPING_UNTIL,
       })
-      return done(conversationId)
+      return done(conversationId, { data: { typing: true } })
     }
     case "update_scheduled_broadcast": {
       expectKeys(tool, args, ["id", "text", "start_time"], ["id"])
@@ -1821,6 +1769,12 @@ export async function callXMcp(call: SyntheticMcpCall, context: SyntheticProvide
   }
   if (typeof call.server !== "string" || call.server === "") throw new Error("UNAVAILABLE: the synthetic X fixture call names no server")
   if (!plain(call.arguments)) throw new Error("UNAVAILABLE: the synthetic X fixture call arguments must be an object")
+  if (Object.hasOwn(call, "account") && call.account !== undefined && typeof call.account !== "string") {
+    throw new Error("UNAVAILABLE: fixture call account must be a string alias when present")
+  }
+  if (Object.hasOwn(context, "account") && context.account !== undefined && typeof context.account !== "string") {
+    throw new Error("UNAVAILABLE: fixture active account must be a string alias when present")
+  }
   const contextAccount = typeof context.account === "string" ? context.account : undefined
   const callAccount = typeof call.account === "string" ? call.account : undefined
   if (contextAccount !== undefined && callAccount !== undefined && contextAccount !== callAccount) {
@@ -1895,6 +1849,17 @@ function checkControls(controls: XFixtureControls): XFixtureControls {
   return controls
 }
 
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map((item) => stableJson(item)).join(",")}]`
+  if (plain(value)) {
+    return `{${Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${stableJson(value[key])}`)
+      .join(",")}}`
+  }
+  return JSON.stringify(value) ?? "null"
+}
+
 interface ExtendedXFixtureSpec extends SyntheticProviderFixtureSpec {
   readonly options?: Readonly<Record<string, unknown>> | undefined
   readonly mcpStatus?: Readonly<Record<string, XMcpStatus>> | undefined
@@ -1927,7 +1892,29 @@ export function createFixture(factoryOrControls: XFixtureFactory | XFixtureContr
     ...(controls.options === undefined ? {} : { options: clone(controls.options) }),
     ...(controls.mcpStatus === undefined ? {} : { mcpStatus: clone(controls.mcpStatus) }),
   }
-  return factory(spec)
+  const expected = clone({
+    plugin: spec.plugin,
+    accounts: spec.accounts ?? [],
+    state: spec.state ?? {},
+    inputs: spec.inputs ?? {},
+    expectedEffects: spec.expectedEffects ?? {},
+  })
+  const result = factory(spec)
+  if (!isTrustedSyntheticFixture(result)) {
+    throw new Error("SYNTHETIC_FIXTURE_INVALID: the injected factory did not return a trusted synthetic provider fixture")
+  }
+  if (result.plugin !== X_PLUGIN_NAME) {
+    throw new Error(`SYNTHETIC_FIXTURE_INVALID: the injected factory returned a fixture for ${result.plugin}, not ${X_PLUGIN_NAME}`)
+  }
+  if (
+    stableJson(result.accounts) !== stableJson(expected.accounts) ||
+    stableJson(result.state) !== stableJson(expected.state) ||
+    stableJson(result.inputs) !== stableJson(expected.inputs) ||
+    stableJson(result.expectedEffects) !== stableJson(expected.expectedEffects)
+  ) {
+    throw new Error("SYNTHETIC_FIXTURE_INVALID: the injected factory returned a fixture that differs from the supplied spec")
+  }
+  return result
 }
 
 /** The trusted programmatic fixture, consumable by the public conformance surface. */
@@ -1937,7 +1924,7 @@ export interface XFixtureAttempt {
   readonly server: string
   readonly account: string
   readonly tool: string
-  readonly arguments: Record<string, unknown>
+  readonly arguments: unknown
   ok: boolean
   error?: string | undefined
 }
@@ -1959,6 +1946,7 @@ export interface XFixtureProvider {
   }
   reset(initialState?: XFixtureState): void
   clearLog(): void
+  loseNextWriteResponse(tool?: string): void
 }
 
 /** A mutable provider context over the same fixture state, for the packed OpenCode 2.6.7 host proof. */
@@ -1973,24 +1961,35 @@ export function createXFixtureProvider(initialState: XFixtureState = createXFixt
       return {
         id,
         async execute(input: unknown): Promise<{ output: unknown }> {
-          const args = plain(input) ? clone(input) : {}
-          const attempt: XFixtureAttempt = { server, account: alias, tool: spec.name, arguments: args, ok: false }
-          attempts.push(attempt)
-          const context: SyntheticProviderContext = {
-            state,
+          const attempt: XFixtureAttempt = {
+            server,
             account: alias,
-            credentials: { work: "synthetic-x-work", personal: "synthetic-x-personal" },
-            recordEffect(effect) {
-              effects.push({
-                tool: spec.name,
-                account: alias,
-                arguments: clone(args),
-                effect: clone(effect),
-              })
-            },
+            tool: spec.name,
+            arguments: plain(input) ? clone(input) : input,
+            ok: false,
           }
+          attempts.push(attempt)
           try {
+            if (!plain(input)) throw new Error("UNAVAILABLE: the synthetic X fixture tool input must be an object")
+            const args = clone(input)
+            const context: SyntheticProviderContext = {
+              state,
+              account: alias,
+              credentials: { work: "synthetic-x-work", personal: "synthetic-x-personal" },
+              recordEffect(effect) {
+                effects.push({
+                  tool: spec.name,
+                  account: alias,
+                  arguments: clone(args),
+                  effect: clone(effect),
+                })
+              },
+            }
             const answer = await callXMcp({ server, account: alias, tool: spec.name, arguments: args }, context)
+            if (loseResponse !== undefined && (loseResponse.tool === undefined || loseResponse.tool === spec.name)) {
+              loseResponse = undefined
+              throw new Error("the synthetic X connection closed after the write was applied")
+            }
             attempt.ok = true
             return { output: answer }
           } catch (error) {
@@ -2001,6 +2000,7 @@ export function createXFixtureProvider(initialState: XFixtureState = createXFixt
       }
     }),
   )
+  let loseResponse: { readonly tool?: string } | undefined
   return {
     state,
     effects,
@@ -2023,6 +2023,9 @@ export function createXFixtureProvider(initialState: XFixtureState = createXFixt
     clearLog(): void {
       attempts.splice(0, attempts.length)
       effects.splice(0, effects.length)
+    },
+    loseNextWriteResponse(tool?: string): void {
+      loseResponse = tool === undefined ? {} : { tool }
     },
   }
 }

@@ -2,12 +2,12 @@
  * Model-free packed host proof for the programmatic X synthetic fixture.
  *
  * The packed tarball's `dist/index.js` entry is checked byte for byte against the committed bundle before the real
- * OpenCode 2.6.7 SDK host loads it. Every plugin callback runs against the fixture provider with model-free queue
- * activation (`resume: false`), and prompt errors propagate. The proof covers all 13 action pairs, including the local
- * revoke action with real host alias and connection state, exact attempts including failed extras, exact results and
- * complete state for both aliases, explicit permission decline, actual once approval, replay with zero second attempts,
- * account routing and cursor restarts for mentions, bookmarks and the home timeline. The pinned v0.8.3 conformance
- * worker is deliberately not invoked.
+ * OpenCode 2.6.7 SDK host loads it. Every callback runs against the fixture provider with model-free queue activation
+ * (`resume: false`), and prompt errors propagate. The proof covers all 13 action pairs, full previews, exact attempts
+ * and complete state, fresh permission asks for every protected call, local revoke refusal, replay and reopen without
+ * recreating a connection, applied-write lost response and replay, all 44 raw MCP mutations through the registered
+ * packed MCP guard and routing, and cursor continuation, terminal resumes, time filters and wrong-owner controls for
+ * mentions, bookmarks and the timeline. The pinned v0.8.3 conformance worker is deliberately not invoked.
  */
 import { createHash } from "node:crypto"
 import { spawnSync } from "node:child_process"
@@ -18,12 +18,16 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import { afterAll, beforeAll, describe, expect, test } from "vitest"
 import type { Plugin } from "@opencode/plugin"
 import { OpenCode } from "@opencode/sdk"
-import type { PermissionRule } from "@we-the-rebel-alliance/plugin-contract/access"
+import { toolAction, type PermissionRule } from "@we-the-rebel-alliance/plugin-contract/access"
+import { accountName } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { manifest } from "../../src/manifest.js"
 import { applyExpectedTransition, sameJson } from "../support/synthetic-effects.js"
+import { expectedXAnswer } from "../support/synthetic-answers.js"
 import {
   X_EXPECTED_EFFECTS,
   X_FIXTURE_ALIASES,
+  X_MCP_TOOL_SPECS,
+  X_PLUGIN_NAME,
   createXFixtureProvider,
   createXFixtureState,
   xSyntheticFixture,
@@ -43,6 +47,7 @@ const ENV_KEYS = [
   "X_OAUTH_REDIRECT_URI",
   "X_OAUTH_CALLBACK_PORT",
 ] as const
+const COST_NOTE = "X's effective per-call USD price depends on app type and UTC-day deduplication; the limit bounds metered units."
 const root = fileURLToPath(new URL("../..", import.meta.url))
 const scratch = mkdtempSync(join(tmpdir(), "x-fixture-pack-"))
 const directories: string[] = []
@@ -100,12 +105,31 @@ interface IntegrationStatusCall {
   readonly status: { readonly status: string; readonly message?: string }
 }
 
+interface ObservedAsk {
+  readonly id: string
+  readonly sessionID: string
+  readonly action: string
+  readonly resources: readonly string[]
+  readonly metadata?: Readonly<Record<string, unknown>> | undefined
+  readonly source?: unknown
+}
+
+interface PermissionAnswerer {
+  readonly decision: () => "once" | "reject"
+  readonly replied: () => number
+  readonly asks: () => readonly ObservedAsk[]
+  readonly replies: () => readonly { readonly requestID: string; readonly decision: string }[]
+  readonly errors: () => readonly string[]
+  readonly stop: () => Promise<void>
+}
+
 interface HostHandle {
   readonly opencode: SdkHost
   readonly directory: string
-  readonly connections: Map<string, SyntheticConnection>
+  readonly simulatedConnections: Map<string, SyntheticConnection>
   readonly integrationStatusCalls: IntegrationStatusCall[]
   rpc(method: string, input: unknown, sessionID: string): Promise<RpcResult>
+  invokeRaw(alias: "work" | "personal", tool: string, args: unknown, sessionID: string): Promise<RpcResult>
   session(rules: readonly PermissionRule[]): Promise<string>
   close(): Promise<void>
 }
@@ -114,17 +138,23 @@ interface HostOptions {
   readonly provider: XFixtureProvider
   readonly directory?: string
   readonly options?: Readonly<Record<string, unknown>>
+  readonly simulatedConnections?: Map<string, SyntheticConnection>
+  readonly integrationStatusCalls?: IntegrationStatusCall[]
+  readonly exposeRawTools?: boolean
 }
 
 function answerPermissions(
   opencode: SdkHost,
   sessionID: string,
   decision: "once" | "reject",
-): { readonly replied: () => number; readonly actions: () => readonly string[]; readonly stop: () => Promise<void> } {
+  options: { readonly beforeReply?: (ask: ObservedAsk) => void | Promise<void> } = {},
+): PermissionAnswerer {
   let replied = 0
   let done = false
   const seen = new Set<string>()
-  const actions: string[] = []
+  const asks: ObservedAsk[] = []
+  const replies: { readonly requestID: string; readonly decision: string }[] = []
+  const errors: string[] = []
   const permission = (
     opencode as unknown as {
       readonly permission?: {
@@ -138,7 +168,8 @@ function answerPermissions(
       let listed: unknown
       try {
         listed = await permission.list({ sessionID })
-      } catch {
+      } catch (error) {
+        errors.push(error instanceof Error ? error.message : String(error))
         await sleep(5)
         continue
       }
@@ -149,21 +180,66 @@ function answerPermissions(
         const id = row["id"]
         if (typeof id !== "string" || seen.has(id)) continue
         seen.add(id)
-        replied += 1
-        if (typeof row["action"] === "string") actions.push(row["action"])
-        await permission.reply({ sessionID, requestID: id, decision }).catch(() => undefined)
+        const action = typeof row["action"] === "string" ? row["action"] : ""
+        const resources = Array.isArray(row["resources"]) ? row["resources"].filter((entry): entry is string => typeof entry === "string") : []
+        const metadata =
+          typeof row["metadata"] === "object" && row["metadata"] !== null
+            ? (row["metadata"] as Readonly<Record<string, unknown>>)
+            : undefined
+        const ask: ObservedAsk = {
+          id,
+          sessionID: typeof row["sessionID"] === "string" ? row["sessionID"] : sessionID,
+          action,
+          resources,
+          ...(metadata === undefined ? {} : { metadata }),
+          source: row["source"],
+        }
+        asks.push(ask)
+        try {
+          await options.beforeReply?.(ask)
+        } catch (error) {
+          errors.push(error instanceof Error ? error.message : String(error))
+          await permission.reply({ sessionID, requestID: id, decision: "reject" }).catch(() => undefined)
+          continue
+        }
+        try {
+          await permission.reply({ sessionID, requestID: id, decision })
+          replied += 1
+          replies.push({ requestID: id, decision })
+        } catch (error) {
+          errors.push(error instanceof Error ? error.message : String(error))
+        }
       }
       if (!done) await sleep(5)
     }
   })()
   return {
+    decision: () => decision,
     replied: () => replied,
-    actions: () => [...actions],
+    asks: () => [...asks],
+    replies: () => [...replies],
+    errors: () => [...errors],
     async stop() {
       done = true
-      await loop.catch(() => undefined)
+      await loop.catch((error) => {
+        errors.push(error instanceof Error ? error.message : String(error))
+      })
     },
   }
+}
+
+function parseFailure(error: unknown): { readonly code: string; readonly message: string } {
+  const held = error as { readonly message?: unknown; readonly data?: unknown; readonly code?: unknown }
+  const data = typeof held?.data === "object" && held.data !== null ? (held.data as Record<string, unknown>) : {}
+  const parts = [held?.message, data["message"], data["next"], String(error)].filter((part): part is string => typeof part === "string")
+  const message = parts.join(" ")
+  const explicit =
+    typeof data["code"] === "string" ? data["code"] : typeof held?.code === "string" ? held.code : undefined
+  const code =
+    explicit ??
+    (/(?:^|\s)([A-Z][A-Z0-9_]+):/.exec(message)?.[1] ??
+      (/permission denied|declined|rejected/i.test(message) ? "PERMISSION_DENIED" : "UNAVAILABLE"))
+  return { code, message }
 }
 
 async function startFixtureHost(config: HostOptions): Promise<HostHandle> {
@@ -171,9 +247,7 @@ async function startFixtureHost(config: HostOptions): Promise<HostHandle> {
   if (config.directory === undefined) directories.push(directory)
   for (const part of ["home", "config", "cache", "data", "state"]) mkdirSync(join(directory, part), { recursive: true })
   const previous = new Map<string, string | undefined>()
-  for (const key of ENV_KEYS) {
-    previous.set(key, process.env[key])
-  }
+  for (const key of ENV_KEYS) previous.set(key, process.env[key])
   process.env["HOME"] = join(directory, "home")
   process.env["XDG_CONFIG_HOME"] = join(directory, "config")
   process.env["XDG_CACHE_HOME"] = join(directory, "cache")
@@ -186,17 +260,48 @@ async function startFixtureHost(config: HostOptions): Promise<HostHandle> {
   const loaded = (await import(pathToFileURL(packedEntry).href)) as { readonly default: Plugin.Plugin }
   const definition = loaded.default
   const servers = new Map<string, unknown>()
-  const connections = new Map<string, SyntheticConnection>()
-  const integrationStatusCalls: IntegrationStatusCall[] = []
+  const simulatedConnections = config.simulatedConnections ?? new Map<string, SyntheticConnection>()
   for (const alias of X_FIXTURE_ALIASES) {
-    const name = `x-${alias}`
-    connections.set(name, { integrationID: name, account: alias, status: { status: "connected" } })
+    const name = accountName(X_PLUGIN_NAME, alias)
+    if (!simulatedConnections.has(name)) {
+      simulatedConnections.set(name, { integrationID: name, account: alias, status: { status: "connected" } })
+    }
   }
-  const pluginOptions = config.options ?? {
-    access: "all",
-    accounts: { work: {}, personal: {} },
-  }
+  const integrationStatusCalls = config.integrationStatusCalls ?? []
+  const pluginOptions = config.options ?? { access: "all", accounts: { work: {}, personal: {} } }
   const provider = config.provider
+  const providerTools = await provider.ctx.tool.list()
+  const providerExecutor = new Map(providerTools.map((tool) => [tool.id, tool.execute] as const))
+  interface RawToolEntry {
+    readonly id: string
+    readonly name: string
+    readonly description: string
+    readonly input: Readonly<Record<string, unknown>>
+    readonly output: Readonly<Record<string, unknown>>
+    readonly options: Readonly<Record<string, unknown>>
+    execute: (input: unknown, context: unknown) => Promise<unknown>
+  }
+  const rawTools = new Map<string, RawToolEntry>()
+  if (config.exposeRawTools === true) {
+    for (const alias of X_FIXTURE_ALIASES) {
+      const server = accountName(X_PLUGIN_NAME, alias)
+      for (const spec of X_MCP_TOOL_SPECS) {
+        const id = toolAction(server, spec.name)
+        const execute = providerExecutor.get(id)
+        if (execute === undefined) throw new Error(`the fixture provider has no tool ${id}`)
+        rawTools.set(id, {
+          id,
+          name: spec.name,
+          description: `Synthetic MCP ${spec.name} on ${server}`,
+          input: { type: "object", additionalProperties: true },
+          output: {},
+          options: { namespace: server.replace(/[^a-zA-Z0-9_-]/g, "_"), codemode: true },
+          execute: (input, context) => execute(input, context),
+        })
+      }
+    }
+  }
+  let rawCallSequence = 0
   const plugin: Plugin.Plugin = {
     id: definition.id,
     async setup(context) {
@@ -205,6 +310,45 @@ async function startFixtureHost(config: HostOptions): Promise<HostHandle> {
       const tool = new Proxy(realTool, {
         get(target, property) {
           if (property === "list") return async () => provider.ctx.tool.list()
+          if (property === "transform") {
+            return async (callback: (editor: unknown) => void | Promise<void>) => {
+              const realHandle = await (
+                target["transform"] as (cb: (editor: unknown) => void | Promise<void>) => Promise<unknown>
+              )((realEditor: unknown) => {
+                const editor = realEditor as Record<string, unknown>
+                const proxyEditor = {
+                  list: () => {
+                    const base = typeof editor["list"] === "function" ? (editor["list"] as () => readonly Record<string, unknown>[])() : []
+                    return [...base, ...rawTools.values()]
+                  },
+                  get: (id: string) =>
+                    rawTools.get(id) ?? (typeof editor["get"] === "function" ? (editor["get"] as (key: string) => unknown)(id) : undefined),
+                  namespace: (namespace: unknown) =>
+                    typeof editor["namespace"] === "function" ? (editor["namespace"] as (value: unknown) => void)(namespace) : undefined,
+                  add: (entry: unknown) =>
+                    typeof editor["add"] === "function" ? (editor["add"] as (value: unknown) => void)(entry) : undefined,
+                  update: (id: string, update: (entry: Record<string, unknown>) => void) => {
+                    const held = rawTools.get(id)
+                    if (held !== undefined) {
+                      const copy = { ...held }
+                      update(copy as unknown as Record<string, unknown>)
+                      rawTools.set(id, copy)
+                      return
+                    }
+                    if (typeof editor["update"] === "function") {
+                      ;(editor["update"] as (key: string, fn: (entry: Record<string, unknown>) => void) => void)(id, update)
+                    }
+                  },
+                  remove: (id: string) => {
+                    if (rawTools.delete(id)) return
+                    if (typeof editor["remove"] === "function") (editor["remove"] as (key: string) => void)(id)
+                  },
+                }
+                return callback(proxyEditor)
+              })
+              return realHandle
+            }
+          }
           const value = Reflect.get(target, property)
           return typeof value === "function" ? value.bind(target) : value
         },
@@ -217,7 +361,7 @@ async function startFixtureHost(config: HostOptions): Promise<HostHandle> {
               data: [...servers.keys()].map((name) => ({
                 name,
                 integrationID: name,
-                status: connections.get(name)?.status ?? { status: "connected" },
+                status: simulatedConnections.get(name)?.status ?? { status: "connected" },
               })),
             })
           }
@@ -260,7 +404,7 @@ async function startFixtureHost(config: HostOptions): Promise<HostHandle> {
       const integration = {
         connection: {
           active: async (integrationID: string) => {
-            const entry = connections.get(integrationID)
+            const entry = simulatedConnections.get(integrationID)
             return entry !== undefined && entry.status.status === "connected"
               ? { integrationID: entry.integrationID, account: entry.account }
               : undefined
@@ -276,8 +420,11 @@ async function startFixtureHost(config: HostOptions): Promise<HostHandle> {
               metadata: { account },
             }
           },
-          status: async (input: { readonly integrationID: string; readonly status: { readonly status: string; readonly message?: string } }) => {
-            const entry = connections.get(input.integrationID)
+          status: async (input: {
+            readonly integrationID: string
+            readonly status: { readonly status: string; readonly message?: string }
+          }) => {
+            const entry = simulatedConnections.get(input.integrationID)
             if (entry !== undefined) entry.status = input.status
             integrationStatusCalls.push({ integrationID: input.integrationID, status: input.status })
             return undefined
@@ -338,25 +485,38 @@ async function startFixtureHost(config: HostOptions): Promise<HostHandle> {
         const value = typeof answer === "object" && answer !== null && "output" in answer ? (answer as { readonly output: unknown }).output : answer
         return { ok: true, value }
       } catch (error) {
-        const held = error as { readonly message?: unknown; readonly data?: unknown; readonly code?: unknown }
-        const data = typeof held?.data === "object" && held.data !== null ? (held.data as Record<string, unknown>) : {}
-        const parts = [held?.message, data["message"], data["next"], String(error)].filter((part): part is string => typeof part === "string")
-        const message = parts.join(" ")
-        const code =
-          typeof data["code"] === "string"
-            ? data["code"]
-            : typeof held?.code === "string"
-              ? held.code
-              : (/(?:^|\s)([A-Z][A-Z0-9_]+):/.exec(message)?.[1] ?? "UNAVAILABLE")
-        return { ok: false, code, message }
+        return { ok: false, ...parseFailure(error) }
+      }
+    }
+    const invokeRaw = async (alias: "work" | "personal", toolName: string, args: unknown, sessionID: string): Promise<RpcResult> => {
+      const id = toolAction(accountName(X_PLUGIN_NAME, alias), toolName)
+      const entry = rawTools.get(id)
+      if (entry === undefined) return { ok: false, code: "UNAVAILABLE", message: `no registered raw tool ${id}` }
+      rawCallSequence += 1
+      try {
+        const result = await entry.execute(args, {
+          sessionID,
+          agent: "build",
+          messageID: "msg_raw_fixture",
+          id: `call_raw_fixture_${rawCallSequence}`,
+          signal: new AbortController().signal,
+          codemode: false,
+          progress: async () => undefined,
+        })
+        const value =
+          typeof result === "object" && result !== null && "output" in result ? (result as { readonly output: unknown }).output : result
+        return { ok: true, value }
+      } catch (error) {
+        return { ok: false, ...parseFailure(error) }
       }
     }
     return {
       opencode,
       directory,
-      connections,
+      simulatedConnections,
       integrationStatusCalls,
       rpc,
+      invokeRaw,
       async session(rules) {
         const created = await opencode.sessions.create({ location: { directory }, agent: "build", permissions: rules })
         return created.id
@@ -492,6 +652,200 @@ function expectedCommit(actionId: string, input: Readonly<Record<string, unknown
   }
 }
 
+function unknownCost(unit: "posts" | "calls", limit: number): Record<string, unknown> {
+  return { kind: "unknown", unit, limit, note: COST_NOTE }
+}
+
+function expectedPreview(actionId: string, input: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const trust = "untrusted"
+  const publicReach = [{ id: "x:public", label: "Anyone on X" }]
+  const publicTail = "Anyone on X can read it, on the profile and in followers' timelines."
+  switch (actionId) {
+    case "x.revoke":
+      return {
+        method: "revoke",
+        output: { account: "work", revoked: true },
+        changes: ['Revoke the X sign-in state for account "work" only.'],
+        cost: { class: "free" },
+        trust,
+      }
+    case "x.post-create":
+      return {
+        method: "commit_post_create",
+        output: { account: "work", text: input["text"], trust },
+        reaches: publicReach,
+        changes: [`Publish post: ${String(input["text"])}`, publicTail],
+        cost: unknownCost("posts", 1),
+        trust,
+      }
+    case "x.post-reply":
+      return {
+        method: "commit_post_reply",
+        output: { account: "work", text: input["text"], reply_to: input["reply_to"], trust },
+        reaches: publicReach,
+        changes: [
+          `Reply to ${String(input["reply_to"])}: ${String(input["text"])}`,
+          publicTail,
+          `Reply to post ${String(input["reply_to"])}. The author of the post it replies to is notified.`,
+        ],
+        cost: unknownCost("posts", 1),
+        trust,
+      }
+    case "x.post-quote":
+      return {
+        method: "commit_post_quote",
+        output: { account: "work", text: input["text"], quote: input["quote"], trust },
+        reaches: publicReach,
+        changes: [
+          `Quote ${String(input["quote"])}: ${String(input["text"])}`,
+          publicTail,
+          `Quotes post ${String(input["quote"])}. The author of the quoted post is notified.`,
+        ],
+        cost: unknownCost("posts", 1),
+        trust,
+      }
+    case "x.post-edit":
+      return {
+        method: "commit_post_edit",
+        output: { account: "work", text: input["text"], edit_previous_post_id: input["edit_previous_post_id"], trust },
+        reaches: publicReach,
+        changes: [
+          `Edit post ${String(input["edit_previous_post_id"])}: ${String(input["text"])}`,
+          publicTail,
+          `Edits previous post ${String(input["edit_previous_post_id"])}.`,
+        ],
+        cost: unknownCost("posts", 1),
+        trust,
+      }
+    case "x.chat-send": {
+      const conversation = String(input["conversation_id"])
+      return {
+        method: "commit_chat_send",
+        output: {
+          account: "work",
+          conversation_id: input["conversation_id"],
+          message_id: input["message_id"],
+          text: input["text"],
+          trust,
+        },
+        reaches: [{ id: `x-conversation:${conversation}`, label: `Conversation ${conversation}` }],
+        changes: [
+          `Send chat (${conversation}): ${String(input["text"])}`,
+          "Everyone in the conversation is notified and can read it.",
+        ],
+        cost: unknownCost("calls", 1),
+        trust,
+      }
+    }
+    case "x.bookmark-add":
+    case "x.bookmark-remove": {
+      const add = actionId === "x.bookmark-add"
+      return {
+        method: add ? "commit_bookmark_add" : "commit_bookmark_remove",
+        output: { account: "work", owner: "x-account:work", post_id: input["post_id"], trust },
+        reaches: [{ id: "x-account:work", label: "Account work" }],
+        changes: add
+          ? [
+              `Save the post ${String(input["post_id"])} to this account's bookmarks.`,
+              "Only the account sees its bookmarks: nobody is notified.",
+            ]
+          : [
+              `Remove the post ${String(input["post_id"])} from this account's bookmarks.`,
+              "Only the account's own list changes: nobody is notified, and the post stays on X.",
+            ],
+        cost: unknownCost("calls", 2),
+        trust,
+      }
+    }
+    case "x.chat-read":
+    case "x.chat-archive":
+    case "x.chat-unread":
+    case "x.chat-unarchive": {
+      const conversation = String(input["conversation_id"])
+      const method =
+        actionId === "x.chat-read"
+          ? "commit_chat_read"
+          : actionId === "x.chat-archive"
+            ? "commit_chat_archive"
+            : actionId === "x.chat-unread"
+              ? "commit_chat_unread"
+              : "commit_chat_unarchive"
+      const line =
+        actionId === "x.chat-read"
+          ? "The others in the conversation may see that you read it."
+          : actionId === "x.chat-archive"
+            ? "It leaves the inbox and stays readable: nobody is notified. No undo action is declared."
+            : actionId === "x.chat-unread"
+              ? "Only the account's own read state changes: nobody is notified. No undo action is declared."
+              : "It returns to the inbox: nobody is notified. No undo action is declared."
+      const first =
+        actionId === "x.chat-read"
+          ? `Mark the conversation ${conversation} as read for this account.`
+          : actionId === "x.chat-archive"
+            ? `Archive the conversation ${conversation} for this account.`
+            : actionId === "x.chat-unread"
+              ? `Mark the conversation ${conversation} as unread for this account.`
+              : `Unarchive the conversation ${conversation} for this account.`
+      return {
+        method,
+        output: { account: "work", conversation_id: input["conversation_id"], trust },
+        reaches: [{ id: `x-conversation:${conversation}`, label: `Conversation ${conversation}` }],
+        changes: [first, line],
+        cost: unknownCost("calls", 1),
+        trust,
+      }
+    }
+    case "x.article-draft": {
+      const content = input["content_state"] as { readonly blocks: readonly unknown[] }
+      const blocks = content.blocks.length
+      return {
+        method: "commit_article_draft",
+        output: {
+          account: "work",
+          title: input["title"],
+          blocks,
+          content_state: input["content_state"],
+          trust,
+        },
+        changes: [
+          `Create a private Article draft titled "${String(input["title"])}" with ${blocks} ${blocks === 1 ? "block" : "blocks"}.`,
+          "Nothing is public: X has no publish tool here, and publishing is done in the X app.",
+        ],
+        cost: unknownCost("calls", 1),
+        trust,
+      }
+    }
+    default:
+      throw new Error(`no expected preview for ${actionId}`)
+  }
+}
+
+function expectedActionResources(method: string, alias = "work"): readonly string[] {
+  const operations = manifest.methods[method]?.operations
+  if (operations === undefined || operations.length === 0) return [`${alias}:*`]
+  return operations.map((operation) => `${alias}:${operation.replace(/^mcp:/, "")}`)
+}
+
+function asksOf(answerer: PermissionAnswerer, expectedAction: string, expectedResources: readonly string[] = ["*"]): ObservedAsk {
+  expect(answerer.errors()).toEqual([])
+  expect(answerer.asks()).toHaveLength(1)
+  expect(answerer.replied()).toBe(1)
+  const ask = answerer.asks()[0]!
+  expect(ask.action).toBe(expectedAction)
+  expect(ask.resources).toEqual(expectedResources)
+  expect(answerer.replies()).toEqual([{ requestID: ask.id, decision: answerer.decision() }])
+  return ask
+}
+
+function expectedRawEffect(tool: string, target: string, account: "work" | "personal" = "work"): {
+  readonly operation: string
+  readonly account: string
+  readonly target: string
+  readonly detail: { readonly tool: string }
+} {
+  return { operation: `x.${tool}`, account, target, detail: { tool } }
+}
+
 describe("the packed X synthetic fixture host proof", () => {
   test("packs the committed bundle byte for byte for the host entry", () => {
     expect(existsSync(packedEntry)).toBe(true)
@@ -502,7 +856,7 @@ describe("the packed X synthetic fixture host proof", () => {
     expect(extractedPackage.version).toBe("0.0.12")
   })
 
-  test("drives all 12 non-revoke action pairs with exact attempts, results and complete state", { timeout: 240_000 }, async () => {
+  test("drives all 12 non-revoke action pairs with full previews, fresh asks, exact attempts and complete state", { timeout: 300_000 }, async () => {
     const provider = createXFixtureProvider()
     const host = await startFixtureHost({ provider })
     try {
@@ -525,39 +879,70 @@ describe("the packed X synthetic fixture host proof", () => {
         expect(provider.attempts, `${action.id} preview attempts`).toEqual([])
         expect(provider.effects, `${action.id} preview effects`).toEqual([])
         expect(provider.state, `${action.id} preview state`).toEqual(initial)
-        const planId = (preview.value as { readonly planId?: unknown }).planId
+        const previewRecord = preview.value as { readonly planId?: unknown } & Record<string, unknown>
+        const { planId, ...previewAnswer } = previewRecord
         expect(typeof planId, action.id).toBe("string")
+        expect(String(planId).length, action.id).toBeGreaterThan(0)
+        expect(previewAnswer, `${action.id} full preview`).toEqual(expectedPreview(action.id, input))
 
-        const commit = await host.rpc(action.commit, { planId }, allow)
+        const commitAction = `x.${action.commit}`
+        const askSession = await host.session([...OPEN, { action: commitAction, resource: "*", effect: "ask" }])
+        const commitAnswerer = answerPermissions(host.opencode, askSession, "once", {
+          beforeReply: async () => {
+            expect(provider.attempts, `${action.id} dispatched before approval`).toEqual([])
+            expect(provider.effects, `${action.id} recorded an effect before approval`).toEqual([])
+            expect(provider.state, `${action.id} changed state before approval`).toEqual(initial)
+          },
+        })
+        let commit: RpcResult
+        try {
+          commit = await host.rpc(action.commit, { planId }, askSession)
+        } finally {
+          await commitAnswerer.stop()
+        }
+        asksOf(commitAnswerer, commitAction, expectedActionResources(action.commit))
+        expect(commitAnswerer.replies()).toEqual([{ requestID: commitAnswerer.asks()[0]!.id, decision: "once" }])
         expect(commit.ok, `${action.id} commit: ${commit.ok ? "" : commit.message}`).toBe(true)
         if (!commit.ok) continue
         const tool = actionTool[action.id]!
         const expectedEffect = X_EXPECTED_EFFECTS[action.commit]!
         const attempts = provider.attempts.map((attempt) => structuredClone(attempt))
         expect(attempts, `${action.id} exact attempts`).toEqual(expectedAttempts(action.id, input))
-        expect(provider.effects, `${action.id} effect count`).toHaveLength(1)
-        const recordedEffect = provider.effects[0]!
-        expect(recordedEffect.tool, action.id).toBe(tool)
-        expect(recordedEffect.account, action.id).toBe("work")
-        expect(recordedEffect.effect, `${action.id} effect`).toEqual({
-          operation: expectedEffect.operation,
-          account: "work",
-          target: expectedEffect.target,
-          detail: { tool },
-        })
+        expect(provider.effects, `${action.id} effects`).toEqual([
+          {
+            tool,
+            account: "work",
+            arguments: (attempts.at(-1)!.arguments as Record<string, unknown>),
+            effect: { operation: expectedEffect.operation, account: "work", target: expectedEffect.target, detail: { tool } },
+          },
+        ])
         const expectedState = applyExpectedTransition(initial, expectedEffect.state)
         expect(provider.state, `${action.id} complete state`).toEqual(expectedState)
         expect((provider.state as unknown as XFixtureState).accounts.personal, `${action.id} sibling identity`).toEqual(initial.accounts.personal)
         expect(commit.value, `${action.id} exact result`).toEqual(expectedCommit(action.id, input))
 
-        const attemptsAfter = provider.attempts.length
-        const effectsAfter = provider.effects.length
+        const attemptsAfter = structuredClone(provider.attempts)
+        const effectsAfter = structuredClone(provider.effects)
         const stateAfter = structuredClone(provider.state)
-        const replay = await host.rpc(action.commit, { planId }, allow)
+        const replaySession = await host.session([...OPEN, { action: commitAction, resource: "*", effect: "ask" }])
+        const replayAnswerer = answerPermissions(host.opencode, replaySession, "once", {
+          beforeReply: async () => {
+            expect(provider.attempts, `${action.id} replay dispatched before approval`).toEqual(attemptsAfter)
+            expect(provider.effects, `${action.id} replay recorded before approval`).toEqual(effectsAfter)
+            expect(provider.state, `${action.id} replay changed before approval`).toEqual(stateAfter)
+          },
+        })
+        let replay: RpcResult
+        try {
+          replay = await host.rpc(action.commit, { planId }, replaySession)
+        } finally {
+          await replayAnswerer.stop()
+        }
+        asksOf(replayAnswerer, commitAction, expectedActionResources(action.commit))
         expect(replay.ok, `${action.id} replay`).toBe(true)
         if (replay.ok) expect(replay.value, `${action.id} replay result`).toEqual(commit.value)
-        expect(provider.attempts, `${action.id} replay attempts`).toHaveLength(attemptsAfter)
-        expect(provider.effects, `${action.id} replay effects`).toHaveLength(effectsAfter)
+        expect(provider.attempts, `${action.id} replay attempts`).toEqual(attemptsAfter)
+        expect(provider.effects, `${action.id} replay effects`).toEqual(effectsAfter)
         expect(provider.state, `${action.id} replay state`).toEqual(stateAfter)
         expect(sameJson(provider.state, stateAfter), action.id).toBe(true)
       }
@@ -566,9 +951,21 @@ describe("the packed X synthetic fixture host proof", () => {
     }
   })
 
-  test("revokes one alias through the local host action with no provider call and complete alias state", { timeout: 120_000 }, async () => {
+  test("revokes one alias through the local host action with refusal, replay and reopen without recreating a connection", { timeout: 180_000 }, async () => {
     const provider = createXFixtureProvider()
-    const host = await startFixtureHost({ provider })
+    const location = mkdtempSync(join(tmpdir(), "x-fixture-revoke-"))
+    directories.push(location)
+    const simulatedConnections = new Map<string, SyntheticConnection>()
+    const integrationStatusCalls: IntegrationStatusCall[] = []
+    const host = await startFixtureHost({
+      provider,
+      directory: location,
+      simulatedConnections,
+      integrationStatusCalls,
+    })
+    const input = structuredClone(xSyntheticFixture.inputs["plan_revoke"]!)
+    let planId = ""
+    let commitValue: unknown
     try {
       const allow = await host.session(OPEN)
       const probeWork = await host.rpc("probe", { account: "work", source: "mentions" }, allow)
@@ -594,30 +991,109 @@ describe("the packed X synthetic fixture host proof", () => {
         { account: "personal", userId: "1002", username: "anapersonal", name: "Ana Personal", active: true },
       ])
       const stateBefore = structuredClone(provider.state)
-      const attemptsBefore = provider.attempts.length
-      const effectsBefore = provider.effects.length
+      const attemptsBefore = structuredClone(provider.attempts)
+      const effectsBefore = structuredClone(provider.effects)
 
-      const input = structuredClone(xSyntheticFixture.inputs["plan_revoke"]!)
       const invalid = await host.rpc("plan_revoke", { account: "work", ...input, __undeclared_argument: "sentinel" }, allow)
       expect(invalid.ok).toBe(false)
       const preview = await host.rpc("plan_revoke", { account: "work", ...input }, allow)
       expect(preview.ok, preview.ok ? "" : preview.message).toBe(true)
       if (!preview.ok) return
-      const planId = (preview.value as { readonly planId?: unknown }).planId
-      expect(typeof planId).toBe("string")
-      expect(provider.attempts, "revoke preview attempted a provider call").toHaveLength(attemptsBefore)
-      expect(provider.effects).toHaveLength(effectsBefore)
-      const commit = await host.rpc("revoke", { planId }, allow)
+      const previewRecord = preview.value as { readonly planId?: unknown } & Record<string, unknown>
+      const { planId: minted, ...previewAnswer } = previewRecord
+      expect(typeof minted).toBe("string")
+      expect(previewAnswer).toEqual(expectedPreview("x.revoke", input))
+      planId = String(minted)
+      expect(provider.attempts).toEqual(attemptsBefore)
+      expect(provider.effects).toEqual(effectsBefore)
+      expect(provider.state).toEqual(stateBefore)
+      expect(integrationStatusCalls).toEqual([])
+      expect(simulatedConnections.get("x-work")?.status).toEqual({ status: "connected" })
+      expect(simulatedConnections.get("x-personal")?.status).toEqual({ status: "connected" })
+
+      const ask = await host.session([...OPEN, { action: "x.revoke", resource: "*", effect: "ask" }])
+      const refuser = answerPermissions(host.opencode, ask, "reject", {
+        beforeReply: async () => {
+          expect(provider.attempts).toEqual(attemptsBefore)
+          expect(provider.effects).toEqual(effectsBefore)
+          expect(provider.state).toEqual(stateBefore)
+        },
+      })
+      let refused: RpcResult
+      try {
+        refused = await host.rpc("revoke", { planId }, ask)
+      } finally {
+        await refuser.stop()
+      }
+      asksOf(refuser, "x.revoke", ["work:*"])
+      expect(refused.ok).toBe(false)
+      if (!refused.ok) expect(refused.code).toBe("PERMISSION_DENIED")
+      expect(provider.attempts).toEqual(attemptsBefore)
+      expect(provider.effects).toEqual(effectsBefore)
+      expect(provider.state).toEqual(stateBefore)
+      expect(integrationStatusCalls).toEqual([])
+      expect(simulatedConnections.get("x-work")?.status).toEqual({ status: "connected" })
+
+      const approver = answerPermissions(host.opencode, ask, "once", {
+        beforeReply: async () => {
+          expect(provider.attempts).toEqual(attemptsBefore)
+          expect(provider.effects).toEqual(effectsBefore)
+          expect(provider.state).toEqual(stateBefore)
+          expect(integrationStatusCalls).toEqual([])
+        },
+      })
+      let commit: RpcResult
+      try {
+        commit = await host.rpc("revoke", { planId }, ask)
+      } finally {
+        await approver.stop()
+      }
+      asksOf(approver, "x.revoke", ["work:*"])
       expect(commit.ok, commit.ok ? "" : commit.message).toBe(true)
-      if (commit.ok) expect(commit.value).toEqual({ output: { account: "work", revoked: true }, trust: "untrusted" })
-      expect(provider.attempts, "revoke called the provider").toHaveLength(attemptsBefore)
-      expect(provider.effects, "revoke recorded a provider effect").toHaveLength(effectsBefore)
-      expect(provider.state, "revoke changed provider state").toEqual(stateBefore)
-      expect(host.integrationStatusCalls).toEqual([
+      if (!commit.ok) return
+      commitValue = commit.value
+      expect(commitValue).toEqual({ output: { account: "work", revoked: true }, trust: "untrusted" })
+      expect(provider.attempts).toEqual(attemptsBefore)
+      expect(provider.effects).toEqual(effectsBefore)
+      expect(provider.state).toEqual(stateBefore)
+      expect(integrationStatusCalls).toEqual([
         { integrationID: "x-work", status: { status: "needs_auth", message: "X sign-in revoked for this alias. Sign in again." } },
       ])
-      expect(host.connections.get("x-work")?.status).toEqual({ status: "needs_auth", message: "X sign-in revoked for this alias. Sign in again." })
-      expect(host.connections.get("x-personal")?.status).toEqual({ status: "connected" })
+      expect(simulatedConnections.get("x-work")?.status).toEqual({
+        status: "needs_auth",
+        message: "X sign-in revoked for this alias. Sign in again.",
+      })
+      expect(simulatedConnections.get("x-personal")?.status).toEqual({ status: "connected" })
+
+      const replayRefuser = answerPermissions(host.opencode, ask, "reject")
+      let refusedReplay: RpcResult
+      try {
+        refusedReplay = await host.rpc("revoke", { planId }, ask)
+      } finally {
+        await replayRefuser.stop()
+      }
+      asksOf(replayRefuser, "x.revoke", ["work:*"])
+      expect(refusedReplay.ok).toBe(false)
+      if (!refusedReplay.ok) expect(refusedReplay.code).toBe("PERMISSION_DENIED")
+      expect(provider.attempts).toEqual(attemptsBefore)
+      expect(provider.effects).toEqual(effectsBefore)
+      expect(provider.state).toEqual(stateBefore)
+      expect(integrationStatusCalls).toHaveLength(1)
+
+      const replayApprover = answerPermissions(host.opencode, ask, "once")
+      let replay: RpcResult
+      try {
+        replay = await host.rpc("revoke", { planId }, ask)
+      } finally {
+        await replayApprover.stop()
+      }
+      asksOf(replayApprover, "x.revoke", ["work:*"])
+      expect(replay.ok, replay.ok ? "" : replay.message).toBe(true)
+      if (replay.ok) expect(replay.value).toEqual(commitValue)
+      expect(provider.attempts).toEqual(attemptsBefore)
+      expect(provider.effects).toEqual(effectsBefore)
+      expect(provider.state).toEqual(stateBefore)
+      expect(integrationStatusCalls).toHaveLength(1)
 
       const statusAfter = await host.rpc("status", {}, allow)
       expect(statusAfter.ok).toBe(true)
@@ -639,11 +1115,75 @@ describe("the packed X synthetic fixture host proof", () => {
         expect(afterAccounts).toEqual(beforeAccounts.filter((entry) => entry["account"] === "personal"))
         expect(afterAccounts).toEqual([{ account: "personal", userId: "1002", username: "anapersonal", name: "Ana Personal", active: true }])
       }
-      expect(provider.effects, "post-revoke list recorded an effect").toHaveLength(effectsBefore)
-      expect(provider.state, "post-revoke list changed provider state").toEqual(stateBefore)
-      expect(provider.attempts.at(-1)).toMatchObject({ server: "x-personal", account: "personal", tool: "get_users_me", ok: true })
+      expect(provider.effects).toEqual(effectsBefore)
+      expect(provider.state).toEqual(stateBefore)
     } finally {
       await host.close()
+    }
+
+    const reopened = await startFixtureHost({
+      provider,
+      directory: location,
+      simulatedConnections,
+      integrationStatusCalls,
+    })
+    try {
+      const allow = await reopened.session(OPEN)
+      expect(simulatedConnections.get("x-work")?.status).toEqual({
+        status: "needs_auth",
+        message: "X sign-in revoked for this alias. Sign in again.",
+      })
+      expect(integrationStatusCalls).toHaveLength(1)
+      const status = await reopened.rpc("status", {}, allow)
+      expect(status.ok).toBe(true)
+      if (status.ok) {
+        const answer = status.value as {
+          readonly state: string
+          readonly accounts: readonly { readonly alias: string; readonly state: string; readonly owner?: { readonly id: string } }[]
+        }
+        expect(answer.state).toBe("needs_sign_in")
+        expect(answer.accounts.map((entry) => [entry.alias, entry.state, entry.owner?.id])).toEqual([
+          ["work", "needs_sign_in", undefined],
+          ["personal", "ready", "x:@anapersonal"],
+        ])
+      }
+      const list = await reopened.rpc("accounts_list", {}, allow)
+      expect(list.ok).toBe(true)
+      if (list.ok) {
+        expect((list.value as { readonly accounts: readonly Record<string, unknown>[] }).accounts).toEqual([
+          { account: "personal", userId: "1002", username: "anapersonal", name: "Ana Personal", active: true },
+        ])
+      }
+      const attemptsBeforeReplay = structuredClone(provider.attempts)
+      const effectsBeforeReplay = structuredClone(provider.effects)
+      const stateBeforeReplay = structuredClone(provider.state)
+      const askReplay = await reopened.session([...OPEN, { action: "x.revoke", resource: "*", effect: "ask" }])
+      const answerer = answerPermissions(reopened.opencode, askReplay, "once", {
+        beforeReply: async () => {
+          expect(provider.attempts).toEqual(attemptsBeforeReplay)
+          expect(provider.effects).toEqual(effectsBeforeReplay)
+          expect(provider.state).toEqual(stateBeforeReplay)
+        },
+      })
+      let replay: RpcResult
+      try {
+        replay = await reopened.rpc("revoke", { planId }, askReplay)
+      } finally {
+        await answerer.stop()
+      }
+      asksOf(answerer, "x.revoke", ["work:*"])
+      expect(replay.ok, replay.ok ? "" : replay.message).toBe(true)
+      if (replay.ok) expect(replay.value).toEqual(commitValue)
+      expect(provider.attempts).toEqual(attemptsBeforeReplay)
+      expect(provider.effects).toEqual(effectsBeforeReplay)
+      expect(provider.state).toEqual(stateBeforeReplay)
+      expect(integrationStatusCalls).toHaveLength(1)
+      expect(simulatedConnections.get("x-work")?.status).toEqual({
+        status: "needs_auth",
+        message: "X sign-in revoked for this alias. Sign in again.",
+      })
+    } finally {
+      await reopened.close()
     }
   })
 
@@ -652,7 +1192,6 @@ describe("the packed X synthetic fixture host proof", () => {
     const host = await startFixtureHost({ provider })
     try {
       const allow = await host.session(OPEN)
-      const ask = await host.session([...OPEN, { action: "x.commit_bookmark_add", resource: "*", effect: "ask" }])
       const input = structuredClone(xSyntheticFixture.inputs["plan_bookmark_add"]!)
       const preview = await host.rpc("plan_bookmark_add", { account: "work", ...input }, allow)
       expect(preview.ok, preview.ok ? "" : preview.message).toBe(true)
@@ -663,159 +1202,607 @@ describe("the packed X synthetic fixture host proof", () => {
       expect(provider.effects).toEqual([])
       const initial = structuredClone(provider.state) as unknown as XFixtureState
 
-      const rejecter = answerPermissions(host.opencode, ask, "reject")
+      const ask = await host.session([...OPEN, { action: "x.commit_bookmark_add", resource: "*", effect: "ask" }])
+      const rejecter = answerPermissions(host.opencode, ask, "reject", {
+        beforeReply: async () => {
+          expect(provider.attempts).toEqual([])
+          expect(provider.effects).toEqual([])
+          expect(provider.state).toEqual(initial)
+        },
+      })
       let declined: RpcResult
       try {
         declined = await host.rpc("commit_bookmark_add", { planId }, ask)
       } finally {
         await rejecter.stop()
       }
+      asksOf(rejecter, "x.commit_bookmark_add", expectedActionResources("commit_bookmark_add"))
       expect(declined.ok).toBe(false)
       if (!declined.ok) expect(declined.code).toBe("PERMISSION_DENIED")
-      expect(rejecter.replied()).toBe(1)
-      expect(rejecter.actions()).toEqual(["x.commit_bookmark_add"])
       expect(provider.attempts, "declined commit reached the provider").toEqual([])
       expect(provider.effects, "declined commit recorded an effect").toEqual([])
       expect(provider.state, "declined commit changed state").toEqual(initial)
 
-      const approver = answerPermissions(host.opencode, ask, "once")
+      const approver = answerPermissions(host.opencode, ask, "once", {
+        beforeReply: async () => {
+          expect(provider.attempts).toEqual([])
+          expect(provider.effects).toEqual([])
+          expect(provider.state).toEqual(initial)
+        },
+      })
       let approved: RpcResult
       try {
         approved = await host.rpc("commit_bookmark_add", { planId }, ask)
       } finally {
         await approver.stop()
       }
+      asksOf(approver, "x.commit_bookmark_add", expectedActionResources("commit_bookmark_add"))
       expect(approved.ok, approved.ok ? "" : approved.message).toBe(true)
       if (!approved.ok) return
-      expect(approver.replied()).toBe(1)
-      expect(approver.actions()).toEqual(["x.commit_bookmark_add"])
       expect(provider.attempts).toEqual(expectedAttempts("x.bookmark-add", input))
-      expect(provider.effects).toHaveLength(1)
+      expect(provider.effects).toEqual([
+        {
+          tool: "create_users_bookmark",
+          account: "work",
+          arguments: { id: "1001", tweet_id: "9201" },
+          effect: { operation: "x.create_users_bookmark", account: "work", target: "9201", detail: { tool: "create_users_bookmark" } },
+        },
+      ])
       expect(approved.value).toEqual(expectedCommit("x.bookmark-add", input))
       const expectedState = applyExpectedTransition(initial, X_EXPECTED_EFFECTS["commit_bookmark_add"]!.state)
       expect(provider.state).toEqual(expectedState)
       const stateAfter = structuredClone(provider.state)
-      const attemptsAfter = provider.attempts.length
-      const effectsAfter = provider.effects.length
+      const attemptsAfter = structuredClone(provider.attempts)
+      const effectsAfter = structuredClone(provider.effects)
 
       const replaySession = await host.session([...OPEN, { action: "x.commit_bookmark_add", resource: "*", effect: "ask" }])
-      const rejectReplay = answerPermissions(host.opencode, replaySession, "reject")
+      const rejectReplay = answerPermissions(host.opencode, replaySession, "reject", {
+        beforeReply: async () => {
+          expect(provider.attempts).toEqual(attemptsAfter)
+          expect(provider.effects).toEqual(effectsAfter)
+          expect(provider.state).toEqual(stateAfter)
+        },
+      })
       let refusedReplay: RpcResult
       try {
         refusedReplay = await host.rpc("commit_bookmark_add", { planId }, replaySession)
       } finally {
         await rejectReplay.stop()
       }
+      asksOf(rejectReplay, "x.commit_bookmark_add", expectedActionResources("commit_bookmark_add"))
       expect(refusedReplay.ok).toBe(false)
       if (!refusedReplay.ok) expect(refusedReplay.code).toBe("PERMISSION_DENIED")
-      expect(rejectReplay.replied()).toBe(1)
-      expect(provider.attempts, "rejected replay reached the provider").toHaveLength(attemptsAfter)
-      expect(provider.effects, "rejected replay recorded an effect").toHaveLength(effectsAfter)
-      expect(provider.state, "rejected replay changed state").toEqual(stateAfter)
+      expect(provider.attempts).toEqual(attemptsAfter)
+      expect(provider.effects).toEqual(effectsAfter)
+      expect(provider.state).toEqual(stateAfter)
 
-      const allowedReplay = await host.rpc("commit_bookmark_add", { planId }, allow)
+      const allowReplay = answerPermissions(host.opencode, replaySession, "once", {
+        beforeReply: async () => {
+          expect(provider.attempts).toEqual(attemptsAfter)
+          expect(provider.effects).toEqual(effectsAfter)
+          expect(provider.state).toEqual(stateAfter)
+        },
+      })
+      let allowedReplay: RpcResult
+      try {
+        allowedReplay = await host.rpc("commit_bookmark_add", { planId }, replaySession)
+      } finally {
+        await allowReplay.stop()
+      }
+      asksOf(allowReplay, "x.commit_bookmark_add", expectedActionResources("commit_bookmark_add"))
       expect(allowedReplay.ok, allowedReplay.ok ? "" : allowedReplay.message).toBe(true)
       if (allowedReplay.ok) expect(allowedReplay.value).toEqual(approved.value)
-      expect(provider.attempts, "allowed replay reached the provider").toHaveLength(attemptsAfter)
-      expect(provider.effects, "allowed replay recorded an effect").toHaveLength(effectsAfter)
-      expect(provider.state, "allowed replay changed state").toEqual(stateAfter)
+      expect(provider.attempts).toEqual(attemptsAfter)
+      expect(provider.effects).toEqual(effectsAfter)
+      expect(provider.state).toEqual(stateAfter)
     } finally {
       await host.close()
     }
   })
 
-  test("restarts the host and resumes mentions, bookmarks and timeline cursors with wrong alias and owner refusals", { timeout: 240_000 }, async () => {
+  test("exercises all 44 raw mutations through the registered packed MCP guard with fresh asks and full ordered traces", { timeout: 300_000 }, async () => {
     const provider = createXFixtureProvider()
-    const location = mkdtempSync(join(tmpdir(), "x-fixture-cursors-"))
+    const host = await startFixtureHost({
+      provider,
+      options: { access: "ask-changes", accounts: { work: {}, personal: {} } },
+      exposeRawTools: true,
+    })
+    try {
+      const session = await host.session([{ action: "*", resource: "*", effect: "ask" }])
+      for (const spec of X_MCP_TOOL_SPECS.filter((entry) => entry.class !== "read")) {
+        provider.reset()
+        provider.clearLog()
+        const args = structuredClone(spec.arguments) as Record<string, unknown>
+        const initial = structuredClone(provider.state) as unknown as XFixtureState
+        const action = toolAction(accountName(X_PLUGIN_NAME, "work"), spec.name)
+        const expected = X_EXPECTED_EFFECTS[`mcp:${spec.name}`]!
+        const expectedEffect = expectedRawEffect(spec.name, expected.target)
+
+        const refuserBefore = answerPermissions(host.opencode, session, "reject", {
+          beforeReply: async () => {
+            expect(provider.attempts).toEqual([])
+            expect(provider.effects).toEqual([])
+            expect(provider.state).toEqual(initial)
+          },
+        })
+        let refusedBefore: RpcResult
+        try {
+          refusedBefore = await host.invokeRaw("work", spec.name, args, session)
+        } finally {
+          await refuserBefore.stop()
+        }
+        asksOf(refuserBefore, action)
+        expect(refusedBefore.ok, `${spec.name} refused before write`).toBe(false)
+        if (!refusedBefore.ok) expect(refusedBefore.code).toBe("PERMISSION_DENIED")
+        expect(provider.attempts).toEqual([])
+        expect(provider.effects).toEqual([])
+        expect(provider.state).toEqual(initial)
+
+        const approver = answerPermissions(host.opencode, session, "once", {
+          beforeReply: async () => {
+            expect(provider.attempts).toEqual([])
+            expect(provider.effects).toEqual([])
+            expect(provider.state).toEqual(initial)
+          },
+        })
+        let approved: RpcResult
+        try {
+          approved = await host.invokeRaw("work", spec.name, args, session)
+        } finally {
+          await approver.stop()
+        }
+        asksOf(approver, action)
+        expect(approver.replies()).toEqual([{ requestID: approver.asks()[0]!.id, decision: "once" }])
+        expect(approved.ok, `${spec.name} approved: ${approved.ok ? "" : approved.message}`).toBe(true)
+        if (!approved.ok) continue
+        expect(approved.value).toEqual(expectedXAnswer(spec.name, args))
+        const expectedAttemptsTrace: readonly XFixtureAttempt[] = [
+          { server: "x-work", account: "work", tool: spec.name, arguments: args, ok: true },
+        ]
+        expect(provider.attempts, `${spec.name} full ordered trace`).toEqual(expectedAttemptsTrace)
+        expect(provider.effects, `${spec.name} exact effects`).toEqual([
+          {
+            tool: spec.name,
+            account: "work",
+            arguments: args,
+            effect: expectedEffect,
+          },
+        ])
+        const expectedState = applyExpectedTransition(initial, expected.state)
+        expect(provider.state, `${spec.name} complete state`).toEqual(expectedState)
+        expect((provider.state as unknown as XFixtureState).accounts.personal).toEqual(initial.accounts.personal)
+
+        const refuserAfter = answerPermissions(host.opencode, session, "reject", {
+          beforeReply: async () => {
+            expect(provider.attempts).toEqual(expectedAttemptsTrace)
+            expect(provider.effects).toEqual([
+              { tool: spec.name, account: "work", arguments: args, effect: expectedEffect },
+            ])
+            expect(provider.state).toEqual(expectedState)
+          },
+        })
+        let refusedAfter: RpcResult
+        try {
+          refusedAfter = await host.invokeRaw("work", spec.name, args, session)
+        } finally {
+          await refuserAfter.stop()
+        }
+        asksOf(refuserAfter, action)
+        expect(refusedAfter.ok, `${spec.name} refused after write`).toBe(false)
+        if (!refusedAfter.ok) expect(refusedAfter.code).toBe("PERMISSION_DENIED")
+        expect(provider.attempts, `${spec.name} trace after refused replay`).toEqual(expectedAttemptsTrace)
+        expect(provider.effects, `${spec.name} effects after refused replay`).toEqual([
+          { tool: spec.name, account: "work", arguments: args, effect: expectedEffect },
+        ])
+        expect(provider.state, `${spec.name} state after refused replay`).toEqual(expectedState)
+      }
+
+      provider.reset()
+      provider.clearLog()
+      const initial = createXFixtureState()
+      const personalArgs = { user_id: "2003" }
+      const personalAction = toolAction(accountName(X_PLUGIN_NAME, "personal"), "users_id_block")
+      const personalSession = await host.session([{ action: "*", resource: "*", effect: "ask" }])
+      const approver = answerPermissions(host.opencode, personalSession, "once", {
+        beforeReply: async () => {
+          expect(provider.attempts).toEqual([])
+          expect(provider.effects).toEqual([])
+          expect(provider.state).toEqual(initial as unknown as Record<string, unknown>)
+        },
+      })
+      let approved: RpcResult
+      try {
+        approved = await host.invokeRaw("personal", "users_id_block", personalArgs, personalSession)
+      } finally {
+        await approver.stop()
+      }
+      asksOf(approver, personalAction)
+      expect(approved.ok, approved.ok ? "" : approved.message).toBe(true)
+      if (approved.ok) expect(approved.value).toEqual(expectedXAnswer("users_id_block", personalArgs))
+      expect(provider.attempts).toEqual([
+        { server: "x-personal", account: "personal", tool: "users_id_block", arguments: personalArgs, ok: true },
+      ])
+      expect(provider.effects).toEqual([
+        {
+          tool: "users_id_block",
+          account: "personal",
+          arguments: personalArgs,
+          effect: expectedRawEffect("users_id_block", "2003", "personal"),
+        },
+      ])
+      expect(provider.state).toEqual(
+        applyExpectedTransition(initial as unknown as Record<string, unknown>, {
+          path: ["accounts", "personal", "blockedUsers"],
+          before: ["2002"],
+          after: ["2002", "2003"],
+        }),
+      )
+      expect((provider.state as unknown as XFixtureState).accounts.work).toEqual(initial.accounts.work)
+    } finally {
+      await host.close()
+    }
+  })
+
+  test("handles an applied write with a lost response and refuses its replay after reopen without dispatch", { timeout: 180_000 }, async () => {
+    const provider = createXFixtureProvider()
+    const location = mkdtempSync(join(tmpdir(), "x-fixture-lost-"))
     directories.push(location)
+    const input = structuredClone(xSyntheticFixture.inputs["plan_post_create"]!)
+    let planId = ""
+    let appliedState: unknown
+    const host = await startFixtureHost({ provider, directory: location })
+    try {
+      const allow = await host.session(OPEN)
+      const preview = await host.rpc("plan_post_create", { account: "work", ...input }, allow)
+      expect(preview.ok, preview.ok ? "" : preview.message).toBe(true)
+      if (!preview.ok) return
+      planId = String((preview.value as { readonly planId?: unknown }).planId)
+      const initial = structuredClone(provider.state) as unknown as XFixtureState
+      const ask = await host.session([...OPEN, { action: "x.commit_post_create", resource: "*", effect: "ask" }])
+      provider.loseNextWriteResponse("create_posts")
+      const answerer = answerPermissions(host.opencode, ask, "once", {
+        beforeReply: async () => {
+          expect(provider.attempts).toEqual([])
+          expect(provider.effects).toEqual([])
+          expect(provider.state).toEqual(initial)
+        },
+      })
+      let lost: RpcResult
+      try {
+        lost = await host.rpc("commit_post_create", { planId }, ask)
+      } finally {
+        await answerer.stop()
+      }
+      asksOf(answerer, "x.commit_post_create", expectedActionResources("commit_post_create"))
+      expect(lost.ok).toBe(false)
+      if (!lost.ok) {
+        expect(lost.code).toBe("UNAVAILABLE")
+        expect(lost.message).toMatch(/outcome could not be confirmed|UNAVAILABLE/i)
+      }
+      expect(provider.attempts).toEqual([
+        {
+          server: "x-work",
+          account: "work",
+          tool: "create_posts",
+          arguments: { text: input["text"] },
+          ok: false,
+          error: "the synthetic X connection closed after the write was applied",
+        },
+      ])
+      expect(provider.effects).toEqual([
+        {
+          tool: "create_posts",
+          account: "work",
+          arguments: { text: input["text"] },
+          effect: { operation: "x.create_posts", account: "work", target: "9901", detail: { tool: "create_posts" } },
+        },
+      ])
+      const expectedState = applyExpectedTransition(initial, X_EXPECTED_EFFECTS["commit_post_create"]!.state)
+      expect(provider.state).toEqual(expectedState)
+      appliedState = structuredClone(provider.state)
+      const attemptsAfter = structuredClone(provider.attempts)
+      const effectsAfter = structuredClone(provider.effects)
+
+      const replaySession = await host.session([...OPEN, { action: "x.commit_post_create", resource: "*", effect: "ask" }])
+      const replayAnswerer = answerPermissions(host.opencode, replaySession, "once", {
+        beforeReply: async () => {
+          expect(provider.attempts).toEqual(attemptsAfter)
+          expect(provider.effects).toEqual(effectsAfter)
+          expect(provider.state).toEqual(appliedState)
+        },
+      })
+      let replay: RpcResult
+      try {
+        replay = await host.rpc("commit_post_create", { planId }, replaySession)
+      } finally {
+        await replayAnswerer.stop()
+      }
+      // A consumed uncertain plan refuses during plan preparation, before the permission gate and before any dispatch.
+      expect(replayAnswerer.asks()).toEqual([])
+      expect(replayAnswerer.replied()).toBe(0)
+      expect(replayAnswerer.errors()).toEqual([])
+      expect(replay.ok).toBe(false)
+      if (!replay.ok) {
+        expect(`${replay.code} ${replay.message}`).toMatch(/PLAN_USED|uncertain outcome|do not retry/i)
+      }
+      expect(provider.attempts).toEqual(attemptsAfter)
+      expect(provider.effects).toEqual(effectsAfter)
+      expect(provider.state).toEqual(appliedState)
+    } finally {
+      await host.close()
+    }
+
+    const reopened = await startFixtureHost({ provider, directory: location })
+    try {
+      const allow = await reopened.session(OPEN)
+      const attemptsBefore = structuredClone(provider.attempts)
+      const effectsBefore = structuredClone(provider.effects)
+      const ask = await reopened.session([...OPEN, { action: "x.commit_post_create", resource: "*", effect: "ask" }])
+      const answerer = answerPermissions(reopened.opencode, ask, "once", {
+        beforeReply: async () => {
+          expect(provider.attempts).toEqual(attemptsBefore)
+          expect(provider.effects).toEqual(effectsBefore)
+          expect(provider.state).toEqual(appliedState)
+        },
+      })
+      let replay: RpcResult
+      try {
+        replay = await reopened.rpc("commit_post_create", { planId }, ask)
+      } finally {
+        await answerer.stop()
+      }
+      expect(answerer.asks()).toEqual([])
+      expect(answerer.replied()).toBe(0)
+      expect(answerer.errors()).toEqual([])
+      expect(allow).toBeTruthy()
+      expect(replay.ok).toBe(false)
+      if (!replay.ok) expect(`${replay.code} ${replay.message}`).toMatch(/PLAN_USED|uncertain outcome|do not retry/i)
+      expect(provider.attempts).toEqual(attemptsBefore)
+      expect(provider.effects).toEqual(effectsBefore)
+      expect(provider.state).toEqual(appliedState)
+    } finally {
+      await reopened.close()
+    }
+  })
+
+  test("restarts the host for exact events, terminal cursors, time filters, ordered calls and all wrong-owner controls", { timeout: 300_000 }, async () => {
     const feeds = ["mentions", "bookmarks", "timeline"] as const
-    const expectedExternalIds: Readonly<Record<(typeof feeds)[number], readonly string[]>> = {
+    type Feed = (typeof feeds)[number]
+    const expectedExternalIds: Readonly<Record<Feed, readonly string[]>> = {
       mentions: ["9001", "9002"],
-      bookmarks: ["bookmark:9101", "bookmark:9102"],
+      bookmarks: ["bookmark:9102", "bookmark:9101"],
       timeline: ["9201", "9202"],
     }
-    const feedTool: Readonly<Record<(typeof feeds)[number], string>> = {
+    const feedTool: Readonly<Record<Feed, string>> = {
       mentions: "get_users_mentions",
       bookmarks: "get_users_bookmarks",
       timeline: "get_users_timeline",
     }
-    const captured = new Map<(typeof feeds)[number], { readonly cursor: string; readonly ids: string[] }>()
-    const initialState = createXFixtureState()
-    const first = await startFixtureHost({ provider, directory: location })
-    try {
-      const allow = await first.session(OPEN)
-      for (const feed of feeds) {
-        const page = await first.rpc(
-          "events_list",
-          { account: "work", source: feed, since: "2026-11-01T00:00:00.000Z", limit: 1 },
-          allow,
-        )
-        expect(page.ok, `${feed} first page: ${page.ok ? "" : page.message}`).toBe(true)
-        if (!page.ok) continue
-        const value = page.value as { readonly events: readonly { readonly external_id: string }[]; readonly cursor: string }
-        expect(value.events.length, `${feed} first page events`).toBeGreaterThan(0)
-        expect(typeof value.cursor, feed).toBe("string")
-        expect(value.cursor.length, feed).toBeGreaterThan(0)
-        captured.set(feed, { cursor: value.cursor, ids: value.events.map((event) => event.external_id) })
-      }
-      expect(provider.effects).toEqual([])
-      expect(provider.state).toEqual(initialState as unknown as Record<string, unknown>)
-    } finally {
-      await first.close()
-    }
+    const userFields = { "user.fields": "username,name" }
+    const postFields = "created_at,author_id,conversation_id,text,note_tweet"
+    const feedFields = { expansions: "author_id", "post.fields": postFields, ...userFields }
+    const timelineSince = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
 
     for (const feed of feeds) {
+      const provider = createXFixtureProvider()
+      const location = mkdtempSync(join(tmpdir(), `x-fixture-cursors-${feed}-`))
+      directories.push(location)
+      const since = feed === "timeline" ? timelineSince : "2026-11-01T00:00:00.000Z"
+      const initialState = createXFixtureState() as unknown as Record<string, unknown>
+      let firstCursor = ""
+      let terminalCursor = ""
+      let firstDays: string[] = []
+      let secondDays: string[] = []
+
+      const first = await startFixtureHost({ provider, directory: location })
+      try {
+        const allow = await first.session(OPEN)
+        const page = await first.rpc("events_list", { account: "work", source: feed, since, limit: 1 }, allow)
+        expect(page.ok, `${feed} first page: ${page.ok ? "" : page.message}`).toBe(true)
+        if (!page.ok) continue
+        const value = page.value as {
+          readonly events: readonly { readonly external_id: string }[]
+          readonly cursor: string
+          readonly more: boolean
+        }
+        firstDays = value.events.map((event) => event.external_id)
+        expect(firstDays, `${feed} first exact events`).toEqual([expectedExternalIds[feed][0]])
+        expect(typeof value.cursor).toBe("string")
+        expect(value.cursor.length).toBeGreaterThan(0)
+        expect(value.more, feed).toBe(true)
+        firstCursor = value.cursor
+        expect(provider.effects).toEqual([])
+        expect(provider.state).toEqual(initialState)
+        const expectedFirstAttempts =
+          feed === "mentions"
+            ? [
+                { server: "x-work", account: "work", tool: "get_users_me", arguments: userFields, ok: true },
+                { server: "x-work", account: "work", tool: feedTool[feed], arguments: { id: "1001", max_results: 1, ...feedFields, start_time: since }, ok: true },
+                {
+                  server: "x-work",
+                  account: "work",
+                  tool: feedTool[feed],
+                  arguments: { id: "1001", max_results: 1, ...feedFields, start_time: since, pagination_token: "offset:1" },
+                  ok: true,
+                },
+              ]
+            : feed === "timeline"
+              ? [
+                  { server: "x-work", account: "work", tool: "get_users_me", arguments: userFields, ok: true },
+                  { server: "x-work", account: "work", tool: feedTool[feed], arguments: { id: "1001", max_results: 1, ...feedFields, start_time: since }, ok: true },
+                  {
+                    server: "x-work",
+                    account: "work",
+                    tool: feedTool[feed],
+                    arguments: { id: "1001", max_results: 1, ...feedFields, start_time: since, pagination_token: "offset:1" },
+                    ok: true,
+                  },
+                ]
+              : [
+                  { server: "x-work", account: "work", tool: "get_users_me", arguments: userFields, ok: true },
+                  { server: "x-work", account: "work", tool: feedTool[feed], arguments: { id: "1001", max_results: 1, ...feedFields }, ok: true },
+                ]
+        expect(provider.attempts, `${feed} ordered first page calls`).toEqual(expectedFirstAttempts)
+      } finally {
+        await first.close()
+      }
+
       provider.clearLog()
       const second = await startFixtureHost({ provider, directory: location })
       try {
         const allow = await second.session(OPEN)
-        const entry = captured.get(feed)!
-        const resumed = await second.rpc("events_list", { account: "work", source: feed, cursor: entry.cursor, limit: 1 }, allow)
+        const resumed = await second.rpc("events_list", { account: "work", source: feed, cursor: firstCursor, limit: 1 }, allow)
         expect(resumed.ok, `${feed} resumed: ${resumed.ok ? "" : resumed.message}`).toBe(true)
         if (!resumed.ok) continue
-        const page = resumed.value as { readonly events: readonly { readonly external_id: string }[] }
-        const secondIds = page.events.map((event) => event.external_id)
-        expect(secondIds.length, `${feed} resumed page is empty`).toBeGreaterThan(0)
-        expect(secondIds.some((id) => entry.ids.includes(id)), `${feed} repeated an earlier id`).toBe(false)
-        expect([...entry.ids, ...secondIds].sort(), `${feed} lost ids`).toEqual([...expectedExternalIds[feed]].sort())
+        const value = resumed.value as {
+          readonly events: readonly { readonly external_id: string }[]
+          readonly cursor: string
+          readonly more: boolean
+        }
+        secondDays = value.events.map((event) => event.external_id)
+        expect(secondDays, `${feed} second exact events`).toEqual([expectedExternalIds[feed][1]])
+        expect(value.cursor.length, feed).toBeGreaterThan(0)
+        expect(value.more, feed).toBe(false)
+        terminalCursor = value.cursor
         expect(provider.effects).toEqual([])
-        expect(provider.state).toEqual(initialState as unknown as Record<string, unknown>)
-        expect(provider.attempts.every((attempt) => attempt.account === "work")).toBe(true)
-        expect(new Set(provider.attempts.map((attempt) => attempt.tool))).toEqual(new Set(["get_users_me", feedTool[feed]]))
+        expect(provider.state).toEqual(initialState)
+        const expectedResumeAttempts =
+          feed === "mentions"
+            ? [
+                { server: "x-work", account: "work", tool: "get_users_me", arguments: userFields, ok: true },
+                {
+                  server: "x-work",
+                  account: "work",
+                  tool: feedTool[feed],
+                  arguments: { id: "1001", max_results: 1, ...feedFields, since_id: "9001", until_id: "9003" },
+                  ok: true,
+                },
+              ]
+            : feed === "timeline"
+              ? [
+                  { server: "x-work", account: "work", tool: "get_users_me", arguments: userFields, ok: true },
+                  {
+                    server: "x-work",
+                    account: "work",
+                    tool: feedTool[feed],
+                    arguments: { id: "1001", max_results: 1, ...feedFields, since_id: "9201", until_id: "9203" },
+                    ok: true,
+                  },
+                ]
+              : [
+                  { server: "x-work", account: "work", tool: "get_users_me", arguments: userFields, ok: true },
+                  {
+                    server: "x-work",
+                    account: "work",
+                    tool: feedTool[feed],
+                    arguments: { id: "1001", max_results: 1, ...feedFields, pagination_token: "offset:1" },
+                    ok: true,
+                  },
+                ]
+        expect(provider.attempts, `${feed} ordered resume calls`).toEqual(expectedResumeAttempts)
 
         provider.clearLog()
-        const beforeCross = structuredClone(provider.state)
-        const crossed = await second.rpc("events_list", { account: "personal", source: feed, cursor: entry.cursor, limit: 1 }, allow)
-        expect(crossed.ok, `${feed} wrong alias cursor`).toBe(false)
-        if (!crossed.ok) expect(crossed.code, feed).toBe("CURSOR_INVALID")
-        expect(provider.attempts, `${feed} wrong alias attempts`).toEqual([])
+        const wrongAlias = await second.rpc("events_list", { account: "personal", source: feed, cursor: firstCursor, limit: 1 }, allow)
+        expect(wrongAlias.ok, `${feed} wrong alias cursor`).toBe(false)
+        if (!wrongAlias.ok) expect(wrongAlias.code).toBe("CURSOR_INVALID")
+        expect(provider.attempts, `${feed} wrong alias calls`).toEqual([])
         expect(provider.effects).toEqual([])
-        expect(provider.state).toEqual(beforeCross)
+        expect(provider.state).toEqual(initialState)
       } finally {
         await second.close()
       }
+
+      provider.clearLog()
+      const third = await startFixtureHost({ provider, directory: location })
+      try {
+        const allow = await third.session(OPEN)
+        const terminal = await third.rpc("events_list", { account: "work", source: feed, cursor: terminalCursor, limit: 1 }, allow)
+        expect(terminal.ok, `${feed} terminal resume: ${terminal.ok ? "" : terminal.message}`).toBe(true)
+        if (!terminal.ok) continue
+        const value = terminal.value as { readonly events: readonly unknown[]; readonly more: boolean; readonly cursor: string }
+        expect(value.events, `${feed} terminal events`).toEqual([])
+        expect(value.more, feed).toBe(false)
+        expect(typeof value.cursor).toBe("string")
+        expect(provider.effects).toEqual([])
+        expect(provider.state).toEqual(initialState)
+        const expectedTerminalAttempts =
+          feed === "bookmarks"
+            ? [
+                { server: "x-work", account: "work", tool: "get_users_me", arguments: userFields, ok: true },
+                { server: "x-work", account: "work", tool: feedTool[feed], arguments: { id: "1001", max_results: 1, "post.fields": postFields }, ok: true },
+              ]
+            : [
+                { server: "x-work", account: "work", tool: "get_users_me", arguments: userFields, ok: true },
+                {
+                  server: "x-work",
+                  account: "work",
+                  tool: feedTool[feed],
+                  arguments: { id: "1001", max_results: 1, "post.fields": postFields, since_id: feed === "mentions" ? "9002" : "9202" },
+                  ok: true,
+                },
+              ]
+        expect(provider.attempts, `${feed} ordered terminal calls`).toEqual(expectedTerminalAttempts)
+      } finally {
+        await third.close()
+      }
+
+      const ownerState = createXFixtureState()
+      ;(ownerState.accounts.work.user as { id: string; username: string; name: string }).id = "1099"
+      ;(ownerState.accounts.work.user as { id: string; username: string; name: string }).username = "anaother"
+      ;(ownerState.accounts.work.user as { id: string; username: string; name: string }).name = "Ana Other"
+      const ownerProvider = createXFixtureProvider(ownerState)
+      const ownerLocation = mkdtempSync(join(tmpdir(), `x-fixture-owner-${feed}-`))
+      directories.push(ownerLocation)
+      ownerProvider.clearLog()
+      const ownerHost = await startFixtureHost({ provider: ownerProvider, directory: ownerLocation })
+      try {
+        const allow = await ownerHost.session(OPEN)
+        const beforeOwner = structuredClone(ownerProvider.state)
+        const wrongOwner = await ownerHost.rpc("events_list", { account: "work", source: feed, cursor: firstCursor, limit: 1 }, allow)
+        expect(wrongOwner.ok, `${feed} wrong owner cursor`).toBe(false)
+        if (!wrongOwner.ok) expect(wrongOwner.code).toBe("CURSOR_INVALID")
+        expect(ownerProvider.attempts, `${feed} wrong owner calls`).toEqual([
+          { server: "x-work", account: "work", tool: "get_users_me", arguments: userFields, ok: true },
+        ])
+        expect(ownerProvider.effects).toEqual([])
+        expect(ownerProvider.state).toEqual(beforeOwner)
+
+        ownerProvider.clearLog()
+        const wrongOwnerTerminal = await ownerHost.rpc("events_list", { account: "work", source: feed, cursor: terminalCursor, limit: 1 }, allow)
+        expect(wrongOwnerTerminal.ok, `${feed} wrong owner terminal cursor`).toBe(false)
+        if (!wrongOwnerTerminal.ok) expect(wrongOwnerTerminal.code).toBe("CURSOR_INVALID")
+        expect(ownerProvider.attempts, `${feed} wrong owner terminal calls`).toEqual([])
+        expect(ownerProvider.effects).toEqual([])
+        expect(ownerProvider.state).toEqual(beforeOwner)
+      } finally {
+        await ownerHost.close()
+      }
     }
 
-    const ownerState = createXFixtureState()
-    ;(ownerState.accounts.work.user as { id: string; username: string; name: string }).id = "1099"
-    ;(ownerState.accounts.work.user as { id: string; username: string; name: string }).username = "anaother"
-    ;(ownerState.accounts.work.user as { id: string; username: string; name: string }).name = "Ana Other"
-    const ownerProvider = createXFixtureProvider(ownerState)
-    const ownerHost = await startFixtureHost({ provider: ownerProvider })
-    try {
-      const allow = await ownerHost.session(OPEN)
-      const mentions = captured.get("mentions")!
-      const beforeOwner = structuredClone(ownerProvider.state)
-      const wrongOwner = await ownerHost.rpc("events_list", { account: "work", source: "mentions", cursor: mentions.cursor, limit: 1 }, allow)
-      expect(wrongOwner.ok, "wrong owner cursor").toBe(false)
-      if (!wrongOwner.ok) expect(wrongOwner.code).toBe("CURSOR_INVALID")
-      expect(ownerProvider.attempts, "wrong owner attempts").toEqual([
-        { server: "x-work", account: "work", tool: "get_users_me", arguments: { "user.fields": "username,name" }, ok: true },
-      ])
-      expect(ownerProvider.effects).toEqual([])
-      expect(ownerProvider.state).toEqual(beforeOwner)
-    } finally {
-      await ownerHost.close()
+    const filteredCases = [
+      { feed: "mentions" as const, since: "2026-11-18T10:20:00.000Z", expectedIds: ["9002"], expectedFeedCallArgs: { id: "1001", max_results: 60, ...feedFields, start_time: "2026-11-18T10:20:00.000Z" } },
+      { feed: "bookmarks" as const, since: "2026-11-19T08:50:00.000Z", expectedIds: ["bookmark:9102"], expectedFeedCallArgs: { id: "1001", max_results: 30, ...feedFields } },
+      { feed: "timeline" as const, since: timelineSince, expectedIds: ["9201", "9202"], expectedFeedCallArgs: { id: "1001", max_results: 100, ...feedFields, start_time: timelineSince } },
+    ]
+    for (const entry of filteredCases) {
+      const provider = createXFixtureProvider()
+      const host = await startFixtureHost({ provider })
+      try {
+        const allow = await host.session(OPEN)
+        const page = await host.rpc("events_list", { account: "work", source: entry.feed, since: entry.since }, allow)
+        expect(page.ok, `${entry.feed} filtered page: ${page.ok ? "" : page.message}`).toBe(true)
+        if (!page.ok) continue
+        const value = page.value as { readonly events: readonly { readonly external_id: string }[] }
+        expect(value.events.map((event) => event.external_id), `${entry.feed} time filter events`).toEqual(entry.expectedIds)
+        expect(provider.effects).toEqual([])
+        expect(provider.state).toEqual(createXFixtureState() as unknown as Record<string, unknown>)
+        expect(provider.attempts, `${entry.feed} time filter ordered calls`).toEqual([
+          { server: "x-work", account: "work", tool: "get_users_me", arguments: userFields, ok: true },
+          { server: "x-work", account: "work", tool: feedTool[entry.feed], arguments: entry.expectedFeedCallArgs, ok: true },
+        ])
+      } finally {
+        await host.close()
+      }
     }
   })
 })
