@@ -25,7 +25,7 @@
 
 - [Architecture](development/architecture/): The four layers, the manifest beside the bundle, the committed bundle and the request path.
 - [Testing](development/testing/): The Node 24 vitest suites, the offline guarantees and the pack suite.
-- [CI](development/ci/): The reusable plugin CI, the local docs checks, the brand guard and the repository check.
+- [CI](development/ci/): The reusable plugin CI with its font-checked docs build, the brand guard and the repository check.
 - [Release](development/release/): Tagging a release, preparing the changelog and how a host installs the tagged commit.
 
 ## Repository files
