@@ -19,7 +19,7 @@ name: CI
 # `plugin`, `docs`, `brand` and `repo-check`.
 #
 # The reusable plugin CI is pinned to the reviewed commit b05dc2ef3d171ecce412b4bae157f82f879744ac, and the repository
-# check v2 is pinned to 1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1 together with its scripts. The release workflow pins its own reviewed
+# check v2 is pinned to 9574e8f84a89706c8837fd6efa4919635d5bcb3a together with its scripts. The release workflow pins its own reviewed
 # commit because a release must not change under a tag.
 #
 # It runs locally too: npm ci --ignore-scripts && npm run check, and the docs build in docs/development/testing.md.
@@ -110,11 +110,11 @@ jobs:
   # the same check locally with `repo-check --local`.
   repo-check:
     name: repo-check
-    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check-v2.yml@1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check-v2.yml@9574e8f84a89706c8837fd6efa4919635d5bcb3a
     with:
       runner: boxd-public
       kind: plugin
-      scripts_ref: 1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1
+      scripts_ref: 9574e8f84a89706c8837fd6efa4919635d5bcb3a
       check_site_assets: true
       check_llms: true
 
