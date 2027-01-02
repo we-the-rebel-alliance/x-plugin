@@ -1,0 +1,39 @@
+# x-plugin
+
+> X for OpenCode on plugin-contract: X's hosted MCP tools per account alias, plus contract reads and actions for mentions, bookmarks, the home timeline, direct messages, trends and owned lists.
+
+## Start here
+
+- [Overview](./): What the plugin offers, how accounts and aliases stay apart, and where to start.
+- [Installation](getting-started/installation/): Install the plugin, create an X developer app and sign in one alias.
+- [Quick start](getting-started/quickstart/): Check status, read mentions and timeline events, and preview and confirm a private chat message through `x.chat-send`.
+- [Configuration](configuration/): Every option and default generated from the capabilities manifest, including access, accounts and the OAuth redirect URI.
+
+## Guides
+
+- [Accounts](accounts/): One vendor MCP server per alias, OAuth state kept apart, and what a refused refresh means.
+- [Automations](automations/): Reading mentions, bookmarks and timelines with a cursor in OpenCode automation state.
+- [Troubleshooting](guides/troubleshooting/): Diagnose a refused alias sign-in, probe the signed-in handle and recover one alias without disturbing the others.
+
+## Reference
+
+- [Contract](reference/contract/): What the repository is for, what it is not for, what it publishes, what it consumes and who runs it.
+- [Capabilities](capabilities/): Every method, source, action and bus event the manifest declares.
+- [Security](reference/security/): Token handling, the X OAuth boundary, revocation and the permission model.
+
+## Development
+
+- [Architecture](development/architecture/): The four layers, the manifest beside the bundle, the committed bundle and the request path.
+- [Testing](development/testing/): The Node 24 vitest suites, the offline guarantees and the pack suite.
+- [CI](development/ci/): The reusable plugin CI, the local docs checks, the brand guard and the repository check.
+- [Release](development/release/): Tagging a release, preparing the changelog and how a host installs the tagged commit.
+
+## Repository files
+
+- [README.md](https://github.com/we-the-rebel-alliance/x-plugin/blob/master/README.md): Product overview, contract summary, highlights and the 30-second start.
+- [AGENTS.md](https://github.com/we-the-rebel-alliance/x-plugin/blob/master/AGENTS.md): Working rules, layout, commands and guardrails for coding agents.
+- [CONTRIBUTING.md](https://github.com/we-the-rebel-alliance/x-plugin/blob/master/CONTRIBUTING.md): Local checks, contract pin and contribution rules.
+- [LICENSE](https://github.com/we-the-rebel-alliance/x-plugin/blob/master/LICENSE): MIT licence.
+- [CHANGELOG.md](https://github.com/we-the-rebel-alliance/x-plugin/blob/master/CHANGELOG.md): Release history.
+- [X skill](https://github.com/we-the-rebel-alliance/x-plugin/blob/master/skills/x/SKILL.md): Agent instructions for reading X and inspecting accounts.
+- [X write skill](https://github.com/we-the-rebel-alliance/x-plugin/blob/master/skills/x-write/SKILL.md): Agent instructions for confirmed write actions.

@@ -25,13 +25,12 @@ recorded in `fixtures/pricing.json` (retrieved `2026-12-27`), while effective pe
 
 ## How it fits together
 
-```mermaid
-flowchart LR
-  Agent["OpenCode agent"] --> Plugin["X plugin"]
-  Plugin -->|"status"| Host["OpenCode's MCP server list"]
-  Plugin -->|"probe, events_list, dms_inbox, actions"| Tools["X's hosted MCP tools"]
-  Tools --> X["X"]
-```
+| From | Label | To |
+|---|---|---|
+| OpenCode agent | | X plugin |
+| X plugin | status | OpenCode's MCP server list |
+| X plugin | probe, events_list, dms_inbox, actions | X's hosted MCP tools |
+| X's hosted MCP tools | | X |
 
 OpenCode loads the plugin, and the plugin adds a server named `x` or `x-<alias>` with its own OAuth. X's tools run on
 that server, not in the plugin. Generated permission rules follow `options.access`: `all` is allow-by-default,
