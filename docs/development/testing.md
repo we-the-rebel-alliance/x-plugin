@@ -122,8 +122,8 @@ report remains unproven because `test/support/fake-x.ts` is a test stand-in rath
 conformance-recording, host and pack tests, then runs `npx plugin-kit check` and `npx plugin-kit docs --check`.
 
 `npx plugin-kit check` covers conformance on the real 2.6.7 host, generated docs drift, forbidden patterns and the
-bundled-kit check. [CI](ci.md) runs the same gate through the reusable plugin CI, and the same workflow builds the
-docs site.
+bundled-kit check. [CI](ci.md) runs the same gate through the reusable plugin CI, and its `docs` job builds the docs
+site and proves its fonts.
 
 `npm run check:brand` reads every shipped text file and path and fails when one names a product brand. Its
 `--self-test` plants a name, a bad path, a clean file, an ordinary word and a snake-case name, and proves the guard

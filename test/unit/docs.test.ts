@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest"
 import { readFileSync, readdirSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { parse as parseYaml } from "yaml"
 import { manifest } from "../../src/manifest.js"
 
 const root = fileURLToPath(new URL("../..", import.meta.url))
@@ -89,6 +90,37 @@ describe("install paths", () => {
     expect(read("docs/automations.md")).not.toContain("refused with `UNAVAILABLE` before spending")
   })
 
+})
+
+describe("CI workflow", () => {
+  test("the plugin job pins the shared font checks with the Inter opt-in and no local docs job", () => {
+    const workflow = parseYaml(read(".github/workflows/ci.yml")) as {
+      readonly jobs?: Readonly<Record<string, {
+        readonly uses?: string
+        readonly with?: Readonly<Record<string, unknown>>
+        readonly needs?: string | readonly string[]
+        readonly steps?: readonly { readonly env?: Readonly<Record<string, string>> }[]
+      }>>
+    }
+    const plugin = workflow.jobs?.plugin
+    expect(plugin?.uses).toBe(
+      "we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-ci.yml@9d8a2e4d7fd27c8d0ea1fe37dcd48f3c7fc96b4d",
+    )
+    expect(plugin?.with).toEqual({
+      runner: "boxd-public",
+      install: true,
+      "opencode-version": "2.6.7",
+      "check_font_coverage": true,
+    })
+    expect(workflow.jobs?.docs).toBeUndefined()
+    const ci = workflow.jobs?.ci
+    expect(ci?.needs).toEqual(["plugin", "brand", "repo-check"])
+    expect(ci?.steps?.[0]?.env).toEqual({
+      PLUGIN: "${{ needs.plugin.result }}",
+      BRAND: "${{ needs.brand.result }}",
+      REPO_CHECK: "${{ needs.repo-check.result }}",
+    })
+  })
 })
 
 describe("generated sections", () => {
