@@ -13,12 +13,14 @@ name: CI
 # `install` proves the pushed commit installs in OpenCode 2.6.7.
 #
 # The local `docs` job builds the same site and proves it carries its own faces and asks no font host (decision 0040).
+# It stays beside the reusable `plugin / docs` job because it adds checks that job does not make: Inter's two faces
+# and its licence beside OpenMono's, so the theme's text font is proven present and self-hosted too.
 # The `repo-check` job runs the organisation's repository standard (decision 0058). The `ci` job needs every job:
 # `plugin`, `docs`, `brand` and `repo-check`.
 #
-# The reusable plugin CI is pinned to the reviewed commit b05dc2ef3d171ecce412b4bae157f82f879744ac. The repository check
-# follows `master`, the organisation's moving default, and the release workflow pins its own reviewed commit because a
-# release must not change under a tag.
+# The reusable plugin CI is pinned to the reviewed commit b05dc2ef3d171ecce412b4bae157f82f879744ac, and the repository
+# check v2 is pinned to 1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1 together with its scripts. The release workflow pins its own reviewed
+# commit because a release must not change under a tag.
 #
 # It runs locally too: npm ci --ignore-scripts && npm run check, and the docs build in docs/development/testing.md.
 #
@@ -54,6 +56,8 @@ jobs:
       install: true
       opencode-version: "2.6.7"
 
+  # Unique checks beside plugin / docs: proves the self-hosted Inter faces and their OFL are present as well as
+  # OpenMono's, and runs the full MkDocs build with the same pinned requirements.
   docs:
     name: docs
     runs-on: boxd-public
@@ -106,10 +110,13 @@ jobs:
   # the same check locally with `repo-check --local`.
   repo-check:
     name: repo-check
-    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check.yml@master
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check-v2.yml@1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1
     with:
       runner: boxd-public
       kind: plugin
+      scripts_ref: 1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1
+      check_site_assets: true
+      check_llms: true
 
   # The one check the branch rule requires (`ci`): it passes only when every job it needs passed.
   ci:
